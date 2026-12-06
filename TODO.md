@@ -66,6 +66,37 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Related: `design-compact-durable-action-records`
   - Source: Increment 0.4 implementation and independent review, D048–D050, 2026-12-06.
 
+- [TOOLING] `benchmark-controller-invocation-overhead` — **Benchmark the cost of launching controllers on every tick.**
+  - Concern: A fresh subprocess is launched for every controller on every tick. This will become expensive, particularly in laboratory simulations.
+  - Recommendation: Measure representative live and laboratory workloads before choosing an optimization.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [TOOLING] `parallelize-controller-execution` — **Allow concurrent controller execution without changing movement priority.**
+  - Concern: Controllers currently execute sequentially. Many slow controllers could substantially delay a live tick.
+  - Recommendation: Introduce concurrent execution while preserving shared tick-start observations and deterministic action resolution.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [TOOLING] `promote-session-coordinator` — **Move session orchestration into an appropriate production package when implementing the server.**
+  - Concern: Core orchestration currently lives in `examples/controller_grid.py`.
+  - Recommendation: Promote the coordinator when the server needs it, preserving the existing authority boundary and world/memory commit semantics.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [RULES] `generalize-controller-action-adapters` — **Extend controller action adapters as real capabilities emerge.**
+  - Concern: The authority adapter explicitly supports a movement-only registry.
+  - Recommendation: Add explicit conversions for new capabilities without automatically exposing trusted actions through registry membership.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
+  - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
+  - Recommendation: Eventually use immutable artifacts or content hashes to establish controller artifact identity.
+  - Related: `define-controller-continuation-records`
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [RULES] `handle-controller-lifecycle-on-entity-loss` — **Define controller termination and cleanup when entities are destroyed.**
+  - Concern: Missing deployment entities currently cause errors.
+  - Recommendation: Establish explicit deployment termination and cleanup semantics when entity destruction is introduced.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized
