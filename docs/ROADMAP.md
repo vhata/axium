@@ -32,7 +32,16 @@ Increment 0.3 — grid world, movement and terrain:
 - [x] Demonstrate the rules in a terminal-rendered world with trusted scripted intents.
 - [x] Verify spatial replay, snapshot continuation and whole-tick failure rollback.
 
-This establishes spatial mechanics, not a playable expedition loop. Continue Slice A with:
+Increment 0.4 — controller protocol and runtime:
+
+- [x] Add independent versioned JSON messages and trusted local subprocess execution packages.
+- [x] Deploy explicit software identities/versions with independent instance memory.
+- [x] Filter own-state observations and outcomes, bind proposal actors and preserve shared tick-start movement semantics.
+- [x] Bound execution and output, clean up processes and report controller failures without aborting world ticks.
+- [x] Publish world, memory and prior outcomes together; verify replay and continuation.
+- [x] Demonstrate standalone autonomous wandering using observations, outcomes and local memory.
+
+This establishes local controller execution, not a playable expedition loop. Continue Slice A with:
 
 - [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
 - [ ] Extend the seeded terrain world with a base, deposits and a simple hostile entity.
