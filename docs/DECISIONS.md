@@ -22,9 +22,22 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D016 | Accepted | Independent AI civilizations are future scope | Preserve possibility without blocking initial gameplay. |
 | D017 | Accepted | Respect player time; no artificial waiting | Asynchronous play should reward engineering rather than attendance. |
 | D018 | Proposed | Matter, energy, information and technology as resource categories | Distinguish material from knowledge rewards. |
-| D019 | Proposed | Deterministic headless simulation, filtered APIs and replay | Enable comparable experiments and information boundaries. |
+| D019 | Accepted | Deterministic headless simulation, filtered APIs and replay | Enable comparable experiments and information boundaries. |
 | D020 | Proposed | First Contact as first playable vertical slice | Validate the gameplay loop before generalizing the engine. |
 | D021 | Proposed | Obelisk preserves knowledge rather than physical inventory | Rebuilding retains meaningful progression without restoring the same world state. |
-| D022 | Proposed | Local trusted single-player prototype before public execution | Reduce scope while preserving future isolation requirements. |
+| D022 | Accepted | Local trusted single-player prototype before public execution | Reduce scope while preserving future isolation requirements. |
+
+| D023 | Accepted | Logical ticks with configurable live cadence and accelerated lab | Same simulation across modes. |
+| D024 | Accepted | Deployable autonomous controllers, language-neutral protocol | Units operate independently of human clients. |
+| D025 | Accepted | Enforced information boundaries and simulated messaging | Make disconnection and imperfect knowledge meaningful. |
+| D026 | Accepted | Composable entities, components and registered rules | Support extensibility without fixed classes. |
+| D027 | Accepted | Finite square grid initially; topology not a kernel invariant | Simplify the first slice. |
+| D028 | Accepted | Snapshots and ordered journal separate from Obelisk | Distinguish operational recovery from gameplay continuity. |
+| D029 | Accepted | Pause simulation during server downtime | Avoid unexpected catch-up effects. |
+| D030 | Accepted | Python-first; optimize or add Rust when justified | Prioritize iteration over speculative performance. |
+| D031 | Accepted | Single server, SQLite, FastAPI, Docker Compose | Minimize infrastructure complexity. |
+| D032 | Accepted | Monorepo with explicit package boundaries | Separate responsibilities without microservices. |
+| D033 | Accepted | API and CLI first; browser spectator and analysis | Programmatic play and accessible observation. |
+| D034 | Accepted | Single-player, trusted local controllers initially | Defer public untrusted execution; not a security sandbox. |
 
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.

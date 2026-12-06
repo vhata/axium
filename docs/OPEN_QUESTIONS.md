@@ -4,13 +4,12 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 ## Before or during the first slice
 
-- What is the simplest spatial representation: square grid, hex grid, graph or continuous coordinates?
 - How are ticks, simultaneous actions, conflicts and deterministic ordering defined?
 - What are the minimal component/action contracts, and how do damage and capability loss work?
 - What are the starting resources, return rewards and meaningful first upgrade?
 - What does a controller observe, how does local memory work, and how do messages cross a simulated network?
-- What language, persistence mechanism, API transport and local development workflow should we choose?
-- How fast should live ticks run, what happens on server downtime, and how do we separate laboratory time from live time?
+- What exact protocol transport, storage schema and local development tooling should we use?
+- What default live tick cadence should we use? World time pauses during downtime; laboratory execution is accelerated.
 - How will we demonstrate a satisfying first combat encounter without overbuilding combat?
 
 ## After the initial loop

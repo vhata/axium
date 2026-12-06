@@ -1,6 +1,6 @@
-# Architecture — proposed
+# Architecture — ratified direction
 
-No implementation stack has been selected. These are recommended architectural constraints to validate through the first vertical slice, not a mandate to build a generic engine before building gameplay.
+The twelve architectural decisions below were accepted on December 5, 2026. Specific wire formats, schemas, conflict rules and dependency versions remain implementation choices. Do not build a generic engine before building gameplay.
 
 ## Simulation kernel
 
@@ -40,15 +40,15 @@ The UI is not a privileged channel into hidden state during normal play. Debug t
 
 ## Controller runtime
 
-Proposed initial interface: a versioned controller receives a bounded observation and returns one or more action intents. Explicit local memory may persist between ticks. A base controller receives only messages and observations available to the base; unit controllers retain local autonomy. A disconnected unit must continue without remote requests, unless its own software fails to handle the situation.
+Initial interface: a versioned controller receives a bounded observation and returns one or more action intents. Explicit local memory may persist between ticks. A base controller receives only messages and observations available to the base; unit controllers retain local autonomy. A disconnected unit must continue without remote requests, unless its own software fails to handle the situation.
 
-Provide examples, a CLI/SDK and structured errors. Python is an attractive initial SDK, but neither it nor any framework is committed. Keep transport and language choices separable from the protocol.
+Provide examples, a CLI/SDK and structured errors. Python is the initial implementation and SDK language; the controller protocol remains language-neutral. Keep transport and language choices separable from the protocol.
 
 For a local trusted prototype, controllers may be trusted subprocesses or functions with clearly documented limitations. Before accepting arbitrary remote code, use real process/container or equivalent isolation, resource limits, restricted filesystem/network access and secrets separation. An application-level API filter alone is not a sandbox. CPU/time limits protect the host and should be generous and predictable; avoid arbitrary source-code caps.
 
 ## Persistence, replay and observability
 
-Proposed: periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics, including whether missed wall-clock ticks are skipped or caught up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
+Use periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics, including whether missed wall-clock ticks are skipped or caught up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
 
 The Obelisk is a distinct player-facing archive, not a substitute for operational server backups or a database restore. Its snapshot contents and recovery semantics are gameplay decisions.
 
@@ -58,4 +58,21 @@ Run independent scenarios from comparable starting states and matched seed sets.
 
 ## Deployment and scale
 
-First target a single local or self-hosted server with one player. Keep the UI thin, and avoid premature distributed architecture. Choose storage, framework, transport, language, tick rate and hosting only after reviewing requirements and trade-offs. Multi-player trust, availability, world sharding, autonomous AI opponents and arbitrary extensions are later concerns.
+First target a single local or self-hosted server with one player. Keep the UI thin, and avoid premature distributed architecture. Use Python, SQLite, FastAPI and Docker Compose initially. Tick cadence and protocol transport details remain configurable or to be specified. Multi-player trust, availability, world sharding, autonomous AI opponents and arbitrary extensions are later concerns.
+
+## Ratified implementation direction
+
+- Logical ticks: configurable live cadence, accelerated laboratory execution; all controllers observe the same logical starting state, with filtered views. Resolve intents deterministically; an intent is not a guaranteed result.
+- Deployable autonomous controllers: versioned language-neutral messages containing observations, messages, local memory and tick; outputs contain intents, updated memory and diagnostics. Initial runtime uses trusted local Python controllers, preferably subprocesses. Subprocesses are not a security sandbox. No untrusted code execution.
+- Communications: no shared logical controller memory or direct calls; messages and remote deployments respect simulated connectivity. Player-facing interfaces must not expose hidden state.
+- Entities: composable components and registered rules; defer arbitrary player-authored rule installation.
+- Space: finite square grid initially; four-direction movement is a proposed starting detail, not a kernel invariant.
+- Persistence: SQLite, periodic snapshots and ordered input/event journal; replay from accepted inputs and versioned rules. Operational backups and the Obelisk are separate.
+- Downtime: pause world time; resume from last committed tick, without wall-clock catch-up.
+- Language: Python-first; introduce Rust only for demonstrated needs.
+- Infrastructure: one server, FastAPI, SQLite, Docker Compose. No distributed infrastructure requirement.
+- Repository: monorepo with explicit boundaries for engine, rules, protocol, runtime, server, SDK, laboratory and CLI; these need not be independent services.
+- Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
+- Scope: single-player, trusted local controllers initially.
+
+Proposed tooling, not independently ratified: uv, pytest, Hypothesis, Ruff, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility during implementation.

@@ -26,4 +26,4 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Pre-implementation. First Contact is the proposed first milestone. No stack, SDK contract, runtime or storage format has been selected. Start by selecting and documenting a minimal implementation approach for Slice A, not by building the full roadmap.
+Pre-implementation. First Contact is the proposed first milestone. The architecture is ratified (D023–D034); Python, SQLite, FastAPI and Docker Compose are selected. Wire schemas, precise tick resolution and storage formats remain to be defined. Start with the smallest playable increment of Slice A, not the full roadmap.

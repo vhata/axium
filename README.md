@@ -4,11 +4,13 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
+**Status:** pre-implementation design. No engine or runtime is included in this repository seed.
+
 ## Start here
 
 - [Vision](docs/VISION.md): the experience we want to create.
 - [Design](docs/DESIGN.md): agreed mechanics and proposed refinements.
-- [Architecture](docs/ARCHITECTURE.md): proposed engineering foundations.
+- [Architecture](docs/ARCHITECTURE.md): ratified engineering direction.
 - [Decisions](docs/DECISIONS.md): decision log and rationale.
 - [Roadmap](docs/ROADMAP.md): First Contact, our first playable milestone.
 - [Open questions](docs/OPEN_QUESTIONS.md): unresolved choices and future possibilities.
