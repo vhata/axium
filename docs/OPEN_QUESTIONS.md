@@ -4,7 +4,7 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 ## Before or during the first slice
 
-- How should movement/combat conflicts and component updates be resolved? Increment 0.2 validates all intents against tick-start state and resolves accepted illustrative actions in submission order; ownership, fairness and gameplay conflict policies remain open (see [Rules](RULES.md)).
+- How should combat, occupant creation/removal, terrain changes and hardware updates interact with movement within one tick? The initial [spatial policy](SPATIAL.md) uses tick-start occupancy and rejects all destination contenders; swaps and movement chains remain blocked. Revisit these restrictions when gameplay needs them rather than treating illustrative sequential resolution as a general policy. Ownership and combat fairness remain open.
 - How should damage, disabled components and conditional capabilities extend the present component-presence model? What ownership and observation checks must precede player actions?
 - What are the starting resources, return rewards and meaningful first upgrade?
 - What does a controller observe, how does local memory work, and how do messages cross a simulated network?

@@ -44,10 +44,11 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Individual gameplay definitions will need appropriate validation.
   - Source: User review of increment 0.2, 2026-12-05.
 
-- [DOCS] `revisit-sequential-action-resolution` — **Revisit provisional sequential resolution when movement and combat introduce competition.**
-  - Concern: Action resolution is sequential.
-  - Recommendation: Explicitly provisional. We need to revisit it when movement and combat introduce competition.
-  - Source: User review of increment 0.2, 2026-12-05.
+- [RULES] `define-combat-and-mixed-action-resolution` — **Define combat and mixed spatial action ordering when those mechanics arrive.**
+  - Concern: Illustrative actions remain sequential. Increment 0.3 now has an explicit conservative movement policy, but it does not define combat or interactions with spawning, terrain changes and hardware updates during a tick.
+  - Recommendation: Preserve shared tick-start observations, decide competition and mutation phases explicitly, and revisit blocked swaps/chains when gameplay needs them. See [Spatial rules](docs/SPATIAL.md).
+  - Remaining from: `revisit-sequential-action-resolution`
+  - Source: User review of increment 0.2, 2026-12-05; movement-policy portion implemented by increment 0.3, D045.
 
 ## Needs proof of concept
 

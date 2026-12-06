@@ -107,3 +107,16 @@ Expected move failures are outcomes and do not stop independent moves or
 the tick. Unexpected trusted failures propagate and roll back the entire
 tick, including earlier movement, events and RNG draws, under the existing
 [kernel contract](KERNEL.md). In-memory continuation is not durable storage.
+
+## Terminal demonstration
+
+Run `uv run --no-sync python examples/grid.py` after setup. The small
+`grid-demo-v1` scenario uses terrain seed 7, simulation seed 11 and a 7×7
+map with 25% obstacle probability. Four entities start on explicitly chosen
+traversable cells. It prints the map and every action outcome for five ticks:
+obstacle/boundary failures, competing destinations, an attempted swap, and
+a cell vacated in tick 4 that another entity enters successfully in tick 5.
+
+The rendering exposes the entire authoritative world to the developer.
+Intents are trusted scripted data, not a controller, public protocol,
+observation API, fog-of-war implementation or navigation algorithm.

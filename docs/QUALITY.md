@@ -8,11 +8,13 @@
   failures preserve the previous committed tick.
 - Rules stay outside the kernel, and authoritative internals never become
   player observations or a claimed sandbox for untrusted code.
+- Grid movement admission uses tick-start state; input order grants no
+  initiative, and no two positioned entities share a traversable cell.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
-The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md) and [rules](RULES.md)
-define these contracts. Gameplay enjoyment, future player filtering, durable
+The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md)
+and [spatial rules](SPATIAL.md) define these contracts. Gameplay enjoyment, future player filtering, durable
 recovery and cross-version replay are not established by the current tests.
 
 ## Review mode
@@ -79,9 +81,10 @@ installed-artifact and hosted evidence in reports.
 - Focus on the contracts above and in [Architecture](ARCHITECTURE.md),
   [Kernel](KERNEL.md), [Rules](RULES.md) and [Decisions](DECISIONS.md).
 - Baseline: `bash scripts/check.sh`, `bash docket/scripts/check-queues.sh --strict`
-  and `bash docket/scripts/check-links.sh`. Run both examples with
-  `uv run --no-sync python examples/clock.py` and
-  `uv run --no-sync python examples/entities.py`; record outcomes and limits.
+  and `bash docket/scripts/check-links.sh`. Run the examples with
+  `uv run --no-sync python examples/clock.py`,
+  `uv run --no-sync python examples/entities.py` and
+  `uv run --no-sync python examples/grid.py`; record outcomes and limits.
 - For packaging changes, install both built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.
 - Review drift: compare documented behavior with code, roadmap claims with

@@ -23,11 +23,20 @@ Increment 0.2 — entities, components and registered actions:
 - [x] Demonstrate label/counter composition and action availability with readable illustrative rules.
 - [x] Verify accepted-input replay, snapshot continuation, allocator/RNG behavior and failure semantics.
 
-This is a working foundation, not a playable world. Continue Slice A with:
+Increment 0.3 — grid world, movement and terrain:
 
-- [ ] Choose a minimal spatial model, tick semantics and storage strategy; record decisions.
-- [ ] Create a seeded world with a base, terrain, deposits and a simple hostile entity.
-- [ ] Model entities and a handful of attachable components: movement, observation, extraction/cargo, radio and an offensive capability.
+- [x] Add immutable finite square terrain with reproducible seeded generation.
+- [x] Compose positioned entities with locomotion components and registered four-direction movement.
+- [x] Validate boundaries, obstacles, capabilities and occupancy through action outcomes.
+- [x] Define deterministic tick-start movement conflicts, swaps and vacated-cell behavior.
+- [x] Demonstrate the rules in a terminal-rendered world with trusted scripted intents.
+- [x] Verify spatial replay, snapshot continuation and whole-tick failure rollback.
+
+This establishes spatial mechanics, not a playable expedition loop. Continue Slice A with:
+
+- [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
+- [ ] Extend the seeded terrain world with a base, deposits and a simple hostile entity.
+- [ ] Extend component composition with observation, extraction/cargo, radio and an offensive capability.
 - [ ] Provide limited observations, validated actions, resource consumption and damage.
 - [ ] Ship one readable example controller that explores, gathers material and returns.
 - [ ] Run a deterministic scenario from a CLI; verify repeatability.

@@ -39,12 +39,12 @@ See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and
 
 ## Package responsibilities
 
-`packages/engine` contains the kernel; `packages/rules` adds typed component state, deterministic entity allocation and registered action validation/resolution. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
+`packages/engine` contains the kernel; `packages/rules` adds typed component state, deterministic entity allocation, registered actions and the first grid terrain/movement ruleset. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
 
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. Depends on `axium-engine`; see [Rules](RULES.md). | Entity/component state and registered actions implemented |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. Depends on `axium-engine`; see [Rules](RULES.md). | Entity/component state, registered actions and grid movement implemented |
 | `axium-protocol` / `axium_protocol` | Language-neutral player-facing message schemas; no authoritative engine internals. | Deferred |
 | `axium-runtime` / `axium_runtime` | Controller execution using bounded protocol inputs/outputs. Does not grant controllers engine access. | Deferred |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
@@ -52,10 +52,12 @@ See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and
 | `axium-laboratory` / `axium_laboratory` | Isolated simulations, scenario batches and reports using engine/rules. | Deferred |
 | `axium-cli` / `axium_cli` | Command-line entry points for management and experiments. | Deferred |
 
-The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py` and `examples/entities.py` are trusted developer code, not player controllers. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
+The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py`, `examples/entities.py` and `examples/grid.py` are trusted developer code, not player controllers. Run `uv run --no-sync python examples/grid.py` for the seeded terminal scenario; [Spatial rules](SPATIAL.md) documents its movement policy and seed boundary. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
 
 ## Current validation scope
 
 Kernel tests use synthetic integer/tuple state. Rules tests exercise canonical entity/component state, capability changes, malformed and unavailable actions, ordered outcomes, accepted-input replay and snapshot continuation of both entity allocation and randomness. Additional trusted definitions in tests demonstrate extension without kernel changes. Fresh-process tests vary Python hash seeds and registry/component insertion order; failure tests cover both expected per-action rejection and whole-tick rollback after earlier actions allocate entities and consume RNG.
 
-These are local synthetic contracts, not evidence of a playable economy, durable recovery, player filtering, controller determinism or cross-version replay. The illustrative label/counter rules intentionally establish no movement, combat or resource policy.
+Spatial tests also cover strict terrain/coordinate construction, reproducible generation, obstacles and occupancy, capabilities, destination competition, swaps/rotations, duplicate movement and delayed entry into vacated cells. Input permutations preserve final states and actor outcomes; accepted spatial traces and snapshots retain terrain. Failure probes verify whole-tick rollback after movement and RNG/entity allocation.
+
+These are local synthetic contracts, not evidence of a playable economy, durable recovery, player filtering, controller determinism or cross-version replay. The separate illustrative label/counter rules remain sequential; the grid ruleset defines only the documented initial movement policy. Combat, mixed spatial mutations and resource mechanics remain future work.

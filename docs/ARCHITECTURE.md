@@ -16,7 +16,7 @@ Entities have stable identities, state and attached components. Components adver
 
 The authority validates actions against current component availability, energy, range, ownership and other applicable rules. A declared capability is not proof that its invocation will succeed. Controllers must cope with damage and changes between observation and action.
 
-Increment 0.2 implements the [trusted rules layer](RULES.md): stable entity IDs, typed component composition, fixed definitions and prepared action batches. Its illustrative actions validate against tick-start state and resolve in submission order with current-state rechecks. Movement/combat conflicts, ownership and controller observation rules remain undefined; this ordered resolution does not preselect those policies.
+The [trusted rules layer](RULES.md) provides stable entity IDs, typed component composition, fixed definitions and prepared action batches. Its illustrative actions validate against tick-start state and resolve in submission order with current-state rechecks. Increment 0.3 adds a separate [grid movement ruleset](SPATIAL.md): immutable terrain in rules state, Position and Walking components, and batch rejection of movement conflicts. Movement uses tick-start occupancy; all destination contenders lose, and swaps or moves into just-vacated cells are blocked. The surviving effects are independent. This versioned initial policy does not establish combat or mixed spatial mutation phases, ownership or controller observations; topology remains outside the kernel.
 
 Build standard mechanics through a coherent extension interface, but do not expose unrestricted rule code to players. Future player-authored mechanics will require versioning, resource accounting, isolation, validation, permissions and a migration policy. Do not implement that system before gameplay demonstrates a need.
 
@@ -68,7 +68,7 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Deployable autonomous controllers: versioned language-neutral messages containing observations, messages, local memory and tick; outputs contain intents, updated memory and diagnostics. Initial runtime uses trusted local Python controllers, preferably subprocesses. Subprocesses are not a security sandbox. No untrusted code execution.
 - Communications: no shared logical controller memory or direct calls; messages and remote deployments respect simulated connectivity. Player-facing interfaces must not expose hidden state.
 - Entities: composable components and registered rules; defer arbitrary player-authored rule installation.
-- Space: finite square grid initially; four-direction movement is a proposed starting detail, not a kernel invariant.
+- Space: finite square grid initially; increment 0.3 implements four-direction movement as a versioned ruleset, not a kernel invariant.
 - Persistence: SQLite, periodic snapshots and ordered input/event journal; replay from accepted inputs and versioned rules. Operational backups and the Obelisk are separate.
 - Downtime: pause world time; resume from last committed tick, without wall-clock catch-up.
 - Language: Python-first; introduce Rust only for demonstrated needs.

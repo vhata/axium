@@ -1,10 +1,10 @@
-# Trusted rules — increment 0.2
+# Trusted rules — increments 0.2 and 0.3
 
 `axium_rules` depends on `axium_engine` and holds authoritative entity/component state. These are game implementation interfaces, not player/controller APIs. All rule code is trusted; none of this permits arbitrary player-authored rule execution.
 
 ## State and identities
 
-`RulesWorld` contains an entity tuple sorted by integer ID and the next ID to allocate. IDs start at 1, increase monotonically on explicit `create_entity` calls and are local to that world history. They consume no RNG draws. A snapshot carries the allocator alongside entities; independent worlds/forks can allocate the same numbers. Global identities and entity deletion are not defined here.
+`RulesWorld` contains an entity tuple sorted by integer ID and the next ID to allocate. IDs start at 1, increase monotonically on explicit `create_entity` calls and are local to that world history. They consume no RNG draws. A snapshot carries the allocator alongside entities; independent worlds/forks can allocate the same numbers. Global identities and entity deletion are not defined here. The optional immutable `terrain` field holds `GridTerrain` for the spatial ruleset; nonspatial worlds use None. Entity creation and component edits preserve it. See [Spatial rules](SPATIAL.md) for terrain, Position, Walking and movement invariants.
 
 An `Entity` has a tuple of components sorted by explicit component key, with one component per key. It has no unit subclass. `ComponentType(key, value_type, capabilities)` declares an exact payload type and the capabilities its presence grants. `definition.make(value)` checks that type and creates a component value; `entity.get_component(definition)` provides a typed query. Missing components return `None`.
 
@@ -33,7 +33,7 @@ Rulesets can supply two ordinary pure validation functions to the registry. `val
 3. Pass that accepted internal batch to the existing kernel: `simulation.step((batch,))`, with `transition=registry.transition`. Raw intents never reach the kernel transition seam. A batch is bound to its full starting world/tick and registry version; stale or mismatched batches are programmer errors. No inputs is a valid empty tick; more than one batch is an error.
 4. Resolution preserves submission order. Each accepted action rechecks capabilities and preconditions against the state produced by earlier successful actions. An action rejected during preparation stays rejected even if an earlier action would enable it. Successful actions emit an `action_outcome` event followed by their declared effect events; rejected actions emit only their outcome. Outcome fields contain the original input index, actor, action, status and optional reason. The kernel assigns the resulting tick and event index.
 
-This is the minimal ordered-resolution policy for the illustrative actions. It does not establish movement collision, combat initiative, controller observation, ownership or fairness policies. All future controllers must still observe the same logical starting state through filtered views.
+This is the minimal ordered-resolution policy for the illustrative actions. The [spatial ruleset](SPATIAL.md) separately rejects competing moves against tick-start state before this loop; its remaining effects are independent, so submission order grants no movement priority. Neither registry establishes combat initiative, controller observation, ownership or a general fairness policy. All future controllers must still observe the same logical starting state through filtered views.
 
 Expected reasons include `invalid_actor`, `unknown_action`, `unknown_entity`, `invalid_arguments` and `missing_capability`, plus action-specific validator/effect reasons. A capability grants eligibility, not guaranteed success. A missing component encountered by a trusted state helper remains a programming error; validators/effects must explicitly represent expected unavailability as `Rejection`.
 
