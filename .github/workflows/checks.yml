@@ -4,17 +4,60 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
-          python-version: "3.12"
-      - run: bash scripts/check.sh
+      - name: Check product and workflow
+        shell: bash
+        run: |
+          mkdir -p .cache
+          bash scripts/check.sh 2>&1 | tee .cache/checks.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: check-failure
+          path: .cache/checks.log
+          retention-days: 7
+
+  hygiene:
+    name: Queue and PR hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Docket records
+        shell: bash
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .cache
+          bash docket/scripts/ci.sh 2>&1 | tee .cache/hygiene.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hygiene-failure
+          path: .cache/hygiene.log
+          retention-days: 7

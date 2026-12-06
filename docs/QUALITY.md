@@ -1,0 +1,124 @@
+# Quality and validation
+
+## What quality means here
+
+- Identical initial state, accepted inputs, rules and seed reproduce state
+  and events within the documented runtime boundary.
+- Expected action rejection preserves state/RNG; unexpected trusted-rule
+  failures preserve the previous committed tick.
+- Rules stay outside the kernel, and authoritative internals never become
+  player observations or a claimed sandbox for untrusted code.
+- Workflow checks inspect the content they claim to check, preserve partial
+  staging and leave unrelated files and Git repositories untouched.
+
+The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md) and [rules](RULES.md)
+define these contracts. Gameplay enjoyment, future player filtering, durable
+recovery and cross-version replay are not established by the current tests.
+
+## Review mode
+
+Axium has a PR-capable GitHub remote. The normal workflow is a task branch and
+worktree, independent review, green checks, then user-controlled landing as
+specified in the [Docket contract](../docket/CONTRACT.md#review-mode).
+
+When the user explicitly requests no PR, retain the work locally with
+`.docket/title-<slug>.txt`, `change-<slug>.md`, `review-<slug>.md` and
+`state-<slug>.md`. Record the instruction, exact base/head, actual checks and
+approval state. This does not change the repository's remote capabilities or
+authorize a merge. Validate the saved description with
+`bash docket/scripts/check-pr-markers.sh --body <file> --base main --strict`.
+
+## Setup and gates
+
+Install Python 3.12 and uv 0.12.17, then run `bash scripts/setup.sh` from the
+worktree. Setup synchronizes the locked workspace and installs the tracked
+`.githooks` locally for this repository. It refuses to silently replace a
+different hook configuration. There are no global hooks or new dependencies.
+See [Development](DEVELOPMENT.md) for environment selection.
+
+| Command | Purpose | Invocation |
+| --- | --- | --- |
+| `bash scripts/fmt-check.sh` | Ruff format check | Full check and CI |
+| `bash scripts/lint.sh` | Ruff lint | Full check and CI |
+| `bash scripts/typecheck.sh` | Strict mypy, including workflow Python | Pre-push, full check and CI |
+| `bash scripts/test.sh` | Product tests and workflow regression tests | Pre-push, full check and CI |
+| `bash scripts/test-workflow.sh` | Isolated workflow regressions | Included by the test gate; also runnable alone |
+| `bash scripts/build.sh` | Wheels and source distributions for all packages | Full check and CI |
+| `bash scripts/check.sh` | Locked sync, formatting, lint, typing, tests and builds | Before review and CI |
+| `bash scripts/check-staged.sh` | Staged Python formatting/lint and staged queue/link validation | Pre-commit |
+| `bash docket/scripts/ci.sh` | Queue/link validation; PR descriptions on PR events | CI hygiene job |
+| `bash docket/scripts/review-due.sh --paths "packages examples scripts"` | Report codebase review drift | On request; advisory |
+
+Hooks check rather than rewrite. Pre-commit exports the Git index and checks
+that staged snapshot, including its configuration and Markdown targets;
+unstaged edits are preserved. Scratch Git commands clear inherited repository
+environment variables. Pre-push typechecks and tests the working tree; hosted
+CI is the authority for the pushed commit. Run the full check before review.
+Hook timing and scratch-commit evidence belong in the change's review record.
+
+Toolchain inputs are `.python-version`, `pyproject.toml`, `uv.lock` and the
+pinned build backends. CI pins uv to the supported version and reads the
+project's Python selection. The engine and rules remain free of third-party
+runtime dependencies beyond the rules-to-engine workspace dependency.
+
+## Test policy
+
+Behavior changes receive focused regression tests at the owning layer. Use
+explicit seeds, ordered traces and reproducible failure scenarios. Workflow
+tests use disposable repositories to exercise partial staging, hook failures
+and Git-environment isolation. Documentation-only changes need queue/link
+validation and factual inspection, not invented product tests.
+
+An empty product test suite fails. There is no numeric coverage threshold.
+Do not rerun failures until green or weaken gates; investigate and record a
+reproducible failure in [TODO.md](../TODO.md). Separate local/synthetic,
+installed-artifact and hosted evidence in reports.
+
+## Review inputs
+
+- Focus on the contracts above and in [Architecture](ARCHITECTURE.md),
+  [Kernel](KERNEL.md), [Rules](RULES.md) and [Decisions](DECISIONS.md).
+- Baseline: `bash scripts/check.sh`, `bash docket/scripts/check-queues.sh --strict`
+  and `bash docket/scripts/check-links.sh`. Run both examples with
+  `uv run --no-sync python examples/clock.py` and
+  `uv run --no-sync python examples/entities.py`; record outcomes and limits.
+- For packaging changes, install both built wheels in a disposable Python 3.12
+  environment outside the checkout and verify imports and an action there.
+- Review drift: compare documented behavior with code, roadmap claims with
+  implemented features, and this document with hooks, workflows and effective
+  GitHub settings. Keep codebase review snapshots immutable.
+- Source paths: `packages examples scripts`. Expected tracked content includes
+  Python and package metadata, shell scripts/hooks, Markdown, workflow YAML,
+  `uv.lock`, `.python-version`, `.gitignore` and `LICENSE`. Vendored `docket/`
+  files must match their recorded upstream version.
+
+## CI and review cadence
+
+The `Checks` workflow runs on pushes to `main` and pull requests, including
+description edits. Its `check` job runs the full check; `Queue and PR hygiene`
+runs the vendored hygiene entry point with read-only permissions. PR checks
+may cancel superseded runs; main runs are never cancelled for that reason.
+Jobs have explicit timeouts.
+
+There is no scheduled extended-validation workflow yet. Introduce one when
+larger simulation batches or recovery experiments justify a separate cadence.
+The review ledger is enabled but empty; the first full codebase review is a
+separate task. `review-due.sh` may therefore report that a full review is due.
+A failing main run is investigated and fixed/reverted or recorded as P1 the
+same day (P0 if release-blocking); a green local run is not hosted recovery.
+
+## GitHub settings
+
+At setup inspection, `main` has no branch protection or rulesets. All three
+merge methods are enabled, automatic head-branch deletion is off, and squash
+defaults are `COMMIT_OR_PR_TITLE` / `COMMIT_MESSAGES`. Repository rules still
+require agents to leave landing to the user. Local setup does not change
+these hosting settings; a separate reviewed proposal records exact API
+payloads for user approval. Recheck and update this section after they change.
+
+## Change evidence
+
+Descriptions explain the final change and its validation for future `git log`
+readers. Keep review history and transient status in a separate PR review
+comment or `.docket/` review/state record. Readiness requires implementation,
+applicable checks and independent review, and never authorizes landing.

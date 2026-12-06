@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 
 uv sync --locked --all-packages
-uv run --no-sync ruff format --check .
-uv run --no-sync ruff check .
-uv run --no-sync mypy
-uv run --no-sync pytest
-uv build --all-packages
+bash scripts/fmt-check.sh
+bash scripts/lint.sh
+bash scripts/typecheck.sh
+bash scripts/test.sh
+bash scripts/build.sh

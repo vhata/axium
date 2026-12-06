@@ -2,32 +2,40 @@
 
 ## Setup and checks
 
-The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `uv sync --locked --all-packages` creates the root `.venv`, installs the engine and rules packages in editable mode and installs the development tools. No shell activation is needed when using `uv run`.
+The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs the engine and rules packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`.
 
-To select an existing Python 3.12 installation explicitly, add `--python /path/to/python3.12` to the sync command. Project commands then run inside `.venv` through uv.
+To select an existing Python 3.12 installation explicitly, run `bash scripts/setup.sh --python /path/to/python3.12`. Project commands then run inside `.venv` through uv.
 
-The root is a non-distributed workspace project. Each implemented package has its own `pyproject.toml` and `src` layout. All members share the root `.venv`, development tools and committed `uv.lock`. Include `--all-packages` when syncing: the root is not an application that depends on every member. This follows uv's [workspace model](https://docs.astral.sh/uv/concepts/projects/workspaces/).
+The root is a non-distributed workspace project. Each implemented package has its own `pyproject.toml` and `src` layout. All members in a worktree share its root `.venv`, development tools and committed `uv.lock`; each worktree has its own environment. Include `--all-packages` when syncing: the root is not an application that depends on every member. This follows uv's [workspace model](https://docs.astral.sh/uv/concepts/projects/workspaces/).
 
 ```bash
 # The same gate used by GitHub Actions on pull requests and main pushes:
 bash scripts/check.sh
 
 # Focused checks after setup:
-uv run --no-sync pytest
-uv run --no-sync mypy
-uv run --no-sync ruff check .
-uv run --no-sync ruff format --check .
+bash scripts/test.sh
+bash scripts/typecheck.sh
+bash scripts/lint.sh
+bash scripts/fmt-check.sh
 
 # Apply formatting:
 uv run --no-sync ruff format .
 
 # Build each implemented package as a wheel and source distribution:
-uv build --all-packages
+bash scripts/build.sh
 ```
 
-Tests import the installed packages, without a `PYTHONPATH` workaround. Pytest rejects unknown configuration/markers, treats warnings as errors and fails if no tests are collected. Ruff handles formatting and lint; mypy checks both packages, their tests and the examples in strict mode. The engine has no runtime dependencies; rules depends only on the engine. Hypothesis is deferred until generated cases add value beyond the present explicit seed/trace tests.
+Tests import the installed packages, without a `PYTHONPATH` workaround. Pytest rejects unknown configuration/markers, treats warnings as errors and fails if no tests are collected. Ruff handles formatting and lint; mypy checks both packages, their tests, examples and workflow Python in strict mode. The test gate also runs the standard-library workflow regression suite in disposable Git repositories; use `bash scripts/test-workflow.sh` to run it alone. The engine has no runtime dependencies; rules depends only on the engine. Hypothesis is deferred until generated cases add value beyond the present explicit seed/trace tests.
 
 Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <dependency>` and include the resulting `uv.lock` change. Run the full check script after changing dependencies. The build backend is separately pinned in the member's `pyproject.toml`; the workspace lock does not lock isolated build dependencies.
+
+## Hooks and workflow checks
+
+Setup sets repository-local `core.hooksPath` to `.githooks`. This relative path lets each linked worktree use its own tracked hooks, although the Git setting is shared by the repository. Setup refuses to replace a different effective hook path or shadow active default hooks. Resolve any reported conflict explicitly before rerunning it. For dependency synchronization alone, use `uv sync --locked --all-packages`.
+
+Pre-commit checks staged Python with Ruff and validates queues and Markdown links in a complete index snapshot, including staged configuration. It does not format files or alter partial staging. Pre-push runs type checking and the product/workflow tests against the working tree; CI checks the pushed revision. Run `bash scripts/check.sh` before review, plus `bash docket/scripts/ci.sh` for queue and link checks. The hygiene CI job also validates PR descriptions on PR events.
+
+See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and current hosting settings. Hook installation does not change GitHub settings or run a full codebase review.
 
 ## Package responsibilities
 

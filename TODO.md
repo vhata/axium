@@ -1,6 +1,14 @@
 # Deferred work
 
 Follow-up concerns from increment 0.2, to revisit under the conditions noted below.
+Start with [Ready for separate work](#ready-for-separate-work) when selecting
+an implementation task. [Needs triage](#needs-triage) holds unresolved scope
+or design; [Needs proof of concept](#needs-proof-of-concept) needs an
+experiment; [Waiting](#waiting) holds understood work with an explicit blocker.
+Empty sections mean there is currently no work at that stage.
+
+Follow the [queue guide](docket/TODO_GUIDE.md). Findings promoted from
+whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ## Needs triage
 
@@ -40,3 +48,15 @@ Follow-up concerns from increment 0.2, to revisit under the conditions noted bel
   - Concern: Action resolution is sequential.
   - Recommendation: Explicitly provisional. We need to revisit it when movement and combat introduce competition.
   - Source: User review of increment 0.2, 2026-12-05.
+
+## Needs proof of concept
+
+### Unprioritized
+
+## Waiting
+
+### Unprioritized
+
+## Ready for separate work
+
+### Unprioritized

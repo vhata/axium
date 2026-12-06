@@ -11,13 +11,13 @@ The player writes software (directly or with coding agents), rather than microma
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 (the version used by CI). From the repository root:
 
 ```bash
-uv sync --locked --all-packages
+bash scripts/setup.sh
 uv run --no-sync python examples/clock.py
 uv run --no-sync python examples/entities.py
 bash scripts/check.sh
 ```
 
-The clock example advances an empty world through three logical ticks. The entities example composes an entity from a label and counter, executes registered actions, then reports a rejection after the required component is removed. Both are trusted developer demonstrations. The check script runs formatting, lint, strict type checking, tests and builds for both packages.
+Setup installs the locked development environment and repository hooks. The clock example advances an empty world through three logical ticks. The entities example composes an entity from a label and counter, executes registered actions, then reports a rejection after the required component is removed. Both are trusted developer demonstrations. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds for both packages.
 
 See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract and [Rules](docs/RULES.md) for entities, components and action resolution.
 
