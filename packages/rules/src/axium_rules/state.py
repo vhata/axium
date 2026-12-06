@@ -38,9 +38,11 @@ class ComponentType[ValueT]:
     capabilities: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.key:
+        if type(self.key) is not str or not self.key:
             raise ValueError("component key must not be empty")
-        if type(self.capabilities) is not tuple or any(not cap for cap in self.capabilities):
+        if type(self.capabilities) is not tuple or any(
+            type(cap) is not str or not cap for cap in self.capabilities
+        ):
             raise ValueError("capabilities must be a tuple of nonempty names")
         if len(set(self.capabilities)) != len(self.capabilities):
             raise ValueError("duplicate capability")
@@ -57,7 +59,7 @@ class Component:
     value: object
 
     def __post_init__(self) -> None:
-        if not self.key:
+        if type(self.key) is not str or not self.key:
             raise ValueError("component key must not be empty")
         require_immutable(self.value)
 

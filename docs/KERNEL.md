@@ -1,6 +1,6 @@
 # Simulation kernel — increment 0.1
 
-`axium_engine` is authoritative game implementation code. It is not a player API and must never be passed to a player controller. No entities, components, map, intents, scheduler, storage or transport are implemented yet.
+`axium_engine` is authoritative game implementation code. It is not a player API and must never be passed to a player controller. The kernel defines no entities, components, map, intents, scheduler, storage or transport. The separate [rules package](RULES.md) builds entity/component/action contracts on its existing transition seam.
 
 ## Logical time and transitions
 

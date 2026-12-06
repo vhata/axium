@@ -36,7 +36,7 @@ Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. Depends on `axium-engine`; see [Rules](RULES.md). | Entity/component state implemented |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. Depends on `axium-engine`; see [Rules](RULES.md). | Entity/component state and registered actions implemented |
 | `axium-protocol` / `axium_protocol` | Language-neutral player-facing message schemas; no authoritative engine internals. | Deferred |
 | `axium-runtime` / `axium_runtime` | Controller execution using bounded protocol inputs/outputs. Does not grant controllers engine access. | Deferred |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
