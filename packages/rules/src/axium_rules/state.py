@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, is_dataclass, replace
 from math import isfinite
 
+from axium_rules.terrain import GridTerrain
+
 
 def require_immutable(value: object) -> None:
     """Check data, not discover rules: no mutable or unordered containers.
@@ -90,8 +92,11 @@ class Entity:
 class RulesWorld:
     entities: tuple[Entity, ...] = ()
     next_entity_id: int = 1
+    terrain: GridTerrain | None = None
 
     def __post_init__(self) -> None:
+        if self.terrain is not None and type(self.terrain) is not GridTerrain:
+            raise TypeError("terrain must be GridTerrain or None")
         _positive_integer(self.next_entity_id)
         if type(self.entities) is not tuple:
             raise TypeError("entities must be a tuple")
@@ -107,7 +112,12 @@ class RulesWorld:
     def create_entity(self, components: tuple[Component, ...] = ()) -> tuple[RulesWorld, int]:
         """Allocate the next ID without RNG use; caller retains the returned world."""
         entity = Entity(self.next_entity_id, tuple(sorted(components, key=lambda item: item.key)))
-        return RulesWorld((*self.entities, entity), self.next_entity_id + 1), entity.id
+        return (
+            replace(
+                self, entities=(*self.entities, entity), next_entity_id=self.next_entity_id + 1
+            ),
+            entity.id,
+        )
 
     def attach_component(self, entity_id: int, component: Component) -> RulesWorld:
         entity = self._require_entity(entity_id)

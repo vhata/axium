@@ -4,7 +4,7 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** Milestone Zero, increment 0.2. The deterministic kernel now supports a separate rules layer with entities, typed components and registered actions. Illustrative rules exercise these contracts; the playable world, controller runtime, persistence service and player interface remain future work.
+**Status:** Milestone Zero, increment 0.3. The rules layer now adds seeded square terrain and simultaneous four-direction movement to entities, typed components and registered actions. A terminal demonstration exercises obstacles and movement conflicts; the playable expedition loop, controller runtime, persistence service and player interface remain future work.
 
 ## Run locally
 
@@ -14,12 +14,13 @@ Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/
 bash scripts/setup.sh
 uv run --no-sync python examples/clock.py
 uv run --no-sync python examples/entities.py
+uv run --no-sync python examples/grid.py
 bash scripts/check.sh
 ```
 
-Setup installs the locked development environment and repository hooks. The clock example advances an empty world through three logical ticks. The entities example composes an entity from a label and counter, executes registered actions, then reports a rejection after the required component is removed. Both are trusted developer demonstrations. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds for both packages.
+Setup installs the locked development environment and repository hooks. The clock example advances an empty world through three logical ticks. The entities example composes an entity from a label and counter, executes registered actions, then reports a rejection after the required component is removed. The grid example renders a seeded world and demonstrates successful steps, obstacles, boundaries and simultaneous movement conflicts. These are trusted developer demonstrations, with complete authoritative state rather than player observations. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds for both packages.
 
-See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract and [Rules](docs/RULES.md) for entities, components and action resolution.
+See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract and [Rules](docs/RULES.md) for entities, components and actions, and [Spatial rules](docs/SPATIAL.md) for terrain and movement policy.
 
 ## Start here
 

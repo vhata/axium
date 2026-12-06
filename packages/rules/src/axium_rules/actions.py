@@ -90,6 +90,16 @@ class PreparedTick:
     entries: tuple[ValidatedAction | ActionOutcome, ...]
 
 
+def _accept_world(world: RulesWorld) -> None:
+    pass
+
+
+def _accept_batch(
+    world: RulesWorld, actions: tuple[ValidatedAction, ...]
+) -> tuple[tuple[int, Rejection], ...]:
+    return ()
+
+
 @dataclass(frozen=True)
 class Registry:
     """Fixed trusted definitions for one ruleset, never a player extension API.
@@ -101,6 +111,10 @@ class Registry:
     version: str
     components: tuple[ComponentType[object], ...] = ()
     actions: tuple[ActionDefinition[Any], ...] = ()
+    validate_world: Callable[[RulesWorld], None] = _accept_world
+    validate_batch: Callable[
+        [RulesWorld, tuple[ValidatedAction, ...]], tuple[tuple[int, Rejection], ...]
+    ] = _accept_batch
 
     def __post_init__(self) -> None:
         if type(self.version) is not str or not self.version:
@@ -138,6 +152,7 @@ class Registry:
                 definition = self._component(component.key)
                 if type(component.value) is not definition.value_type:
                     raise TypeError(f"component type mismatch: {component.key}")
+        self.validate_world(world)
 
     def prepare(
         self, start: WorldState[RulesWorld], intents: tuple[ActionIntent, ...]
@@ -151,6 +166,19 @@ class Registry:
                 entries.append(ValidatedAction(index, intent))
             else:
                 entries.append(_outcome(index, intent, rejection))
+        candidates = tuple(entry for entry in entries if isinstance(entry, ValidatedAction))
+        rejections = self.validate_batch(start.data, candidates)
+        if type(rejections) is not tuple:
+            raise TypeError("batch validation must return a tuple of indexed rejections")
+        for index, rejection in rejections:
+            if type(index) is not int or not 0 <= index < len(entries):
+                raise ValueError("batch rejection index must identify a validated action")
+            entry = entries[index]
+            if not isinstance(entry, ValidatedAction):
+                raise ValueError("batch cannot reject an invalid or already rejected action")
+            if not isinstance(rejection, Rejection):
+                raise TypeError("batch validation may only reject actions")
+            entries[index] = _outcome(index, entry.intent, rejection)
         return PreparedTick(start, self.version, tuple(entries))
 
     def transition(
