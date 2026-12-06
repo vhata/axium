@@ -9,8 +9,19 @@ from typing import Literal
 
 from axium_engine import TickEvent, WorldState
 from axium_protocol import Action, Observation, Outcome
-from axium_rules import ActionIntent, Registry, RulesWorld
-from axium_rules.spatial import POSITION, Move
+from axium_rules import ActionIntent, Entity, Registry, RulesWorld
+from axium_rules.sensors import camera_view
+from axium_rules.spatial import CAMERA, POSITION, WALKING, Move
+
+
+def controller_capabilities(entity: Entity) -> tuple[str, ...]:
+    """Explicit public capabilities; arbitrary registry metadata stays trusted."""
+    capabilities = []
+    if entity.get_component(CAMERA) is not None:
+        capabilities.append("grid.camera")
+    if entity.get_component(WALKING) is not None:
+        capabilities.append("grid.move")
+    return tuple(capabilities)
 
 
 def check_controller_registry(registry: Registry) -> None:
@@ -26,7 +37,7 @@ def observe(
     entity_id: int,
     previous_events: tuple[TickEvent, ...] = (),
 ) -> Observation:
-    """Project own position and own last-tick outcomes into fresh JSON values.
+    """Project own state and component-granted vision into fresh JSON values.
 
     Environmental refusals deliberately conceal whether terrain, occupancy or
     competing proposals caused failure. Indices are local to this controller;
@@ -72,10 +83,14 @@ def observe(
                 "reason": public_reason,
             }
         )
-    return {
+    observation: Observation = {
         "position": None if position is None else {"x": position.x, "y": position.y},
         "previous_outcomes": outcomes,
     }
+    camera = camera_view(world.data, entity_id)
+    if camera is not None:
+        observation["camera"] = camera
+    return observation
 
 
 def bind_actions(
