@@ -50,11 +50,13 @@ Initial interface: a versioned controller receives a bounded observation and ret
 
 Provide examples, a CLI/SDK and structured errors. Python is the initial implementation and SDK language; the controller protocol remains language-neutral. Keep transport and language choices separable from the protocol.
 
-For a local trusted prototype, controllers may be trusted subprocesses or functions with clearly documented limitations. Before accepting arbitrary remote code, use real process/container or equivalent isolation, resource limits, restricted filesystem/network access and secrets separation. An application-level API filter alone is not a sandbox. CPU/time limits protect the host and should be generous and predictable; avoid arbitrary source-code caps.
+For a local trusted prototype, controllers may be trusted subprocesses or functions with clearly documented limitations. Before accepting arbitrary remote code, use real process/container or equivalent isolation, resource limits, restricted filesystem/network access and secrets separation. An application-level API filter alone is not a sandbox. CPU/time and transport limits protect the real host and should be generous and predictable; they are not simulated hardware specifications. Simulated energy, storage, bandwidth or compute budgets are separate gameplay decisions and should exist only where they produce interesting trade-offs. Avoid arbitrary source-code caps.
+
+Keep civilization software logically independent from Axium implementation. The starter controller can live in examples as a demonstration, but the intended player workflow allows a separate source tree or repository, ordinary development tools and coding agents, versioned deployments and benchmarks through legitimate interfaces. A separate player repository is a future workflow option, not a requirement to split the engine monorepo now.
 
 ## Persistence, replay and observability
 
-Use periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics, including whether missed wall-clock ticks are skipped or caught up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
+Use periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics; D029 already specifies that logical time pauses during server downtime, without catch-up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
 
 The Obelisk is a distinct player-facing archive, not a substitute for operational server backups or a database restore. Its snapshot contents and recovery semantics are gameplay decisions.
 
@@ -81,6 +83,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine and rules packages are implemented. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
+The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol and runtime packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.

@@ -58,4 +58,9 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D049 | Accepted | Put explicit own-state projection and movement proposal conversion in rules, adding a rules-to-protocol dependency; compose authority/runtime/kernel only in a trusted example coordinator for now | Keep game knowledge out of runtime and kernel without creating a premature server package. Bind actors from deployments, require a movement-only action registry, conceal environmental refusal causes and renumber outcomes locally. A future action needs an explicit wire conversion; registration alone never grants controller access. |
 | D050 | Accepted | Build all observations from one starting tick, invoke instances in entity order and resolve one existing batch; publish candidate world/RNG, per-instance memory and previous outcomes as one immutable Session | Valid responses commit replacement memory even for rejected actions. Invocation failures retain that instance's memory and submit nothing; trusted tick/projection failures preserve the entire previous Session. Existing movement conflicts remain unchanged. Retries may repeat external controller side effects; authoritative replay uses recorded accepted inputs, and memory replay additionally needs responses/checkpoints. |
 
+D018, D020 and D021 remain proposed in their detailed form. The accepted
+world, progression and Obelisk directions do not settle the precise economy,
+First Contact mechanics or archive contents. Implementation decisions D035–D050
+record the reviewed implementation contracts, not additional game design scope.
+
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.

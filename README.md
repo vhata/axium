@@ -27,9 +27,11 @@ See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/K
 
 - [Vision](docs/VISION.md): the experience we want to create.
 - [Design](docs/DESIGN.md): agreed mechanics and proposed refinements.
+- [Gameplay scenarios](docs/GAMEPLAY_SCENARIOS.md): illustrative player experiences and design tests.
 - [Architecture](docs/ARCHITECTURE.md): ratified engineering direction.
 - [Decisions](docs/DECISIONS.md): decision log and rationale.
 - [Roadmap](docs/ROADMAP.md): First Contact, our first playable milestone.
+- [Development history](docs/DEVELOPMENT_HISTORY.md): milestone acceptance context.
 - [Open questions](docs/OPEN_QUESTIONS.md): unresolved choices and future possibilities.
 - [Agent instructions](AGENTS.md): how coding agents should work on Axium.
 
