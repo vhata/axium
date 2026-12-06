@@ -19,7 +19,7 @@ uv run --no-sync python -m examples.controller_grid
 bash scripts/check.sh
 ```
 
-Setup installs the locked development environment and repository hooks. The clock and entities examples demonstrate logical ticks and component-based actions. The grid example renders a seeded world with scripted movement conflicts. The controller example runs two independent instances of a standalone wandering program on macOS/Linux; only the developer's terminal sees the full map. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds all four packages.
+Setup installs the locked development environment and repository hooks. The clock and entities examples demonstrate logical ticks and component-based actions. The grid example renders a seeded world with scripted movement conflicts. The controller example runs two independent instances of a standalone wandering program on macOS/Linux, continues after an intentional controller crash, then replays recorded accepted inputs without executing controllers; only the developer's terminal sees the full map. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds all four packages.
 
 See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract, [Rules](docs/RULES.md) for entities and actions, [Spatial rules](docs/SPATIAL.md) for movement policy and [Controllers](docs/CONTROLLERS.md) for protocol, execution and memory semantics.
 

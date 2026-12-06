@@ -9,13 +9,14 @@ import pytest
 
 from axium_engine import Simulation, TickEvent, WorldState
 from axium_protocol import Observation, decode_json
-from axium_rules import ActionEffect, Entity, PreparedTick, Registry, RulesWorld
+from axium_rules import ActionEffect, ActionIntent, Entity, PreparedTick, Registry, RulesWorld
+from axium_rules.controller import bind_actions
 from axium_rules.controller import observe as real_observe
 from axium_rules.spatial import POSITION, WALKING, Move, Position, Walking, make_registry
 from axium_rules.terrain import GridTerrain
-from axium_runtime import Deployment, ExecutionLimits, Invocation, Software
+from axium_runtime import Deployment, ExecutionLimits, Invocation, Software, execute
 from examples import controller_grid
-from examples.controller_grid import Session, advance
+from examples.controller_grid import Session, advance, replay
 
 PROBE = Software(
     "request-probe",
@@ -201,9 +202,9 @@ def test_projection_failure_after_resolution_does_not_publish_a_partial_session(
     assert all(d.memory_json == "null" for d in start.deployments)
 
 
-def test_accepted_input_replay_and_session_continuation_do_not_require_controller_reexecution() -> (
-    None
-):
+def test_accepted_input_replay_and_session_continuation_do_not_require_controller_reexecution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     start, registry = session()
     current = start
     turns = []
@@ -211,13 +212,78 @@ def test_accepted_input_replay_and_session_continuation_do_not_require_controlle
         turn = advance(current, registry)
         turns.append(turn)
         current = turn.session
-    replay = Simulation.from_snapshot(
-        start.snapshot, ruleset_version=registry.version, transition=registry.transition
-    )
-    assert [replay.step((turn.inputs,)) for turn in turns] == [turn.result for turn in turns]
-    assert replay.snapshot() == current.snapshot
     continued = advance(turns[2].session, registry)
     assert continued == turns[3]
+
+    def forbidden(*args: object, **kwargs: object) -> Invocation:
+        raise AssertionError("accepted-input replay must not execute controllers")
+
+    monkeypatch.setattr(controller_grid, "execute", forbidden)
+    assert (
+        replay(start.snapshot, registry, tuple((t.inputs, t.result) for t in turns))
+        == current.snapshot
+    )
+
+
+def test_actual_controller_execution_order_grants_no_movement_priority() -> None:
+    start, registry = session((Position(0, 0), Position(2, 0)))
+    deployments = (
+        start.deployments[0],
+        replace(start.deployments[1], memory_json='{"dx":-1,"dy":0,"runs":0}'),
+    )
+    results = []
+    for order in (deployments, tuple(reversed(deployments))):
+        simulation = Simulation.from_snapshot(
+            start.snapshot, ruleset_version=registry.version, transition=registry.transition
+        )
+        intents: list[ActionIntent] = []
+        for deployment in order:
+            invocation = execute(
+                deployment,
+                0,
+                real_observe(start.snapshot.world, deployment.entity_id),
+                ("grid.move",),
+            )
+            assert invocation.succeeded
+            intents.extend(bind_actions(registry, deployment.entity_id, invocation.actions))
+        result = simulation.step((registry.prepare(simulation.world, tuple(intents)),))
+        outcomes = {
+            dict(e.event.fields)["actor"]: dict(e.event.fields)["reason"]
+            for e in result.events
+            if e.event.kind == "action_outcome"
+        }
+        assert outcomes == {1: "destination_conflict", 2: "destination_conflict"}
+        results.append(result.world)
+    assert results[0] == results[1]
+
+
+def test_executable_demo_continues_after_failure_and_replays_without_more_invocations(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = 0
+
+    def counted(
+        deployment: Deployment,
+        tick: int,
+        observation: Observation,
+        capabilities: tuple[str, ...],
+        limits: ExecutionLimits,
+    ) -> Invocation:
+        nonlocal calls
+        calls += 1
+        return execute(deployment, tick, observation, capabilities, limits)
+
+    monkeypatch.setattr(controller_grid, "execute", counted)
+    controller_grid.main()
+    output = capsys.readouterr().out
+    assert calls == 24  # Two instances per tick; replay starts no processes.
+    assert "'status': 'applied'" in output and "'status': 'rejected'" in output
+    assert "entity=1 crashed:" in output
+    assert "Failed instance memory retained: True; world tick committed." in output
+    assert "Tick 12" in output
+    assert (
+        "Replayed 12 ticks from recorded accepted inputs without executing controllers." in output
+    )
 
 
 @pytest.mark.parametrize("invalid", ["duplicate", "missing"])

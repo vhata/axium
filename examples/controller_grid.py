@@ -5,7 +5,7 @@ render is a developer view of authoritative state, never a controller input.
 """
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from axium_engine import Simulation, Snapshot, TickEvent, TickResult
@@ -106,13 +106,45 @@ def make_session() -> tuple[Session, Registry]:
     ), registry
 
 
+def replay(
+    start: Snapshot[RulesWorld],
+    registry: Registry,
+    records: tuple[tuple[PreparedTick, TickResult[RulesWorld]], ...],
+) -> Snapshot[RulesWorld]:
+    """Verify authoritative state and events without executing any controllers."""
+    simulation = Simulation.from_snapshot(
+        start, ruleset_version=registry.version, transition=registry.transition
+    )
+    for inputs, expected in records:
+        if simulation.step((inputs,)) != expected:
+            raise ValueError("recorded results do not match accepted-input replay")
+    return simulation.snapshot()
+
+
 def main() -> None:
     session, registry = make_session()
+    initial = session.snapshot
+    records = []
+    wander = session.deployments[0].software
+    failure = Software(
+        "intentional-failure", "1", (sys.executable, "-I", "-S", "-c", "raise SystemExit(3)")
+    )
     print("controller-grid-v1; rules=grid-v1; terrain_seed=7; simulation_seed=11; wander=1")
     print("Developer view: . traversable, # impassable, digits entity IDs")
     print(f"\nTick 0\n{render(session.snapshot.world.data)}")
-    for _ in range(12):
+    for tick in range(12):
+        if tick == 4:
+            print("\nDeploy intentional-failure version 1 to entity 1 for one invocation.")
+            session = replace(
+                session,
+                deployments=(
+                    replace(session.deployments[0], software=failure),
+                    session.deployments[1],
+                ),
+            )
+        before_memory = session.deployments[0].memory_json
         turn = advance(session, registry)
+        records.append((turn.inputs, turn.result))
         session = turn.session
         print(f"\nTick {session.snapshot.world.tick}\n{render(session.snapshot.world.data)}")
         for deployment in session.deployments:
@@ -122,6 +154,23 @@ def main() -> None:
         for entity_id, diagnostic in turn.diagnostics:
             # repr avoids interpreting controller diagnostic escape sequences.
             print(f"  entity={entity_id} {diagnostic.code}: {diagnostic.message!r}")
+        if tick == 4:
+            retained = session.deployments[0].memory_json == before_memory
+            print(f"  Failed instance memory retained: {retained}; world tick committed.")
+            # A trusted local redeployment explicitly retains the old memory.
+            session = replace(
+                session,
+                deployments=(
+                    replace(session.deployments[0], software=wander),
+                    session.deployments[1],
+                ),
+            )
+    if replay(initial, registry, tuple(records)) != session.snapshot:
+        raise ValueError("replay did not reproduce the final world and RNG")
+    print("\nReplayed 12 ticks from recorded accepted inputs without executing controllers.")
+    print(
+        "World state, events and RNG match; controller memory and diagnostics are separate records."
+    )
 
 
 if __name__ == "__main__":

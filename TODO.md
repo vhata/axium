@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2 and 0.3, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.4, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -59,6 +59,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Occupancy is currently exclusive: every positioned entity occupies and blocks its cell, whether or not it has locomotion.
   - Recommendation: Define which positioned entities obstruct movement when units need to stand on resource deposits, enter gates, dock with bases or recover wreckage. Revisit occupancy validation and movement conflicts together for those interactions.
   - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
+
+- [DOCS] `define-controller-continuation-records` — **Define controller recovery and diagnostic records when durable persistence is introduced.**
+  - Concern: Accepted inputs replay authoritative state but do not reproduce instance memory or host diagnostics. In-memory Sessions retain memories and software labels, but no runtime diagnostics; retries can repeat external controller side effects.
+  - Recommendation: Specify checkpoints and response/diagnostic records, software provenance verification and retry semantics before claiming durable controller recovery. Do not rerun arbitrary controllers as a substitute for replaying recorded inputs.
+  - Related: `design-compact-durable-action-records`
+  - Source: Increment 0.4 implementation and independent review, D048–D050, 2026-12-06.
 
 ## Needs proof of concept
 

@@ -23,6 +23,15 @@ The terminal renders the complete world for the developer, alongside each
 instance's filtered outcomes, memory and diagnostics. This render never enters
 a controller request.
 
+For the invocation at starting tick 4, the host temporarily deploys an
+`intentional-failure` version `1` fixture to entity 1. Its nonzero exit produces
+a diagnostic; tick 5 commits, that instance retains its memory and the other
+instance continues. The host restores `wander` with the retained memory for
+the next invocation. After tick 12, the example replays its recorded accepted
+inputs from the initial snapshot and checks every authoritative result and
+final RNG state without executing controllers. These records are in memory,
+not a durable journal.
+
 [wander.py](../examples/controllers/wander.py) is standalone Python using only
 the standard library. Each invocation reads one request, chooses a direction,
 writes one response and exits. It remembers its heading and eight recent own
@@ -215,3 +224,6 @@ checkpoint restores memory for continuation at that point. Runtime diagnostics
 need separate host records, since responses omit crashes, timeouts and stderr.
 Durable records, cross-version compatibility, content-hash verification and
 recovery across host crashes remain undefined.
+
+The deferred [controller continuation records](../TODO.md#needs-triage) task
+captures the recovery, diagnostic and provenance questions for persistence work.
