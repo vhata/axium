@@ -18,7 +18,7 @@ from axium_runtime import Deployment, Software
 from examples.controller_grid import Session, advance, replay
 from examples.grid import render
 
-SCENARIO = "camera-exploration-v1"
+SCENARIO = "camera-exploration-v2"
 SEEDS = (0, 1, 2)
 TICKS = 64
 SIMULATION_SEED = 11
@@ -59,7 +59,7 @@ def make_session(seed: int, controller: str, *, camera: bool) -> tuple[Session, 
     script = Path(__file__).parent / "controllers" / f"{controller}.py"
     software = Software(
         controller,
-        "2" if controller == "wander" else "1",
+        "3" if controller == "wander" else "2",
         (sys.executable, "-I", "-S", str(script.resolve())),
     )
     return Session(simulation.snapshot(), (Deployment(entity_id, software),)), registry
@@ -163,9 +163,9 @@ def render_knowledge(cells: list[VisibleCell], view: Observation) -> str:
 
 
 def main() -> None:
-    print(f"{SCENARIO}; grid-v2; protocol=2; simulation_seed={SIMULATION_SEED}")
+    print(f"{SCENARIO}; grid-v3; protocol=3; simulation_seed={SIMULATION_SEED}")
     print(f"terrain_seeds={SEEDS}; size=9; obstacles=25%; ticks={TICKS}; camera_range=2")
-    print("wander=2; explore=1; memory_schema=1; one run per seed/arm, nine runs total")
+    print("wander=3; explore=2; memory_schema=1; one run per seed/arm, nine runs total")
     print("Matched terrain, spawn and tick budget; camera presence/software vary as labeled.")
     print("Host-only coverage = unique visited / reachable floor; observed counts delivered cells.")
     print("seed software camera visited/reachable coverage failed_moves observed_cells")

@@ -10,7 +10,7 @@ import json
 import math
 from typing import Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_JSON_DEPTH = 64
 
@@ -37,6 +37,8 @@ class VisibleCell(TypedDict):
 class VisibleEntity(TypedDict):
     entity_id: int
     position: Position
+    blocking: NotRequired[Literal[False]]
+    services: NotRequired[list[Literal["charging", "deposit", "manufacturing", "storage"]]]
 
 
 class CameraView(TypedDict):
@@ -45,10 +47,40 @@ class CameraView(TypedDict):
     entities: list[VisibleEntity]
 
 
+class BatteryState(TypedDict):
+    charge: int
+    capacity: int
+
+
+class MaterialState(TypedDict):
+    amount: int
+    capacity: int
+
+
+class DepositState(TypedDict):
+    amount: int
+
+
+class ChargerState(TypedDict):
+    rate: int
+
+
+class NearbyEntity(TypedDict):
+    entity_id: int
+    position: Position
+    deposit: NotRequired[DepositState]
+    storage: NotRequired[MaterialState]
+    charger: NotRequired[ChargerState]
+
+
 class Observation(TypedDict):
     position: Position | None
     previous_outcomes: list[Outcome]
     camera: NotRequired[CameraView]
+    battery: NotRequired[BatteryState]
+    cargo: NotRequired[MaterialState]
+    storage: NotRequired[MaterialState]
+    nearby: NotRequired[list[NearbyEntity]]
 
 
 class Action(TypedDict):
@@ -172,19 +204,69 @@ def _camera(value: JsonValue, origin: tuple[int, int], actor: int) -> None:
     if not cells.get(origin, False):
         raise ProtocolError("camera must include its traversable origin")
     previous_id = 0
-    occupied: set[tuple[int, int]] = {origin}
     for item in _array(camera["entities"], "entities"):
         entity = _object(item, "visible entity")
-        _fields(entity, {"entity_id", "position"})
+        _fields(entity, {"entity_id", "position"}, {"blocking", "services"})
         _integer(entity["entity_id"], "entity_id", 1)
         entity_id = cast(int, entity["entity_id"])
         position = _position(entity["position"])
         if entity_id <= previous_id or entity_id == actor:
             raise ProtocolError("visible entity IDs must be ordered, unique and exclude self")
-        if not cells.get(position, False) or position in occupied:
-            raise ProtocolError("visible entity must occupy a distinct visible floor cell")
+        if not cells.get(position, False):
+            raise ProtocolError("visible entity must occupy a visible floor cell")
+        if "blocking" in entity and entity["blocking"] is not False:
+            raise ProtocolError("blocking may only be false; omission means true")
+        if "services" in entity:
+            services = _array(entity["services"], "services")
+            allowed = ("charging", "deposit", "manufacturing", "storage")
+            if not services or any(service not in allowed for service in services):
+                raise ProtocolError("unknown or empty visible services")
+            if services != sorted(set(cast(list[str], services))):
+                raise ProtocolError("visible services must be unique and sorted")
         previous_id = entity_id
-        occupied.add(position)
+
+
+def _capacity(value: JsonValue, quantity: str) -> None:
+    state = _object(value, "capacity state")
+    _fields(state, {quantity, "capacity"})
+    _integer(state[quantity], quantity, 0)
+    _integer(state["capacity"], "capacity", 1)
+    if cast(int, state[quantity]) > cast(int, state["capacity"]):
+        raise ProtocolError("quantity exceeds capacity")
+
+
+def _nearby(value: JsonValue, origin: tuple[int, int], actor: int, capabilities: list[str]) -> None:
+    previous_id = 0
+    for item in _array(value, "nearby"):
+        entity = _object(item, "nearby entity")
+        _fields(entity, {"entity_id", "position"}, {"deposit", "storage", "charger"})
+        _integer(entity["entity_id"], "entity_id", 1)
+        entity_id = cast(int, entity["entity_id"])
+        if entity_id <= previous_id or entity_id == actor:
+            raise ProtocolError("nearby entity IDs must be ordered, unique and exclude self")
+        x, y = _position(entity["position"])
+        if x < 0 or y < 0 or abs(x - origin[0]) + abs(y - origin[1]) > 1:
+            raise ProtocolError("nearby entity must be within interaction distance")
+        if entity.keys() == {"entity_id", "position"}:
+            raise ProtocolError("nearby entity must expose an accessible interaction")
+        for field, capability in (
+            ("deposit", "resource.extract"),
+            ("storage", "resource.deliver"),
+            ("charger", "resource.charge"),
+        ):
+            if field in entity and capability not in capabilities:
+                raise ProtocolError("nearby resource data requires corresponding hardware")
+        if "deposit" in entity:
+            deposit = _object(entity["deposit"], "deposit")
+            _fields(deposit, {"amount"})
+            _integer(deposit["amount"], "deposit amount", 0)
+        if "storage" in entity:
+            _capacity(entity["storage"], "amount")
+        if "charger" in entity:
+            charger = _object(entity["charger"], "charger")
+            _fields(charger, {"rate"})
+            _integer(charger["rate"], "charger rate", 1)
+        previous_id = entity_id
 
 
 def validate_request(value: object) -> Request:
@@ -205,7 +287,11 @@ def validate_request(value: object) -> Request:
     if len(set(capabilities)) != len(capabilities):
         raise ProtocolError("capabilities must be unique")
     observation = _object(request["observation"], "observation")
-    _fields(observation, {"position", "previous_outcomes"}, {"camera"})
+    _fields(
+        observation,
+        {"position", "previous_outcomes"},
+        {"camera", "battery", "cargo", "storage", "nearby"},
+    )
     if observation["position"] is not None:
         _position(observation["position"])
     has_camera = "grid.camera" in capabilities and observation["position"] is not None
@@ -216,6 +302,25 @@ def validate_request(value: object) -> Request:
             observation["camera"],
             _position(observation["position"]),
             cast(int, request["entity_id"]),
+        )
+    for field, capability, quantity in (
+        ("battery", "resource.charge", "charge"),
+        ("cargo", "resource.deliver", "amount"),
+    ):
+        if (field in observation) != (capability in capabilities):
+            raise ProtocolError("own resource state must match its hardware capability")
+        if field in observation:
+            _capacity(observation[field], quantity)
+    if "storage" in observation:
+        _capacity(observation["storage"], "amount")
+    if "nearby" in observation:
+        if observation["position"] is None:
+            raise ProtocolError("nearby interactions require own position")
+        _nearby(
+            observation["nearby"],
+            _position(observation["position"]),
+            cast(int, request["entity_id"]),
+            capabilities,
         )
     for item in _array(observation["previous_outcomes"], "previous_outcomes"):
         outcome = _object(item, "outcome")

@@ -30,7 +30,7 @@ def request(
     cells: list[tuple[int, int, bool]], *, here: tuple[int, int] = (0, 0), memory: JsonValue = None
 ) -> Request:
     return {
-        "protocol_version": 2,
+        "protocol_version": 3,
         "tick": 0,
         "entity_id": 1,
         "observation": {
@@ -132,3 +132,11 @@ def test_old_protocol_is_explicitly_rejected(tmp_path: Path) -> None:
         timeout=5,
     )
     assert result.returncode != 0 and not result.stdout
+
+
+def test_nonblocking_fixture_does_not_block_navigation(tmp_path: Path) -> None:
+    incoming = request([(0, 0, True), (1, 0, True)])
+    incoming["observation"]["camera"]["entities"] = [
+        {"entity_id": 2, "position": {"x": 1, "y": 0}, "blocking": False, "services": ["deposit"]}
+    ]
+    assert run_controller(tmp_path, incoming)["actions"] == move(1, 0)

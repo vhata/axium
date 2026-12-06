@@ -1,4 +1,4 @@
-"""Version 2 sensory DTO validation without rules or engine types."""
+"""Version 3 sensory DTO validation without rules or engine types."""
 
 from copy import deepcopy
 from typing import cast
@@ -17,7 +17,7 @@ from axium_protocol import (
 
 def request() -> Request:
     return {
-        "protocol_version": 2,
+        "protocol_version": 3,
         "tick": 0,
         "entity_id": 1,
         "observation": {
@@ -40,7 +40,7 @@ def request() -> Request:
 
 def test_roundtrip_and_old_or_future_versions_rejected() -> None:
     assert decode_request(encode_request(request())) == request()
-    for version in (1, 3):
+    for version in (1, 2, 4):
         incoming = request()
         incoming["protocol_version"] = version
         with pytest.raises(ProtocolError, match="Unsupported"):
@@ -119,7 +119,6 @@ def test_cells_require_unique_ordered_in_range_coordinates() -> None:
     [
         {"entity_id": 1, "position": {"x": 1, "y": 0}},
         {"entity_id": True, "position": {"x": 1, "y": 0}},
-        {"entity_id": 2, "position": {"x": 0, "y": 0}},
         {"entity_id": 2, "position": {"x": 0, "y": 1}},
         {"entity_id": 2, "position": {"x": 1, "y": 1}},
         {"entity_id": 2, "position": {"x": 1, "y": 0}, "components": []},
@@ -136,5 +135,43 @@ def test_duplicate_entities_rejected() -> None:
     incoming = request()
     entities = incoming["observation"]["camera"]["entities"]
     entities.append(deepcopy(entities[0]))
+    with pytest.raises(ProtocolError):
+        validate_request(incoming)
+
+
+def test_nonblocking_services_and_colocation_are_observable_without_quantities() -> None:
+    incoming = request()
+    incoming["observation"]["camera"]["entities"] = [
+        {
+            "entity_id": 2,
+            "position": {"x": 0, "y": 0},
+            "blocking": False,
+            "services": ["charging", "manufacturing", "storage"],
+        },
+        {"entity_id": 3, "position": {"x": 0, "y": 0}, "blocking": False, "services": ["deposit"]},
+    ]
+    assert decode_request(encode_request(incoming)) == incoming
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("blocking", True),
+        ("blocking", 0),
+        ("blocking", None),
+        ("services", []),
+        ("services", ["storage", "deposit"]),
+        ("services", ["deposit", "deposit"]),
+        ("services", ["battery"]),
+        ("services", [{"deposit": 10}]),
+        ("amount", 99),
+        ("cargo", {"amount": 4, "capacity": 4}),
+    ],
+)
+def test_camera_metadata_never_contains_quantities_or_arbitrary_components(
+    field: str, value: object
+) -> None:
+    incoming = request()
+    cast(dict[str, object], incoming["observation"]["camera"]["entities"][0])[field] = value
     with pytest.raises(ProtocolError):
         validate_request(incoming)
