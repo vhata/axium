@@ -1,0 +1,42 @@
+# Deferred work
+
+Follow-up concerns from increment 0.2, to revisit under the conditions noted below.
+
+## Needs triage
+
+### Unprioritized
+
+- [TOOLING] `profile-entity-component-lookups` — **Profile entity and component lookups once worlds become substantial.**
+  - Concern: Entities and components are stored in sorted tuples, with linear lookups.
+  - Recommendation: Fine for now. Profile once worlds become substantial.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [TOOLING] `measure-world-validation-cost` — **Measure whole-world validation costs before changing its guarantees.**
+  - Concern: The registry checks the entire world after successful actions.
+  - Recommendation: Potential scaling bottleneck. Keep the correctness guarantees until measurements justify changing them.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [DOCS] `design-compact-durable-action-records` — **Define durable action records without duplicating the complete starting world.**
+  - Concern: Prepared batches retain the full starting world.
+  - Recommendation: Fine for in-memory execution, but avoid duplicating complete world state in every durable journal record.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [DOCS] `consider-multiple-component-instances` — **Consider multiple instances of a component type when hardware composition needs them.**
+  - Concern: Only one component per key is supported.
+  - Recommendation: Eventually consider multiple instances of a component type, such as two cameras or batteries.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [DOCS] `define-hardware-capability-availability` — **Extend capability availability when damaged, disabled and unpowered hardware is introduced.**
+  - Concern: Capability availability depends on component presence.
+  - Recommendation: Extend this when we introduce damaged, disabled and unpowered hardware.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [DOCS] `define-component-field-invariants` — **Require appropriate field-invariant validation in individual gameplay definitions.**
+  - Concern: Component payload validation checks outer types and immutability, not all field invariants.
+  - Recommendation: Individual gameplay definitions will need appropriate validation.
+  - Source: User review of increment 0.2, 2026-12-05.
+
+- [DOCS] `revisit-sequential-action-resolution` — **Revisit provisional sequential resolution when movement and combat introduce competition.**
+  - Concern: Action resolution is sequential.
+  - Recommendation: Explicitly provisional. We need to revisit it when movement and combat introduce competition.
+  - Source: User review of increment 0.2, 2026-12-05.
