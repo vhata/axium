@@ -8,6 +8,7 @@ members = [
     "axium-engine",
     "axium-protocol",
     "axium-rules",
+    "axium-runtime",
 ]
 
 [[package]]
@@ -47,10 +48,25 @@ version = "0.1.0"
 source = { editable = "packages/rules" }
 dependencies = [
     { name = "axium-engine" },
+    { name = "axium-protocol" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "axium-engine", editable = "packages/engine" }]
+requires-dist = [
+    { name = "axium-engine", editable = "packages/engine" },
+    { name = "axium-protocol", editable = "packages/protocol" },
+]
+
+[[package]]
+name = "axium-runtime"
+version = "0.1.0"
+source = { editable = "packages/runtime" }
+dependencies = [
+    { name = "axium-protocol" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "axium-protocol", editable = "packages/protocol" }]
 
 [[package]]
 name = "colorama"

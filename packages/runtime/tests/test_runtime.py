@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+
 from axium_protocol import Observation, ProtocolError, decode_json
 from axium_runtime import Deployment, ExecutionLimits, Software, execute
 
