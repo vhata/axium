@@ -4,7 +4,7 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** Python workspace and development tooling are established. The engine package is an importable skeleton; simulation behavior and tests are not implemented yet.
+**Status:** Milestone Zero, increment 0.1 has a headless logical clock and deterministic simulation kernel. Gameplay, persistence and player interfaces remain future work.
 
 ## Development setup
 
@@ -15,10 +15,11 @@ uv sync --locked --all-packages
 uv run --no-sync ruff format --check .
 uv run --no-sync ruff check .
 uv run --no-sync mypy
+uv run --no-sync pytest
 uv build --all-packages
 ```
 
-The root uv workspace shares its virtualenv, development tools and lockfile across packages. `packages/engine` establishes the authoritative engine boundary without runtime dependencies. Pytest is installed for the upcoming kernel tests; there is no test suite or CI gate yet.
+The root uv workspace shares its virtualenv, development tools and lockfile across packages. Tests exercise the installed engine package. See [Kernel](docs/KERNEL.md) for transition semantics, deterministic replay and the trusted immutable-data contract.
 
 ## Start here
 

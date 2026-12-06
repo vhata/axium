@@ -75,6 +75,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-Increment 0.1 selects Python 3.12, uv workspaces, pytest, Ruff and mypy. The engine package skeleton establishes the first boundary; simulation behavior and tests are not yet implemented. See [README](../README.md) for setup and checks.
+Increment 0.1 selects Python 3.12, uv workspaces, pytest, Ruff and mypy; see [README](../README.md) for checks and [Kernel](KERNEL.md) for implemented tick semantics and limitations. Only the engine package is implemented. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.

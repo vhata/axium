@@ -4,11 +4,11 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 ## Before or during the first slice
 
-- How are ticks, simultaneous actions, conflicts and deterministic ordering defined?
+- How should the authority validate and order simultaneous actions, resolve conflicts and schedule component updates? Increment 0.1 defines integer ticks and preserves ordered internal inputs/events; it does not define these gameplay policies (see [Kernel](KERNEL.md)).
 - What are the minimal component/action contracts, and how do damage and capability loss work?
 - What are the starting resources, return rewards and meaningful first upgrade?
 - What does a controller observe, how does local memory work, and how do messages cross a simulated network?
-- What exact protocol transport, storage schema and local development tooling should we use?
+- What exact protocol transport, durable snapshot/journal schema, canonical state hash and cross-version replay policy should we use? Local development tooling is selected in D035; in-memory snapshots are not a storage format.
 - What default live tick cadence should we use? World time pauses during downtime; laboratory execution is accelerated.
 - How will we demonstrate a satisfying first combat encounter without overbuilding combat?
 

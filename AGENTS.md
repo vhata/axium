@@ -26,4 +26,4 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Python 3.12 and uv workspace tooling are in place, with an importable engine package skeleton. No simulation behavior or tests are implemented yet. Follow README.md for setup, formatting, lint, type checks and package builds. Continue with the headless kernel increment of Slice A; the full roadmap remains future work.
+Milestone Zero, increment 0.1 implements the headless logical clock and simulation kernel with automated tests. Read docs/KERNEL.md for its contract and README.md for setup and check commands. Python 3.12 and uv manage the workspace; Ruff, strict mypy and pytest validate the engine. Gameplay, simultaneous-action resolution, wire schemas and storage formats remain to be defined. Continue with the smallest useful increment of Slice A, not the full roadmap.

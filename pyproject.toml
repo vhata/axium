@@ -19,6 +19,11 @@ required-version = ">=0.12.17,<0.13"
 [tool.uv.workspace]
 members = ["packages/*"]
 
+[tool.pytest.ini_options]
+testpaths = ["packages/engine/tests"]
+addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
+filterwarnings = ["error"]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
@@ -32,4 +37,4 @@ known-first-party = ["axium_engine"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["packages/engine/src"]
+files = ["packages/engine/src", "packages/engine/tests"]

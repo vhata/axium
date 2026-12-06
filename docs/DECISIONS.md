@@ -39,7 +39,9 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D032 | Accepted | Monorepo with explicit package boundaries | Separate responsibilities without microservices. |
 | D033 | Accepted | API and CLI first; browser spectator and analysis | Programmatic play and accessible observation. |
 | D034 | Accepted | Single-player, trusted local controllers initially | Defer public untrusted execution; not a security sandbox. |
-
 | D035 | Accepted | Increment 0.1 uses a Python 3.12 uv workspace, initially containing only `axium-engine`; pytest, Ruff and strict mypy share one lockfile | Establish testable package boundaries without empty future systems. Exact dependencies are locked; isolated build tooling is pinned separately. |
+| D036 | Accepted | Tick 0 is initial state; each successful trusted transition commits tick n + 1, replacement data, ordered events and staged RNG state | Manual and accelerated execution share one path, independent of wall time. Exceptions preserve the previous committed tick under the immutable-data contract. |
+| D037 | Accepted | Initial kernel accepts recursively immutable world data and ordered accepted-input tuples through one trusted transition function | Avoid choosing gameplay schemas or a generic component framework before mechanics exist. Frozen wrappers do not enforce deep immutability; this is not a player API or sandbox. |
+| D038 | Accepted | Use an isolated seeded Python RNG and in-memory snapshots tagged with a ruleset version; order internal events by resulting tick and index | Enable same-runtime deterministic tests and continuation now. Durable formats, code identity verification, cross-version replay and simultaneous-action conflict resolution remain undefined. |
 
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.
