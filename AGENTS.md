@@ -26,4 +26,4 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Pre-implementation. First Contact is the proposed first milestone. The architecture is ratified (D023–D034); Python, SQLite, FastAPI and Docker Compose are selected. Wire schemas, precise tick resolution and storage formats remain to be defined. Start with the smallest playable increment of Slice A, not the full roadmap.
+Python 3.12 and uv workspace tooling are in place, with an importable engine package skeleton. No simulation behavior or tests are implemented yet. Follow README.md for setup, formatting, lint, type checks and package builds. Continue with the headless kernel increment of Slice A; the full roadmap remains future work.

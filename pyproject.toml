@@ -1,0 +1,35 @@
+[project]
+name = "axium"
+version = "0.1.0"
+description = "Development workspace for Axium"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15,<2",
+    "pytest>=8.3,<10",
+    "ruff>=0.11,<0.16",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.12.17,<0.13"
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["axium_engine"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["packages/engine/src"]

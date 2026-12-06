@@ -40,4 +40,6 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D033 | Accepted | API and CLI first; browser spectator and analysis | Programmatic play and accessible observation. |
 | D034 | Accepted | Single-player, trusted local controllers initially | Defer public untrusted execution; not a security sandbox. |
 
+| D035 | Accepted | Increment 0.1 uses a Python 3.12 uv workspace, initially containing only `axium-engine`; pytest, Ruff and strict mypy share one lockfile | Establish testable package boundaries without empty future systems. Exact dependencies are locked; isolated build tooling is pinned separately. |
+
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.

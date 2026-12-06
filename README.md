@@ -4,7 +4,21 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** pre-implementation design. No engine or runtime is included in this repository seed.
+**Status:** Python workspace and development tooling are established. The engine package is an importable skeleton; simulation behavior and tests are not implemented yet.
+
+## Development setup
+
+Use Python 3.12 and uv 0.12.17. From the repository root:
+
+```bash
+uv sync --locked --all-packages
+uv run --no-sync ruff format --check .
+uv run --no-sync ruff check .
+uv run --no-sync mypy
+uv build --all-packages
+```
+
+The root uv workspace shares its virtualenv, development tools and lockfile across packages. `packages/engine` establishes the authoritative engine boundary without runtime dependencies. Pytest is installed for the upcoming kernel tests; there is no test suite or CI gate yet.
 
 ## Start here
 
