@@ -1,6 +1,6 @@
 # Game design
 
-This is a living design. **Agreed** denotes direction explicitly endorsed in discussion; **proposed** denotes a candidate implementation or refinement; **future** denotes an ambition not required for the initial release.
+See [Gameplay scenarios](GAMEPLAY_SCENARIOS.md) for illustrative experiences and design tests. This is a living design. **Agreed** denotes direction explicitly endorsed in discussion; **proposed** denotes a candidate implementation or refinement; **future** denotes an ambition not required for the initial release.
 
 ## 1. World and gates
 
@@ -42,7 +42,7 @@ Compatible component variants can implement the same interface with different ch
 
 **Agreed:** player-written or agent-assisted software autonomously directs units. Communication loss and onboard fallback are central to the experience. A disconnected unit cannot simply continue receiving remote commands or expose live telemetry magically.
 
-**Proposed:** base-side orchestration and unit-local controllers may coexist. A unit has last-known instructions and locally available observations. Communication can have range, latency or bandwidth limits. Relays extend coverage; units can exchange messages or store-and-forward reports. A player may implement survival, rendezvous, retreat or rescue protocols. Damaged sensors and intermittent links produce real operational consequences. Software versions and deployments should be traceable. Exact execution model and communication semantics are open.
+**Proposed:** base-side orchestration and unit-local controllers may coexist. A unit has last-known instructions and locally available observations. Communication can have range, latency or bandwidth limits. Relays extend coverage; units can exchange messages or store-and-forward reports. A player may implement survival, rendezvous, retreat or rescue protocols. Damaged sensors and intermittent links produce real operational consequences. Software versions and deployments should be traceable. The initial controller execution contract is documented in [Controllers](CONTROLLERS.md); communication semantics remain open. Remote software updates should respect simulated connectivity.
 
 ## 5. Expeditions, risk and combat
 
@@ -52,7 +52,7 @@ Compatible component variants can implement the same interface with different ch
 
 ## 6. Resources and progression
 
-**Agreed:** progression combines discovery and invention, increasingly favouring invention as the player advances. Four reward categories provide a useful starting model:
+**Agreed:** progression combines discovery and invention, increasingly favouring invention as the player advances. **Proposed:** four reward categories provide a useful starting model:
 
 - Matter: manufacture, build and repair.
 - Energy: operate units, facilities and gates.

@@ -41,7 +41,26 @@ Increment 0.4 — controller protocol and runtime:
 - [x] Publish world, memory and prior outcomes together; verify replay and continuation.
 - [x] Demonstrate standalone autonomous wandering using observations, outcomes and local memory.
 
-This establishes local controller execution, not a playable expedition loop. Continue Slice A with:
+This establishes local controller execution, not a playable expedition loop.
+
+Remaining First Contact increments (proposed sequencing from the design
+reviews; adjust with evidence, not a claimable Docket queue):
+
+| Increment | Scope and acceptance target |
+| --- | --- |
+| 0.5 — Sensors and fog of war | Component-granted bounded observations; unknown terrain/entities remain hidden; a controller navigates using legitimate observations and memory. |
+| 0.6 — Base, energy and resources | Physical protected base, resource extraction/cargo, energy and return/delivery; one meaningful manufacture or upgrade loop. |
+| 0.7 — Communication and disconnected autonomy | Base/unit messaging with simulated reach; local fallback continues on loss of contact; no magical telemetry or remote updates. |
+| 0.8 — Combat and component damage | A simple hostile encounter, explicit mixed-action policy, damage and capability loss; failure or retreat yields meaningful evidence. |
+| 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
+| 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
+
+These targets organize the remaining Slice A–C work below; they do not
+replace the exit criteria or require all subsystems before a smaller
+playable test. Implement and review one increment at a time. See
+[Development history](DEVELOPMENT_HISTORY.md) for completed increment context.
+
+Continue Slice A with:
 
 - [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
 - [ ] Extend the seeded terrain world with a base, deposits and a simple hostile entity.

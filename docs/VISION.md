@@ -31,7 +31,7 @@ This is an illustrative scenario, not a scripted tutorial or a commitment to par
 2. Laboratory: inspect results, formulate hypotheses, test software and compare strategies.
 3. Civilization: build infrastructure, manufacture units, expand knowledge and discover new capabilities.
 
-These loops reinforce each other. Both software quality and in-world capabilities should matter. A controller should not solve the entire game forever; success should introduce new environments, scale and challenges.
+These loops reinforce each other. Both software quality and in-world capabilities should matter: a stronger civilization opens new programming problems, while better software enables the civilization to survive and expand. See [Gameplay scenarios](GAMEPLAY_SCENARIOS.md) for concrete examples of the intended experience. A controller should not solve the entire game forever; success should introduce new environments, scale and challenges.
 
 ## Non-goals
 

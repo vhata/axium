@@ -16,7 +16,7 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 - How are transient realms generated, how long do they exist, and what happens to entities left behind?
 - Which discoveries improve laboratory fidelity and how can hypotheses be represented without leaking hidden truth?
-- Which physical limits create interesting trade-offs? Are simulated storage, bandwidth or compute limits worthwhile?
+- Which physical limits create interesting trade-offs? Are simulated storage, bandwidth or compute limits worthwhile? Keep these distinct from real host execution safety limits. How should player software be packaged and versioned independently of the engine as deployment tooling matures?
 - What is preserved by the Obelisk, how often, and what does recovery cost? Can a player choose partial recovery?
 - Can a previous civilization's remnants coexist with a new civilization? How is ownership handled?
 - How does invention differ from assembling existing components? How do new rules enter shared worlds safely?

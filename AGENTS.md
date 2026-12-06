@@ -1,6 +1,6 @@
 # Instructions for coding agents working on Axium
 
-Read README.md and docs/VISION.md before substantive work; consult DESIGN.md, ARCHITECTURE.md, DECISIONS.md and ROADMAP.md for the relevant task. These documents are the source of current project intent, not proof that any feature has been implemented.
+Read README.md and docs/VISION.md before substantive work; consult DESIGN.md, ARCHITECTURE.md, DECISIONS.md and ROADMAP.md for the relevant task. These documents are the source of current project intent, not proof that any feature has been implemented. Read [Gameplay scenarios](docs/GAMEPLAY_SCENARIOS.md) when working on gameplay or player-facing boundaries; they are illustrative design tests, not mandatory features. Consult [Development history](docs/DEVELOPMENT_HISTORY.md) for prior milestone acceptance context. Keep consequential decisions, unresolved questions and deferred review findings in their existing authoritative documents rather than relying on chat history.
 
 <!-- docket:begin -->
 

@@ -1,0 +1,77 @@
+# Development history
+
+This is a concise record of milestone acceptance context, not a second
+decision log or a separate work queue. [Decisions](DECISIONS.md) records
+implementation choices; [Roadmap](ROADMAP.md) tracks planned work;
+[TODO](../TODO.md) tracks actionable deferred concerns. Hosted review
+and CI evidence remains in GitHub. This history is reconstructed from
+the founding design and milestone reviews, not an independent full
+codebase review.
+
+## 0.1 — Logical time and kernel
+
+Commits [b248606](https://github.com/vhata/axium/commit/b248606),
+[832b4f0](https://github.com/vhata/axium/commit/832b4f0) and
+[af27302](https://github.com/vhata/axium/commit/af27302); D035–D038.
+
+Accepted the dependency-free deterministic kernel, logical ticks,
+transactional RNG, lazy accelerated execution, in-memory snapshot forks
+and tests across processes/hash seeds. CI success was checked during
+review; tests were not independently executed by the design reviewer.
+Recursive immutability was originally contractual, RNG copying per tick
+was accepted pending evidence of cost, and durable schemas, cross-version
+replay and verified ruleset identity remained open.
+
+## 0.2 — Entities, components and registered actions
+
+D039–D042; reviewed branch head
+[0685b32](https://github.com/vhata/axium/commit/0685b32).
+
+Accepted the unchanged kernel boundary, stable world-local IDs, typed
+component composition, capability union, tick-start preparation followed
+by current-state checks, and explicit rejection/rollback semantics.
+The initial review did not find CI for the feature branch; architectural
+acceptance was conditional on checks. The implementation subsequently
+landed before 0.3. Sorted tuple lookups, whole-world validation, full-state
+prepared batches, one component per key, conditional capabilities, field
+invariants and mixed-action resolution were deferred rather than expanded
+into premature refactors. See the corresponding TODO entries.
+
+## 0.3 — Geography
+
+[PR #1](https://github.com/vhata/axium/pull/1); D044–D046.
+
+Accepted seeded immutable square terrain, four-direction movement and a
+conservative tick-start occupancy policy. All contenders lose when a
+destination is contested; swaps and chains into vacated cells are blocked.
+Independent moves do not gain priority from ordering. The policy is
+provisional; it is not a combat policy. GitHub Actions success was
+checked; the author reported 146 product and 15 workflow tests.
+The user merged the PR and filed topology coupling and position versus
+movement obstruction as deferred concerns.
+
+## 0.4 — Autonomous controllers
+
+[PR #2](https://github.com/vhata/axium/pull/2); D047–D050.
+
+Accepted the versioned JSON contract, independent trusted subprocesses,
+own-state observation boundary, actor binding, transactional memory and
+authoritative replay from recorded inputs. Standalone wandering software
+demonstrates real player code independent of engine internals. GitHub
+Actions success was checked; the author reported 309 product and 15
+workflow tests. The reviewer inspected the implementations but did not
+independently run the suite. PR #2 landed; its duplicate at the same
+implementation tip was not an additional delivery.
+
+Deferred work already in TODO includes continuation/diagnostic records,
+invocation cost, concurrent controller execution, production coordination,
+action adapters, artifact identity and entity-loss lifecycle. Subprocesses
+are not a sandbox. The current example coordinator and developer map are
+not a production server or player interface.
+
+## Review practice
+
+Keep future milestone acceptance summaries short and link to the relevant
+PR and decision records. Use Docket for independent reviews and outstanding
+engineering work. Do not infer that green tests prove gameplay enjoyment,
+security isolation or guarantees beyond the documented contract.
