@@ -1,0 +1,50 @@
+# Roadmap
+
+## Milestone Zero — First Contact (proposed)
+
+Build the smallest playable loop in which a player deploys a unit, observes a failure, improves the controller, benchmarks the change and redeploys. Avoid building a generalized game engine, MMO or extensive content library first.
+
+### Slice A — Headless world and a first expedition
+
+- [ ] Choose a minimal spatial model, tick semantics and storage strategy; record decisions.
+- [ ] Create a seeded world with a base, terrain, deposits and a simple hostile entity.
+- [ ] Model entities and a handful of attachable components: movement, observation, extraction/cargo, radio and an offensive capability.
+- [ ] Provide limited observations, validated actions, resource consumption and damage.
+- [ ] Ship one readable example controller that explores, gathers material and returns.
+- [ ] Run a deterministic scenario from a CLI; verify repeatability.
+
+### Slice B — Persistence and autonomy
+
+- [ ] Add a server tick scheduler and durable state recovery across process restarts.
+- [ ] Deploy base and unit controllers; enforce information and radio boundaries.
+- [ ] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
+- [ ] Add material delivery, repairs and manufacturing an additional or improved unit.
+- [ ] Record meaningful failures and expose a basic player backlog.
+
+### Slice C — Learn and iterate
+
+- [ ] Record structured player-visible events, controller versions and replay data.
+- [ ] Run matched-seed controller comparisons headlessly (e.g. 1,500 trials where practical).
+- [ ] Report survival, loot, resource use and failure modes; replay a selected failure.
+- [ ] Add a minimal browser spectator interface with map, unit status, communication and logs.
+- [ ] Play the full loop ourselves and identify what is enjoyable or frustrating.
+
+### Exit criteria
+
+1. A player changes actual controller code, not just configuration sliders.
+2. An expedition can succeed or fail, and outcomes affect persistent progress.
+3. A disconnected controller has no magical remote information or commands.
+4. Two strategies can be evaluated against identical starting scenarios without modifying live state.
+5. A recorded action trace can reproduce an authoritative outcome under its original ruleset.
+6. The world survives a normal server restart.
+7. The player can identify a concrete improvement and wants to try another iteration.
+
+The seventh criterion is subjective and essential; the others do not guarantee a fun game.
+
+## Next vertical slice — Through the Gate (proposed)
+
+Introduce a physical gate and one transient seeded realm. Define entry, extraction, closure, communication and missing-unit semantics. Bring back a new capability or blueprint, and demonstrate a simple Obelisk archive/recovery flow. Validate the roguelite loop against the persistent home-world loop.
+
+## Later, contingent on playtesting
+
+Richer ecology, logistics and communication networks; improved laboratory models; additional component families and invention; recoverable ruins; robust untrusted controller execution; other civilizations; player-authored rule extensions and controlled experimental worlds. These are directions, not delivery commitments.

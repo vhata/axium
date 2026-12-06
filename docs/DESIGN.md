@@ -1,0 +1,88 @@
+# Game design
+
+This is a living design. **Agreed** denotes direction explicitly endorsed in discussion; **proposed** denotes a candidate implementation or refinement; **future** denotes an ambition not required for the initial release.
+
+## 1. World and gates
+
+**Agreed:** Axium is a continuous persistent world, ticking on a server whether the player is present or not. The base physically exists within it. Gates connect it to ephemeral roguelite expedition worlds, while the home world remains persistent and consequential.
+
+**Proposed:** resources deplete, enemies move, infrastructure can be damaged, and previous expeditions leave physical traces. Gates are world objects, not merely menu entries. They may have different destinations, opening windows, energy costs, traversal restrictions or communication properties. A gate closing behind a squad may leave it missing rather than necessarily dead. Some destinations could themselves persist. Exact lifecycle rules remain open.
+
+**Future:** independently operating AI civilizations, evolving ecology, competing players, player-authored environments and worlds with different fundamental rules.
+
+## 2. Civilization and base
+
+**Agreed:** a central base is indestructible by default; optional vulnerability allows a higher-stakes civilization. The player need not be online to keep the simulation running. The Obelisk periodically archives civilization progress, permitting recovery after destruction or a new game, or an entirely fresh start at the player's discretion.
+
+**Proposed:** peripheral installations, units, relays and outposts remain vulnerable even with a protected core. The base supports manufacturing, energy, storage, research, communications and deployment. Players can choose conservative policies before absences rather than being forced to monitor it. An archive preserves knowledge, source versions, technology and records, not necessarily physical inventories, units or territory. The exact archived fields, cadence and recovery economy are open. Old civilizations may leave ruins or still-running units in the same world, rather than rewinding time.
+
+## 3. Units and capabilities
+
+**Agreed:** units are assembled from components rather than fixed character classes. Components expose APIs; a unit without a sensor cannot invoke its sensing capability. Hardware and software design reinforce each other. Avoid constraints that merely make coding unpleasant, particularly source-code size caps.
+
+**Proposed example components (not API contracts):**
+
+| Component | Example capability |
+|---|---|
+| Locomotion | move, stop |
+| Camera | observe nearby visible features |
+| Radar | scan at range |
+| Radio | send and receive messages |
+| Manipulator | pick up, drop, interact |
+| Weapon | attack |
+| Mining tool | extract |
+| Repair module | repair |
+| Cargo | store and retrieve material |
+| Fabricator | construct |
+| Energy transfer | transfer energy |
+
+Compatible component variants can implement the same interface with different characteristics. Damage may disable an API at runtime; controllers should be able to discover capabilities dynamically. Physical slots, mass, action rates, energy, sensor and radio ranges create useful trade-offs. Data storage and compute budgets are open; don't introduce them purely for realism or encourage minification. Scouts, combat and support units should emerge from configurations, not be hard-coded classes.
+
+## 4. Software, communications and resilience
+
+**Agreed:** player-written or agent-assisted software autonomously directs units. Communication loss and onboard fallback are central to the experience. A disconnected unit cannot simply continue receiving remote commands or expose live telemetry magically.
+
+**Proposed:** base-side orchestration and unit-local controllers may coexist. A unit has last-known instructions and locally available observations. Communication can have range, latency or bandwidth limits. Relays extend coverage; units can exchange messages or store-and-forward reports. A player may implement survival, rendezvous, retreat or rescue protocols. Damaged sensors and intermittent links produce real operational consequences. Software versions and deployments should be traceable. Exact execution model and communication semantics are open.
+
+## 5. Expeditions, risk and combat
+
+**Agreed:** expeditions into the home world and through gates provide combat, exploration, resources and discovery. Failure should be meaningful rather than a complete reset.
+
+**Proposed:** units may retreat, become stranded, lose equipment, be damaged or destroyed. A surviving unit may recover a teammate's cargo. Telemetry already transmitted can outlive a squad. Failed missions may create rescue objectives or leave physical evidence. Objectives can include mapping, mining, investigating anomalies and recovery as well as fighting. Detailed combat, movement, extraction and enemy behaviour are not yet specified.
+
+## 6. Resources and progression
+
+**Agreed:** progression combines discovery and invention, increasingly favouring invention as the player advances. Four reward categories provide a useful starting model:
+
+- Matter: manufacture, build and repair.
+- Energy: operate units, facilities and gates.
+- Information: maps, observations, experimental evidence and enemy models.
+- Technology: recovered components, blueprints and capabilities.
+
+Prefer useful new APIs and qualitatively different challenges over endless numeric upgrades. Automating a solved problem should free time for new problems, not merely increase the grind.
+
+**Proposed:** early progression recovers existing components; midgame combines and specializes them; advanced research invents new capabilities. Information can arrive by transmission without a physical return. Distinguish observations, hypotheses, estimates and experimentally verified claims. Exact economy, research rules and resource accounting remain open.
+
+## 7. Laboratory
+
+**Agreed:** run large batches of experiments, compare controllers and iterate. Simulation and replay are core gameplay.
+
+**Proposed:** benchmark candidates against matched seeds and starting states; compare survival, resource recovery, discoveries, time and energy rather than assuming one metric is universally best. Laboratory models may be incomplete, so an accelerated experiment need not reveal undiscovered facts about the live world. Research and exploration improve model fidelity. Avoid making laboratory capacity an arbitrary waiting mechanic. Live world truth and experimental world state must remain separate.
+
+## 8. Engineering backlog
+
+**Agreed:** the player can flag a problem or idea for later investigation, especially during quick check-ins. Treat this as useful workflow support, not as the game's primary mechanic.
+
+**Proposed:** tasks link to incidents, logs, expedition IDs, controller versions and experiment results. Agents can investigate, propose changes and benchmark them. Later, programmatic monitoring could file tasks. A simple list is sufficient initially; no external issue tracker is required.
+
+## 9. Extensibility and evolution
+
+**Agreed ambition:** code may eventually change the game dynamics themselves. We want a world capable of developing beyond its original authored mechanics. Inspired by extensible languages and metaprogramming (including Perl 6/Raku), not a requirement to use Raku.
+
+**Proposed:** distinguish behaviour (what entities do), capabilities (what they can do), and metarules (what interactions are possible). The game's own components should exercise the same extension model we might eventually expose to players. A trusted kernel enforces isolation and invariants; arbitrary player code must not gain unrestricted engine authority. Gates could provide contained experimental worlds for novel mechanics before any migration to the home world. Selection, validation and governance of rules are unresolved.
+
+## 10. Time and player availability
+
+**Agreed:** the world continues independently of the player; the game should respect player time. No artificial need for constant attention.
+
+**Proposed:** distinguish real-world scheduling, logical simulation ticks, expedition time and accelerated laboratory time. A quick check-in can flag an incident, while a long session can build a new controller. Avoid arbitrary construction delays. World pacing, offline policies and server resource budgets are open.
