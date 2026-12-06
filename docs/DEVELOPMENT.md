@@ -4,7 +4,7 @@
 
 The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `uv sync --locked --all-packages` creates the root `.venv`, installs the engine in editable mode and installs the development tools. No shell activation is needed when using `uv run`.
 
-To select an existing Python 3.12 installation explicitly, add `--python /path/to/python3.12` to the sync command. Agent sessions on Jonathan's machine use `/Users/jonathan.hitchcock/.venv/3.12/bin/python` to create the project environment. Project commands then run inside `.venv` through uv.
+To select an existing Python 3.12 installation explicitly, add `--python /path/to/python3.12` to the sync command. Project commands then run inside `.venv` through uv.
 
 The root is a non-distributed workspace project. Each implemented package has its own `pyproject.toml` and `src` layout. All members share the root `.venv`, development tools and committed `uv.lock`. Include `--all-packages` when syncing: the root is not an application that depends on every member. This follows uv's [workspace model](https://docs.astral.sh/uv/concepts/projects/workspaces/).
 
@@ -31,12 +31,12 @@ Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <
 
 ## Package responsibilities
 
-Only `packages/engine` exists in 0.1. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
+`packages/engine` contains the kernel; `packages/rules` adds typed component state and deterministic entity allocation on top of it. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
 
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. | Deferred |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts. Depends on `axium-engine`; see [Rules](RULES.md). | Entity/component state implemented |
 | `axium-protocol` / `axium_protocol` | Language-neutral player-facing message schemas; no authoritative engine internals. | Deferred |
 | `axium-runtime` / `axium_runtime` | Controller execution using bounded protocol inputs/outputs. Does not grant controllers engine access. | Deferred |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |

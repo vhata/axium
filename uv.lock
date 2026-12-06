@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "axium",
     "axium-engine",
+    "axium-rules",
 ]
 
 [[package]]
@@ -33,6 +34,17 @@ dev = [
 name = "axium-engine"
 version = "0.1.0"
 source = { editable = "packages/engine" }
+
+[[package]]
+name = "axium-rules"
+version = "0.1.0"
+source = { editable = "packages/rules" }
+dependencies = [
+    { name = "axium-engine" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "axium-engine", editable = "packages/engine" }]
 
 [[package]]
 name = "colorama"

@@ -44,4 +44,6 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D037 | Accepted | Initial kernel accepts recursively immutable world data and ordered accepted-input tuples through one trusted transition function | Avoid choosing gameplay schemas or a generic component framework before mechanics exist. Frozen wrappers do not enforce deep immutability; this is not a player API or sandbox. |
 | D038 | Accepted | Use an isolated seeded Python RNG and in-memory snapshots tagged with a ruleset version; order internal events by resulting tick and index | Enable same-runtime deterministic tests and continuation now. Durable formats, code identity verification, cross-version replay and simultaneous-action conflict resolution remain undefined. |
 
+| D039 | Accepted | Keep entity/component state in `axium-rules`, with monotonically allocated world-local integer IDs and immutable tuples ordered by ID/component key | Snapshotting the allocator preserves deterministic creation without RNG use. Typed component payloads compose entities without unit inheritance; structural checks reject accidental mutable state. |
+
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.
