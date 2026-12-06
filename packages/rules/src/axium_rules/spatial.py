@@ -38,6 +38,11 @@ class Walking:
 
 
 @dataclass(frozen=True)
+class Nonblocking:
+    """A stationary positioned object that permits a blocker to share its cell."""
+
+
+@dataclass(frozen=True)
 class Camera:
     """Passive vision with an inclusive Chebyshev radius in grid cells."""
 
@@ -59,6 +64,12 @@ class Move:
 POSITION = ComponentType("position", Position)
 WALKING = ComponentType("walking", Walking, ("grid.move",))
 CAMERA = ComponentType("camera", Camera, ("grid.camera",))
+NONBLOCKING = ComponentType("nonblocking", Nonblocking)
+
+
+def is_blocking(entity: Entity) -> bool:
+    """Positioned entities obstruct movement unless explicitly nonblocking."""
+    return entity.get_component(POSITION) is not None and entity.get_component(NONBLOCKING) is None
 
 
 def _validate_world(world: RulesWorld) -> None:
@@ -67,6 +78,11 @@ def _validate_world(world: RulesWorld) -> None:
         raise ValueError("the grid ruleset requires terrain")
     occupied: set[Position] = set()
     for entity in world.entities:
+        if (
+            entity.get_component(NONBLOCKING) is not None
+            and entity.get_component(WALKING) is not None
+        ):
+            raise ValueError("nonblocking objects cannot have walking hardware")
         position = entity.get_component(POSITION)
         if position is None:
             continue
@@ -74,9 +90,10 @@ def _validate_world(world: RulesWorld) -> None:
             raise ValueError("entity position is outside the grid")
         if not terrain.is_traversable(position.x, position.y):
             raise ValueError("entity position is on impassable terrain")
-        if position in occupied:
+        if is_blocking(entity) and position in occupied:
             raise ValueError("multiple entities occupy the same cell")
-        occupied.add(position)
+        if is_blocking(entity):
+            occupied.add(position)
 
 
 def _validate_move(world: RulesWorld, actor: Entity, args: Move) -> Rejection | None:
@@ -92,7 +109,10 @@ def _validate_move(world: RulesWorld, actor: Entity, args: Move) -> Rejection | 
         return Rejection("out_of_bounds")
     if not terrain.is_traversable(destination.x, destination.y):
         return Rejection("impassable_terrain")
-    if any(entity.get_component(POSITION) == destination for entity in world.entities):
+    if any(
+        is_blocking(entity) and entity.get_component(POSITION) == destination
+        for entity in world.entities
+    ):
         return Rejection("occupied")
     return None
 
@@ -146,8 +166,8 @@ def _movement_conflicts(
 def make_registry() -> Registry:
     """A fixed movement-only ruleset; no mixed spatial mutation phases yet."""
     return Registry(
-        "grid-v2",
-        (POSITION, WALKING, CAMERA),
+        "grid-v3",
+        (POSITION, WALKING, CAMERA, NONBLOCKING),
         (ActionDefinition("move", Move, _move, ("grid.move",), _validate_move),),
         validate_world=_validate_world,
         validate_batch=_movement_conflicts,
