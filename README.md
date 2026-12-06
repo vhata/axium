@@ -4,22 +4,21 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** Milestone Zero, increment 0.1 has a headless logical clock and deterministic simulation kernel. Gameplay, persistence and player interfaces remain future work.
+**Status:** Milestone Zero, increment 0.1. A headless logical clock and deterministic simulation kernel are implemented and tested. There is no gameplay, controller runtime, persistence service or player interface yet.
 
-## Development setup
+## Run locally
 
-Use Python 3.12 and uv 0.12.17. From the repository root:
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 (the version used by CI). From the repository root:
 
 ```bash
 uv sync --locked --all-packages
-uv run --no-sync ruff format --check .
-uv run --no-sync ruff check .
-uv run --no-sync mypy
-uv run --no-sync pytest
-uv build --all-packages
+uv run --no-sync python examples/clock.py
+bash scripts/check.sh
 ```
 
-The root uv workspace shares its virtualenv, development tools and lockfile across packages. Tests exercise the installed engine package. See [Kernel](docs/KERNEL.md) for transition semantics, deterministic replay and the trusted immutable-data contract.
+The example advances an empty world through three logical ticks and prints one structured event per tick. It does not wait for real time. The check script runs formatting, lint, strict type checking, tests and package builds.
+
+See [Development](docs/DEVELOPMENT.md) for the workspace layout and [Kernel](docs/KERNEL.md) for the transition contract and determinism limits.
 
 ## Start here
 

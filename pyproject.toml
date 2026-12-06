@@ -37,4 +37,4 @@ known-first-party = ["axium_engine"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["packages/engine/src", "packages/engine/tests"]
+files = ["packages/engine/src", "packages/engine/tests", "examples"]

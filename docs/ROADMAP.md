@@ -6,6 +6,16 @@ Build the smallest playable loop in which a player deploys a unit, observes a fa
 
 ### Slice A — Headless world and a first expedition
 
+Increment 0.1 — simulation foundation:
+
+- [x] Establish a Python 3.12 uv workspace, engine package boundary and shared automated checks.
+- [x] Implement logical ticks, manual stepping and accelerated execution without wall-clock coupling.
+- [x] Provide explicit trusted transitions, isolated seeded randomness and ordered internal events.
+- [x] Test deterministic input-trace replay, in-memory snapshot continuation and failed-tick recovery.
+- [x] Document implementation decisions and the boundary between kernel internals and future player APIs.
+
+This is a working foundation, not a playable world. Continue Slice A with:
+
 - [ ] Choose a minimal spatial model, tick semantics and storage strategy; record decisions.
 - [ ] Create a seeded world with a base, terrain, deposits and a simple hostile entity.
 - [ ] Model entities and a handful of attachable components: movement, observation, extraction/cargo, radio and an offensive capability.
