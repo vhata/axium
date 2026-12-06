@@ -15,7 +15,7 @@ from axium_protocol import Observation, ProtocolError, decode_json
 from axium_runtime import Deployment, ExecutionLimits, Software, execute
 
 OBSERVATION: Observation = {"position": {"x": 2, "y": 3}, "previous_outcomes": []}
-VALID_RESPONSE = '{"protocol_version":1,"actions":[],"memory":null}'
+VALID_RESPONSE = '{"protocol_version":2,"actions":[],"memory":null}'
 
 
 def software(source: str) -> Software:
@@ -31,7 +31,7 @@ def test_successful_memory_is_provisional_and_instances_are_independent() -> Non
         "import json, sys\n"
         "request = json.load(sys.stdin)\n"
         "request['memory']['count'] += 1\n"
-        "print(json.dumps({'protocol_version': 1, 'actions': [{'action': 'grid.move', "
+        "print(json.dumps({'protocol_version': 2, 'actions': [{'action': 'grid.move', "
         "'arguments': {'direction': 'east'}}], 'memory': request['memory'], "
         "'diagnostics': ['decided to move']}))\n"
     )
@@ -59,12 +59,12 @@ def test_successful_memory_is_provisional_and_instances_are_independent() -> Non
 def test_protocol_contains_bound_identity_tick_observations_and_capabilities() -> None:
     controller = software(
         "import json, sys; request = json.load(sys.stdin); "
-        "print(json.dumps({'protocol_version': 1, 'actions': [], 'memory': request}))"
+        "print(json.dumps({'protocol_version': 2, 'actions': [], 'memory': request}))"
     )
     result = execute(Deployment(17, controller), 8, OBSERVATION, ("grid.move",))
     assert result.succeeded
     assert decode_json(result.replacement.memory_json) == {
-        "protocol_version": 1,
+        "protocol_version": 2,
         "entity_id": 17,
         "tick": 8,
         "observation": OBSERVATION,
@@ -86,10 +86,10 @@ def test_non_python_executable_uses_same_transport() -> None:
         "",
         "not JSON",
         VALID_RESPONSE + VALID_RESPONSE,
-        VALID_RESPONSE.replace('"protocol_version":1', '"protocol_version":2'),
-        '{"protocol_version":1,"actions":[],"memory":null,"entity_id":99}',
-        '{"protocol_version":1,"actions":[{"action":"grid.move","arguments":{},"entity_id":99}],"memory":null}',
-        '{"protocol_version":1,"actions":[],"memory":NaN}',
+        VALID_RESPONSE.replace('"protocol_version":2', '"protocol_version":1'),
+        '{"protocol_version":2,"actions":[],"memory":null,"entity_id":99}',
+        '{"protocol_version":2,"actions":[{"action":"grid.move","arguments":{},"entity_id":99}],"memory":null}',
+        '{"protocol_version":2,"actions":[],"memory":NaN}',
     ],
 )
 def test_malformed_responses_discard_actions_and_memory(output: str) -> None:
@@ -203,7 +203,7 @@ def test_process_environment_omits_ambient_secrets_and_cwd_is_disposable(
     monkeypatch.setenv("AXIUM_TEST_SECRET", "do not forward")
     monkeypatch.setenv("PYTHONPATH", "/host/private/modules")
     controller = software(
-        "import json, os; print(json.dumps({'protocol_version': 1, 'actions': [], "
+        "import json, os; print(json.dumps({'protocol_version': 2, 'actions': [], "
         "'memory': {'cwd': os.getcwd(), 'env': dict(os.environ)}}))"
     )
     result = execute(Deployment(1, controller), 0, OBSERVATION, ())

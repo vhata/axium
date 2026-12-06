@@ -68,7 +68,7 @@ def test_minimal_messages_and_unknown_proposals() -> None:
     incoming["capabilities"] = []
     incoming["memory"] = None
     assert validate_request(incoming) == incoming
-    outgoing: Response = {"protocol_version": 1, "actions": [], "memory": None}
+    outgoing: Response = {"protocol_version": 2, "actions": [], "memory": None}
     assert validate_response(outgoing) == outgoing
     outgoing["actions"] = [
         {"action": "future.action", "arguments": {"arbitrary": [None, True, {"nested": 1}]}},
@@ -159,7 +159,7 @@ def test_cyclic_programmatic_memory_is_a_protocol_error() -> None:
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("protocol_version", 2),
+        ("protocol_version", 1),
         ("protocol_version", True),
         ("protocol_version", 1.0),
         ("tick", -1),

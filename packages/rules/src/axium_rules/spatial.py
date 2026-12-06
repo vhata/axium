@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from random import Random
 
 from axium_engine import Event
+from axium_protocol import MAX_SAFE_INTEGER
 from axium_rules import (
     ActionDefinition,
     ActionEffect,
@@ -37,6 +38,19 @@ class Walking:
 
 
 @dataclass(frozen=True)
+class Camera:
+    """Passive vision with an inclusive Chebyshev radius in grid cells."""
+
+    range: int
+
+    def __post_init__(self) -> None:
+        if type(self.range) is not int:
+            raise TypeError("camera range must be an integer")
+        if not 1 <= self.range <= MAX_SAFE_INTEGER:
+            raise ValueError("camera range must be positive and JSON interoperable")
+
+
+@dataclass(frozen=True)
 class Move:
     dx: int
     dy: int
@@ -44,6 +58,7 @@ class Move:
 
 POSITION = ComponentType("position", Position)
 WALKING = ComponentType("walking", Walking, ("grid.move",))
+CAMERA = ComponentType("camera", Camera, ("grid.camera",))
 
 
 def _validate_world(world: RulesWorld) -> None:
@@ -131,8 +146,8 @@ def _movement_conflicts(
 def make_registry() -> Registry:
     """A fixed movement-only ruleset; no mixed spatial mutation phases yet."""
     return Registry(
-        "grid-v1",
-        (POSITION, WALKING),
+        "grid-v2",
+        (POSITION, WALKING, CAMERA),
         (ActionDefinition("move", Move, _move, ("grid.move",), _validate_move),),
         validate_world=_validate_world,
         validate_batch=_movement_conflicts,

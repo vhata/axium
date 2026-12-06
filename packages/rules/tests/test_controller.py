@@ -100,7 +100,7 @@ def test_wire_actions_bind_actor_and_use_normal_rules_rejections(
     action: str, arguments: str, reason: str | None
 ) -> None:
     response = decode_response(
-        '{"protocol_version":1,"actions":[{"action":"'
+        '{"protocol_version":2,"actions":[{"action":"'
         + action
         + '","arguments":'
         + arguments

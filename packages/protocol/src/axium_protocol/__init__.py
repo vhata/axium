@@ -10,7 +10,7 @@ import json
 import math
 from typing import Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_JSON_DEPTH = 64
 
@@ -29,9 +29,26 @@ class Outcome(TypedDict):
     reason: Literal["blocked", "unavailable", "invalid_action"] | None
 
 
+class VisibleCell(TypedDict):
+    position: Position
+    traversable: bool
+
+
+class VisibleEntity(TypedDict):
+    entity_id: int
+    position: Position
+
+
+class CameraView(TypedDict):
+    range: int
+    cells: list[VisibleCell]
+    entities: list[VisibleEntity]
+
+
 class Observation(TypedDict):
     position: Position | None
     previous_outcomes: list[Outcome]
+    camera: NotRequired[CameraView]
 
 
 class Action(TypedDict):
@@ -125,6 +142,51 @@ def _version(value: JsonValue) -> None:
         raise ProtocolError("Unsupported protocol_version")
 
 
+def _position(value: JsonValue) -> tuple[int, int]:
+    position = _object(value, "position")
+    _fields(position, {"x", "y"})
+    _integer(position["x"], "x")
+    _integer(position["y"], "y")
+    return cast(int, position["x"]), cast(int, position["y"])
+
+
+def _camera(value: JsonValue, origin: tuple[int, int], actor: int) -> None:
+    camera = _object(value, "camera")
+    _fields(camera, {"range", "cells", "entities"})
+    _integer(camera["range"], "camera range", 1)
+    radius = cast(int, camera["range"])
+    cells: dict[tuple[int, int], bool] = {}
+    previous_cell: tuple[int, int] | None = None
+    for item in _array(camera["cells"], "cells"):
+        cell = _object(item, "cell")
+        _fields(cell, {"position", "traversable"})
+        x, y = _position(cell["position"])
+        if x < 0 or y < 0 or max(abs(x - origin[0]), abs(y - origin[1])) > radius:
+            raise ProtocolError("camera cell is outside its coordinate range")
+        if previous_cell is not None and (y, x) <= previous_cell:
+            raise ProtocolError("camera cells must be unique and in row-major order")
+        if type(cell["traversable"]) is not bool:
+            raise ProtocolError("traversable must be a boolean")
+        cells[x, y] = cell["traversable"]
+        previous_cell = y, x
+    if not cells.get(origin, False):
+        raise ProtocolError("camera must include its traversable origin")
+    previous_id = 0
+    occupied: set[tuple[int, int]] = {origin}
+    for item in _array(camera["entities"], "entities"):
+        entity = _object(item, "visible entity")
+        _fields(entity, {"entity_id", "position"})
+        _integer(entity["entity_id"], "entity_id", 1)
+        entity_id = cast(int, entity["entity_id"])
+        position = _position(entity["position"])
+        if entity_id <= previous_id or entity_id == actor:
+            raise ProtocolError("visible entity IDs must be ordered, unique and exclude self")
+        if not cells.get(position, False) or position in occupied:
+            raise ProtocolError("visible entity must occupy a distinct visible floor cell")
+        previous_id = entity_id
+        occupied.add(position)
+
+
 def validate_request(value: object) -> Request:
     """Validate a complete request tree, returning the caller-owned dictionary."""
     _validate_json(value)
@@ -143,12 +205,18 @@ def validate_request(value: object) -> Request:
     if len(set(capabilities)) != len(capabilities):
         raise ProtocolError("capabilities must be unique")
     observation = _object(request["observation"], "observation")
-    _fields(observation, {"position", "previous_outcomes"})
+    _fields(observation, {"position", "previous_outcomes"}, {"camera"})
     if observation["position"] is not None:
-        position = _object(observation["position"], "position")
-        _fields(position, {"x", "y"})
-        _integer(position["x"], "x")
-        _integer(position["y"], "y")
+        _position(observation["position"])
+    has_camera = "grid.camera" in capabilities and observation["position"] is not None
+    if ("camera" in observation) != has_camera:
+        raise ProtocolError("camera view requires camera capability and position")
+    if has_camera:
+        _camera(
+            observation["camera"],
+            _position(observation["position"]),
+            cast(int, request["entity_id"]),
+        )
     for item in _array(observation["previous_outcomes"], "previous_outcomes"):
         outcome = _object(item, "outcome")
         _fields(outcome, {"index", "action", "status", "reason"})

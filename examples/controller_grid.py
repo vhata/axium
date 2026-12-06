@@ -10,7 +10,12 @@ from pathlib import Path
 
 from axium_engine import Simulation, Snapshot, TickEvent, TickResult
 from axium_rules import PreparedTick, Registry, RulesWorld
-from axium_rules.controller import bind_actions, check_controller_registry, observe
+from axium_rules.controller import (
+    bind_actions,
+    check_controller_registry,
+    controller_capabilities,
+    observe,
+)
 from axium_rules.spatial import POSITION, WALKING, Position, Walking, make_registry
 from axium_rules.terrain import generate_terrain
 from axium_runtime import Deployment, Diagnostic, ExecutionLimits, Software, execute
@@ -61,7 +66,7 @@ def advance(session: Session, registry: Registry, limits: ExecutionLimits = DEFA
         views.append(
             (
                 observe(candidate.world, entity.id, session.previous_events),
-                registry.capabilities(entity),
+                controller_capabilities(entity),
             )
         )
     # Construct all views before invoking any controller or resolving any action.
@@ -100,7 +105,7 @@ def make_session() -> tuple[Session, Registry]:
         world, seed=11, ruleset_version=registry.version, transition=registry.transition
     )
     script = Path(__file__).parent / "controllers" / "wander.py"
-    software = Software("wander", "1", (sys.executable, "-I", "-S", str(script.resolve())))
+    software = Software("wander", "2", (sys.executable, "-I", "-S", str(script.resolve())))
     return Session(
         simulation.snapshot(), (Deployment(1, software), Deployment(2, software))
     ), registry
@@ -129,7 +134,7 @@ def main() -> None:
     failure = Software(
         "intentional-failure", "1", (sys.executable, "-I", "-S", "-c", "raise SystemExit(3)")
     )
-    print("controller-grid-v1; rules=grid-v1; terrain_seed=7; simulation_seed=11; wander=1")
+    print("controller-grid-v2; rules=grid-v2; terrain_seed=7; simulation_seed=11; wander=2")
     print("Developer view: . traversable, # impassable, digits entity IDs")
     print(f"\nTick 0\n{render(session.snapshot.world.data)}")
     for tick in range(12):

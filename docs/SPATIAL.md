@@ -1,4 +1,4 @@
-# Grid world and movement — increment 0.3
+# Grid world and movement
 
 `axium_rules.terrain` and `axium_rules.spatial` implement the first actual
 spatial ruleset. They are trusted authoritative implementation code. The
@@ -49,7 +49,9 @@ retain the resulting terrain and resume without generation.
 
 `POSITION` defines Position; `WALKING` defines the empty `Walking()`
 locomotion component and grants `grid.move`. `spatial.make_registry()`
-registers these and the `move` action under ruleset version `grid-v1`.
+registers these, the [Camera](SENSORS.md) component and the `move` action under
+ruleset version `grid-v2`. Cameras add passive visibility; movement admission
+is unchanged.
 `ActionIntent(actor, "move", Move(dx, dy))` proposes one orthogonal step:
 both deltas must be integers and `abs(dx) + abs(dy) == 1`. A zero step,
 diagonal or larger step is rejected. Submit no move to wait.

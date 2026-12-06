@@ -31,7 +31,7 @@ request = json.load(sys.stdin)
 memory = request['memory'] or {'dx': 1, 'dy': 0, 'runs': 0}
 memory['runs'] += 1
 memory['seen'] = {key: value for key, value in request.items() if key != 'memory'}
-json.dump({'protocol_version': 1,
+json.dump({'protocol_version': 2,
            'actions': [{'action': 'move', 'arguments': {'dx': memory['dx'], 'dy': memory['dy']}}],
            'memory': memory}, sys.stdout)
 """,
@@ -78,7 +78,7 @@ def test_same_software_has_independent_memory_and_one_starting_view_for_all_cont
     assert (memory(one)["runs"], memory(two)["runs"]) == (1, 11)
     for deployment, position in ((one, {"x": 0, "y": 0}), (two, {"x": 2, "y": 0})):
         assert memory(deployment)["seen"] == {
-            "protocol_version": 1,
+            "protocol_version": 2,
             "tick": 0,
             "entity_id": deployment.entity_id,
             "capabilities": ["grid.move"],
@@ -99,8 +99,8 @@ def test_same_software_has_independent_memory_and_one_starting_view_for_all_cont
     "stdout",
     [
         "not JSON",
-        '{"protocol_version":1,"entity_id":2,"actions":[],"memory":"stolen"}',
-        '{"protocol_version":1,"actions":[{"actor":2,"action":"move","arguments":{}}],"memory":1}',
+        '{"protocol_version":2,"entity_id":2,"actions":[],"memory":"stolen"}',
+        '{"protocol_version":2,"actions":[{"actor":2,"action":"move","arguments":{}}],"memory":1}',
     ],
 )
 def test_failed_controller_keeps_memory_and_does_not_abort_other_actions(stdout: str) -> None:
@@ -123,7 +123,7 @@ def test_structurally_valid_bad_action_is_rejected_but_its_memory_commits() -> N
     start, registry = session((Position(0, 0),))
     response = json.dumps(
         {
-            "protocol_version": 1,
+            "protocol_version": 2,
             "actions": [{"action": "admin", "arguments": {}}],
             "memory": "remember rejection",
         }

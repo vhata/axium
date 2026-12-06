@@ -10,14 +10,15 @@
   player observations or a claimed sandbox for untrusted code.
 - Grid movement admission uses tick-start state; input order grants no
   initiative, and no two positioned entities share a traversable cell.
-- Controller observations expose own state only; the host binds actors,
+- Controller observations expose own state and component-granted visible
+  cells/entities only; the host binds actors,
   bounds subprocess I/O and commits memory only with a successful world tick.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
 The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
 [spatial rules](SPATIAL.md) and [controllers](CONTROLLERS.md) define these
-contracts. Gameplay enjoyment, future sensors/radio permissions, durable
+contracts. Gameplay enjoyment, future radio/multiplayer permissions, durable
 recovery and cross-version replay are not established by the current tests.
 
 ## Review mode
@@ -88,7 +89,8 @@ installed-artifact and hosted evidence in reports.
   `uv run --no-sync python examples/clock.py`,
   `uv run --no-sync python examples/entities.py`,
   `uv run --no-sync python examples/grid.py` and
-  `uv run --no-sync python -m examples.controller_grid`; record outcomes and limits.
+  `uv run --no-sync python -m examples.controller_grid` and
+  `uv run --no-sync python -m examples.exploration_grid`; record outcomes and limits.
 - For packaging changes, install all built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.
   Check protocol/runtime alone without engine/rules installed as well.
