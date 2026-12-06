@@ -16,6 +16,8 @@ Entities have stable identities, state and attached components. Components adver
 
 The authority validates actions against current component availability, energy, range, ownership and other applicable rules. A declared capability is not proof that its invocation will succeed. Controllers must cope with damage and changes between observation and action.
 
+Increment 0.2 implements the [trusted rules layer](RULES.md): stable entity IDs, typed component composition, fixed definitions and prepared action batches. Its illustrative actions validate against tick-start state and resolve in submission order with current-state rechecks. Movement/combat conflicts, ownership and controller observation rules remain undefined; this ordered resolution does not preselect those policies.
+
 Build standard mechanics through a coherent extension interface, but do not expose unrestricted rule code to players. Future player-authored mechanics will require versioning, resource accounting, isolation, validation, permissions and a migration policy. Do not implement that system before gameplay demonstrates a need.
 
 ## Boundaries and data flow
@@ -75,6 +77,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-Increment 0.1 selects Python 3.12, uv workspaces, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, and [Kernel](KERNEL.md) for implemented tick semantics and limitations. Only the engine package is implemented. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
+The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine and rules packages are implemented. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.

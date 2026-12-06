@@ -40,3 +40,9 @@ Expected reasons include `invalid_actor`, `unknown_action`, `unknown_entity`, `i
 An expected rejection changes neither world state nor RNG position. Each effect receives a temporary RNG; it is committed to the tick's RNG only on success. An effect may compute a provisional replacement or draw randomness and then reject without publishing either. Returned effect worlds are checked against the registered component definitions before acceptance.
 
 Unexpected validator/effect exceptions and invalid trusted effect state propagate. The kernel then discards **the entire tick**, including earlier successful actions and RNG draws. Preparation errors occur before stepping and leave the simulation untouched. Do not catch arbitrary Python exceptions as action rejection: that would conceal broken trusted rules. The existing kernel's immutability, no-external-effects and same-runtime replay limits continue to apply.
+
+## Illustrative definitions and extension
+
+`axium_rules.illustrative` supplies `Label` and `Counter` components plus `rename`, `add_counter` and `remove_counter` actions. Labels and arithmetic demonstrate composition and capability loss; they do not define unit classes, resources or a progression system. Run `uv run --no-sync python examples/entities.py` after syncing the workspace.
+
+To add a definition, write an immutable payload/argument type, declare its component key and capability names, then provide a pure validator and explicit effect function in a fixed registry. The kernel sees only `RulesWorld`, `PreparedTick` and the registry's transition function through its existing generic seam; it has no knowledge of these definitions. Tests add a separate random probe/spawn rule to demonstrate extension, deterministic creation, accepted-input replay and snapshot continuation without engine changes.

@@ -14,6 +14,15 @@ Increment 0.1 — simulation foundation:
 - [x] Test deterministic input-trace replay, in-memory snapshot continuation and failed-tick recovery.
 - [x] Document implementation decisions and the boundary between kernel internals and future player APIs.
 
+Increment 0.2 — entities, components and registered actions:
+
+- [x] Add the rules workspace package without changing the simulation kernel.
+- [x] Establish stable deterministic entity IDs and ordered immutable component state.
+- [x] Register trusted typed component/action definitions with capability requirements.
+- [x] Separate intents, prepared inputs and outcomes; handle expected rejections without losing a tick.
+- [x] Demonstrate label/counter composition and action availability with readable illustrative rules.
+- [x] Verify accepted-input replay, snapshot continuation, allocator/RNG behavior and failure semantics.
+
 This is a working foundation, not a playable world. Continue Slice A with:
 
 - [ ] Choose a minimal spatial model, tick semantics and storage strategy; record decisions.

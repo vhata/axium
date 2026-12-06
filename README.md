@@ -4,7 +4,7 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** Milestone Zero, increment 0.1. A headless logical clock and deterministic simulation kernel are implemented and tested. There is no gameplay, controller runtime, persistence service or player interface yet.
+**Status:** Milestone Zero, increment 0.2. The deterministic kernel now supports a separate rules layer with entities, typed components and registered actions. Illustrative rules exercise these contracts; the playable world, controller runtime, persistence service and player interface remain future work.
 
 ## Run locally
 
@@ -13,12 +13,13 @@ Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/
 ```bash
 uv sync --locked --all-packages
 uv run --no-sync python examples/clock.py
+uv run --no-sync python examples/entities.py
 bash scripts/check.sh
 ```
 
-The example advances an empty world through three logical ticks and prints one structured event per tick. It does not wait for real time. The check script runs formatting, lint, strict type checking, tests and package builds.
+The clock example advances an empty world through three logical ticks. The entities example composes an entity from a label and counter, executes registered actions, then reports a rejection after the required component is removed. Both are trusted developer demonstrations. The check script runs formatting, lint, strict type checking, tests and builds for both packages.
 
-See [Development](docs/DEVELOPMENT.md) for the workspace layout and [Kernel](docs/KERNEL.md) for the transition contract and determinism limits.
+See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract and [Rules](docs/RULES.md) for entities, components and action resolution.
 
 ## Start here
 
