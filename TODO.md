@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increment 0.2, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2 and 0.3, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -49,6 +49,16 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Preserve shared tick-start observations, decide competition and mutation phases explicitly, and revisit blocked swaps/chains when gameplay needs them. See [Spatial rules](docs/SPATIAL.md).
   - Remaining from: `revisit-sequential-action-resolution`
   - Source: User review of increment 0.2, 2026-12-05; movement-policy portion implemented by increment 0.3, D045.
+
+- [RULES] `revisit-rules-world-topology-coupling` — **Revisit the grid-specific terrain field when gates or alternative world topologies arrive.**
+  - Concern: The optional `GridTerrain` field on `RulesWorld` couples rules-layer state to the first spatial model. This is acceptable for the current increment.
+  - Recommendation: Retain the simple representation now; reassess the state boundary when introducing gates and alternative topologies, without assuming every future world uses a square grid.
+  - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
+
+- [RULES] `separate-position-from-movement-obstruction` — **Distinguish having a position from obstructing movement before adding co-located world objects.**
+  - Concern: Occupancy is currently exclusive: every positioned entity occupies and blocks its cell, whether or not it has locomotion.
+  - Recommendation: Define which positioned entities obstruct movement when units need to stand on resource deposits, enter gates, dock with bases or recover wreckage. Revisit occupancy validation and movement conflicts together for those interactions.
+  - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
 
 ## Needs proof of concept
 
