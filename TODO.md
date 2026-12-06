@@ -103,6 +103,27 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Profile representative scenarios before adding spatial indexes, ray caches or observation budgets; preserve visibility and transaction semantics.
   - Source: Increment 0.5 implementation, task/milestone-zero-05, 2026-12-06.
 
+- [RULES] `define-public-entity-identities` — **Define observation-safe entity identities when creation secrecy matters.**
+  - Concern: Visible entities expose monotonically allocated world-local IDs. Gaps or changes in those IDs can indirectly reveal unseen entity creation despite spatial filtering.
+  - Recommendation: Decide what identity continuity controllers need and evaluate public identities that do not expose the authoritative allocation sequence, while preserving trusted actor binding and deterministic replay.
+  - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
+
+- [DOCS] `handle-controller-protocol-evolution` — **Define controller compatibility and migration policies before existing civilizations depend on stable protocols.**
+  - Concern: Protocol v2 deliberately rejects v1, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
+  - Recommendation: Define supported-version lifetimes, upgrade or migration behavior, and treatment of controller memory and persisted records before promising compatibility across versions.
+  - Related: `define-controller-continuation-records`
+  - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
+
+- [TOOLING] `evaluate-controller-memory-growth` — **Evaluate discovered-map memory growth against controller transport limits.**
+  - Concern: The explorer retains its entire discovered terrain map in JSON memory, serialized in each invocation's request and replacement response. Larger worlds may exceed operational byte limits or make serialization expensive.
+  - Recommendation: Measure memory size and invocation costs over larger exploration runs, including behavior at request and output limits, before choosing player-side storage policies or transport changes.
+  - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
+
+- [TOOLING] `handle-exploration-under-dynamic-occupancy` — **Develop player-software exploration policies for changing occupancy.**
+  - Concern: The example explorer may wait indefinitely or repeatedly encounter blocked routes when other units move unpredictably. Static single-unit demonstrations do not establish progress in those conditions.
+  - Recommendation: Explore replanning, retry and waiting policies using legitimate observations and instance memory in reproducible multi-unit scenarios. Treat this as a player-software challenge; changes to engine movement policy require a separate gameplay decision.
+  - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized
