@@ -4,7 +4,7 @@ Axium is a persistent, programmable world in which players build autonomous civi
 
 The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
 
-**Status:** Milestone Zero, increment 0.4. Trusted local controllers now observe their own entity through versioned JSON and propose movement in the seeded grid world. Each instance retains independent memory; controller failures produce diagnostics while other entities continue. The playable expedition loop, server, persistence and player management interface remain future work. Subprocess execution is not a security sandbox.
+**Status:** Milestone Zero, increment 0.5. Component-granted cameras expose bounded visible terrain and minimal entity information through protocol version 2. A standalone explorer builds its own remembered map and navigates around obstacles; the blind wandering baseline remains available. Controllers share tick-start observations and retain independent transactional memory. The playable expedition loop, server, persistence and player management interface remain future work. Subprocess execution is not a security sandbox.
 
 ## Run locally
 
@@ -16,10 +16,11 @@ uv run --no-sync python examples/clock.py
 uv run --no-sync python examples/entities.py
 uv run --no-sync python examples/grid.py
 uv run --no-sync python -m examples.controller_grid
+uv run --no-sync python -m examples.exploration_grid
 bash scripts/check.sh
 ```
 
-Setup installs the locked development environment and repository hooks. The clock and entities examples demonstrate logical ticks and component-based actions. The grid example renders a seeded world with scripted movement conflicts. The controller example runs two independent instances of a standalone wandering program on macOS/Linux, continues after an intentional controller crash, then replays recorded accepted inputs without executing controllers; only the developer's terminal sees the full map. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds all four packages.
+Setup installs the locked development environment and repository hooks. The clock and entities examples demonstrate logical ticks and component-based actions. The grid example renders a seeded world with scripted movement conflicts. The controller example runs two independent instances of a standalone wandering program on macOS/Linux, continues after an intentional controller crash, then replays recorded accepted inputs without executing controllers; only the developer's terminal sees the full map. The exploration example compares matched blind and camera-equipped runs, separating developer, visible and remembered maps; see [Sensors](docs/SENSORS.md) for mechanics and reproducible results. The check script runs formatting, lint, strict type checking, product and workflow tests, and builds all four packages.
 
 See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract, [Rules](docs/RULES.md) for entities and actions, [Spatial rules](docs/SPATIAL.md) for movement policy and [Controllers](docs/CONTROLLERS.md) for protocol, execution and memory semantics.
 

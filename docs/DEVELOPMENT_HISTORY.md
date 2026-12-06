@@ -69,6 +69,22 @@ action adapters, artifact identity and entity-loss lifecycle. Subprocesses
 are not a sandbox. The current example coordinator and developer map are
 not a production server or player interface.
 
+## 0.5 — Sensors and exploration
+
+[PR #4](https://github.com/vhata/axium/pull/4); D051–D054.
+
+Typed cameras grant bounded current observations through protocol version 2.
+Conservative deterministic occlusion hides terrain and entities; the separate
+explorer builds its own map and routes around observed obstacles. The matched
+headless comparison retains the blind baseline and an isolated-cell seed,
+with developer maps and coverage denominators kept outside player inputs.
+Camera geometry, hidden-state noninterference, independent memory, shared
+starting views and transactional/replay behavior have focused tests.
+
+The full laboratory, hardware damage/power, radio, persistence and player UI
+remain future work. This increment does not establish untrusted-code
+isolation, dynamic-world exploration guarantees or gameplay balance.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

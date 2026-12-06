@@ -1,6 +1,6 @@
 # Controller protocol and runtime
 
-Increment 0.4 executes trusted local software through a filtered JSON boundary.
+The runtime executes trusted local software through a filtered JSON boundary.
 `axium-protocol` defines messages without importing engine or rules types.
 `axium-runtime` depends only on protocol and executes a configured command.
 The trusted rules adapter constructs observations and binds proposals; the
@@ -17,8 +17,8 @@ After [development setup](DEVELOPMENT.md), on macOS or Linux:
 uv run --no-sync python -m examples.controller_grid
 ```
 
-The `controller-grid-v1` scenario runs twelve logical ticks with `grid-v1`,
-terrain seed 7, simulation seed 11 and two instances of `wander` version `1`.
+The `controller-grid-v2` scenario runs twelve logical ticks with `grid-v2`,
+terrain seed 7, simulation seed 11 and two instances of `wander` version `2`.
 The terminal renders the complete world for the developer, alongside each
 instance's filtered outcomes, memory and diagnostics. This render never enters
 a controller request.
@@ -41,7 +41,18 @@ is a small wandering demonstration, not pathfinding, guaranteed exploration
 or evidence of gameplay balance. Controllers can use any language capable of
 the same JSON exchange; runtime tests also exercise a shell executable.
 
-## Protocol version 1
+The separate [camera exploration demonstration](SENSORS.md#headless-comparison)
+compares blind wandering with standalone `explore` software. Navigation and
+remembered terrain live entirely in that player program.
+
+## Protocol version 2
+
+Only version 2 is supported. Version 1 and unknown versions are rejected,
+with no negotiation, downgrade or automatic schema migration. Hosts and
+controllers must agree on version 2 even for own-state-only requests.
+An incompatible response is `malformed_output`: no actions, old memory
+retained, and other instances continue. Rules snapshots require `grid-v2`;
+this increment does not provide cross-version replay or durable migration.
 
 The transport is UTF-8 JSON over stdin/stdout, one new subprocess per request.
 The host writes one JSON object and closes stdin. The controller must write
@@ -49,8 +60,9 @@ exactly one response object to stdout and exit successfully. Whitespace and a
 trailing newline are allowed; logging or a second object on stdout is invalid.
 Use response diagnostics or stderr for diagnostic text.
 
-All fields below are required except response `diagnostics`. Unknown fields
-are rejected in the envelopes, observations, positions, outcomes and proposed
+All fields below are required except response `diagnostics` and observation
+`camera`, which is present exactly when camera hardware and Position exist.
+Unknown fields are rejected in the envelopes, observations, positions, outcomes and proposed
 actions. Memory and action argument objects may contain arbitrary JSON keys;
 game rules separately validate argument semantics. The Python validators in
 [axium-protocol](../packages/protocol/src/axium_protocol/__init__.py) implement
@@ -58,16 +70,32 @@ this language-neutral contract; controllers need not import that package.
 
 | Request field | Meaning |
 | --- | --- |
-| `protocol_version` | Integer `1`; other versions are rejected. |
+| `protocol_version` | Integer `2`; other versions are rejected. |
 | `tick` | Nonnegative logical starting tick, independent of wall time. |
 | `entity_id` | Positive ID of the entity assigned by the trusted host. |
-| `observation` | Object containing `position` and `previous_outcomes` only. |
-| `capabilities` | Array of unique nonempty strings; the authority sorts it. Currently `grid.move` comes from Walking. |
+| `observation` | Object containing `position`, `previous_outcomes` and optional `camera`. |
+| `capabilities` | Array of unique nonempty strings; the authority sorts it. `grid.move` comes from Walking; `grid.camera` comes from Camera. Only explicitly supported names are exposed. |
 | `memory` | Any JSON value, initially `null` unless deployment supplies one. |
 
 `position` is `null` or exactly `{"x": integer, "y": integer}`. It describes
-the controlled entity only. No terrain, map size, other entities, internal
-components, registry, authoritative snapshot or RNG is included.
+the controlled entity only. Units without cameras receive no terrain or other
+entities. No request includes world size, internal components, registries,
+authoritative snapshots or RNG state.
+
+A `camera` object has exactly these fields:
+
+| Camera field | Meaning |
+| --- | --- |
+| `range` | Positive interoperable integer; inclusive square radius in cells. |
+| `cells` | Visible terrain, ordered by y then x, without duplicate positions. Each item is exactly `{"position":{"x":integer,"y":integer},"traversable":boolean}`. Includes the observer's traversable cell. |
+| `entities` | Other visible positioned entities, ordered by unique positive ID. Each item is exactly `{"entity_id":integer,"position":{"x":integer,"y":integer}}`. No self, components, ownership or software fields. |
+
+Cells have nonnegative coordinates within range. Entities occupy distinct
+visible traversable cells. Unknown fields and invalid cross-field combinations
+are rejected. Schema validation cannot establish line of sight or truth without
+a world; trusted rules enforce those through [camera projection](SENSORS.md).
+No camera field is allowed without `grid.camera` and own position. A camera
+without Position advertises hardware presence but has no sensory view.
 
 `previous_outcomes` is an array containing only this instance's actions from
 the immediately preceding committed tick. At tick 0 it is empty. Each item
@@ -91,7 +119,7 @@ for that tick. Runtime diagnostics are host records, not these gameplay events.
 
 | Response field | Meaning |
 | --- | --- |
-| `protocol_version` | Integer `1`. |
+| `protocol_version` | Integer `2`. |
 | `actions` | Ordered array of proposals, possibly empty. |
 | `memory` | Complete replacement JSON value, not a patch. |
 | `diagnostics` | Optional array of strings for the host; no gameplay effect. |
@@ -108,13 +136,13 @@ an action. The host always supplies the actor from the deployment.
 For example, this request permits only an own-state decision:
 
 ```json
-{"protocol_version":1,"tick":0,"entity_id":1,"observation":{"position":{"x":2,"y":2},"previous_outcomes":[]},"capabilities":["grid.move"],"memory":null}
+{"protocol_version":2,"tick":0,"entity_id":1,"observation":{"position":{"x":2,"y":2},"previous_outcomes":[]},"capabilities":["grid.move"],"memory":null}
 ```
 
 A response proposes eastward movement and remembers a heading:
 
 ```json
-{"protocol_version":1,"actions":[{"action":"move","arguments":{"dx":1,"dy":0}}],"memory":{"heading":0},"diagnostics":[]}
+{"protocol_version":2,"actions":[{"action":"move","arguments":{"dx":1,"dy":0}}],"memory":{"heading":0},"diagnostics":[]}
 ```
 
 JSON booleans are not integers. Integers must lie within
@@ -185,11 +213,13 @@ container isolation or security certification is implemented.
 ## Authority, ordering and commit semantics
 
 The pure `axium_rules.controller` adapter depends on protocol plus existing
-rules/engine contracts. It exposes only the current movement registry and
-requires an explicit conversion before another registered action can become
+rules/engine contracts. It supports passive camera projection and movement
+actions, and requires an explicit conversion before another action can become
 controller-callable. Merely registering a trusted definition never grants
-protocol access. Production orchestration still belongs to the future server;
-this increment keeps it in a small trusted executable example.
+protocol access. Public capabilities are selected explicitly rather than copied
+from the registry; camera views depend on the attached typed component.
+Production orchestration still belongs to the future server; this increment
+keeps it in a small trusted executable example.
 
 The coordinator builds all observations from tick n, invokes deployments by
 ascending entity ID, preserves each response's action order, then prepares one

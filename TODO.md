@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.4, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.5, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -36,13 +36,14 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 - [DOCS] `define-hardware-capability-availability` — **Extend capability availability when damaged, disabled and unpowered hardware is introduced.**
   - Concern: Capability availability depends on component presence.
-  - Recommendation: Extend this when we introduce damaged, disabled and unpowered hardware.
+  - Recommendation: Extend this when we introduce damaged, disabled and unpowered hardware. Camera presence now gates vision in increment 0.5; none of those hardware states is implemented.
   - Source: User review of increment 0.2, 2026-12-05.
 
-- [DOCS] `define-component-field-invariants` — **Require appropriate field-invariant validation in individual gameplay definitions.**
-  - Concern: Component payload validation checks outer types and immutability, not all field invariants.
-  - Recommendation: Individual gameplay definitions will need appropriate validation.
-  - Source: User review of increment 0.2, 2026-12-05.
+- [DOCS] `validate-future-component-field-invariants` — **Validate field invariants as additional gameplay components arrive.**
+  - Concern: The generic component contract checks outer types and immutability. Position coordinates and the camera's positive interoperable range have explicit validation; future payloads still need their own checks.
+  - Recommendation: Define and test each new component's field invariants without introducing speculative generic schemas.
+  - Remaining from: `define-component-field-invariants`
+  - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051, 2026-12-06.
 
 - [RULES] `define-combat-and-mixed-action-resolution` — **Define combat and mixed spatial action ordering when those mechanics arrive.**
   - Concern: Illustrative actions remain sequential. Increment 0.3 now has an explicit conservative movement policy, but it does not define combat or interactions with spawning, terrain changes and hardware updates during a tick.
@@ -82,7 +83,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
 - [RULES] `generalize-controller-action-adapters` — **Extend controller action adapters as real capabilities emerge.**
-  - Concern: The authority adapter explicitly supports a movement-only registry.
+  - Concern: The authority adapter explicitly supports movement actions and passive camera projection. Cameras add no callable action; future actions still need explicit conversions.
   - Recommendation: Add explicit conversions for new capabilities without automatically exposing trusted actions through registry membership.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
@@ -96,6 +97,11 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Missing deployment entities currently cause errors.
   - Recommendation: Establish explicit deployment termination and cleanup semantics when entity destruction is introduced.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+
+- [TOOLING] `profile-camera-observation-cost` — **Measure visibility projection costs before optimizing larger worlds.**
+  - Concern: The simple camera implementation traces one ray per candidate cell and scans positioned entities; the coordinator also verifies next-tick projections before committing. Large maps and ranges could make trusted projection expensive.
+  - Recommendation: Profile representative scenarios before adding spatial indexes, ray caches or observation budgets; preserve visibility and transaction semantics.
+  - Source: Increment 0.5 implementation, task/milestone-zero-05, 2026-12-06.
 
 ## Needs proof of concept
 

@@ -41,14 +41,22 @@ Increment 0.4 — controller protocol and runtime:
 - [x] Publish world, memory and prior outcomes together; verify replay and continuation.
 - [x] Demonstrate standalone autonomous wandering using observations, outcomes and local memory.
 
-This establishes local controller execution, not a playable expedition loop.
+Increment 0.5 — sensors, observations and fog of war:
+
+- [x] Register a typed camera with validated range and discoverable capability.
+- [x] Project bounded tick-start terrain and minimal entities with deterministic occlusion.
+- [x] Version the protocol deliberately while preserving own-state views without sensors.
+- [x] Keep navigation and remembered maps in a separate standalone exploration controller.
+- [x] Compare blind and sensor-informed runs with matched seeds and host-only coverage metrics.
+- [x] Test hidden-state noninterference, availability, memory isolation and sensory replay/transactions.
+
+These increments establish local exploration, not a complete expedition loop.
 
 Remaining First Contact increments (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.5 — Sensors and fog of war | Component-granted bounded observations; unknown terrain/entities remain hidden; a controller navigates using legitimate observations and memory. |
 | 0.6 — Base, energy and resources | Physical protected base, resource extraction/cargo, energy and return/delivery; one meaningful manufacture or upgrade loop. |
 | 0.7 — Communication and disconnected autonomy | Base/unit messaging with simulated reach; local fallback continues on loss of contact; no magical telemetry or remote updates. |
 | 0.8 — Combat and component damage | A simple hostile encounter, explicit mixed-action policy, damage and capability loss; failure or retreat yields meaningful evidence. |
@@ -64,8 +72,8 @@ Continue Slice A with:
 
 - [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
 - [ ] Extend the seeded terrain world with a base, deposits and a simple hostile entity.
-- [ ] Extend component composition with observation, extraction/cargo, radio and an offensive capability.
-- [ ] Provide limited observations, validated actions, resource consumption and damage.
+- [ ] Extend component composition with extraction/cargo, radio and an offensive capability.
+- [ ] Build on limited observations and validated actions with resource consumption and damage.
 - [ ] Ship one readable example controller that explores, gathers material and returns.
 - [ ] Run a deterministic scenario from a CLI; verify repeatability.
 
