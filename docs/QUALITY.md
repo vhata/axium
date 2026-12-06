@@ -10,11 +10,14 @@
   player observations or a claimed sandbox for untrusted code.
 - Grid movement admission uses tick-start state; input order grants no
   initiative, and no two positioned entities share a traversable cell.
+- Controller observations expose own state only; the host binds actors,
+  bounds subprocess I/O and commits memory only with a successful world tick.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
-The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md)
-and [spatial rules](SPATIAL.md) define these contracts. Gameplay enjoyment, future player filtering, durable
+The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
+[spatial rules](SPATIAL.md) and [controllers](CONTROLLERS.md) define these
+contracts. Gameplay enjoyment, future sensors/radio permissions, durable
 recovery and cross-version replay are not established by the current tests.
 
 ## Review mode
@@ -60,8 +63,8 @@ Hook timing and scratch-commit evidence belong in the change's review record.
 
 Toolchain inputs are `.python-version`, `pyproject.toml`, `uv.lock` and the
 pinned build backends. CI pins uv to the supported version and reads the
-project's Python selection. The engine and rules remain free of third-party
-runtime dependencies beyond the rules-to-engine workspace dependency.
+project's Python selection. All four packages have no third-party runtime
+dependencies; workspace dependencies follow the documented boundaries.
 
 ## Test policy
 
@@ -83,10 +86,12 @@ installed-artifact and hosted evidence in reports.
 - Baseline: `bash scripts/check.sh`, `bash docket/scripts/check-queues.sh --strict`
   and `bash docket/scripts/check-links.sh`. Run the examples with
   `uv run --no-sync python examples/clock.py`,
-  `uv run --no-sync python examples/entities.py` and
-  `uv run --no-sync python examples/grid.py`; record outcomes and limits.
-- For packaging changes, install both built wheels in a disposable Python 3.12
+  `uv run --no-sync python examples/entities.py`,
+  `uv run --no-sync python examples/grid.py` and
+  `uv run --no-sync python -m examples.controller_grid`; record outcomes and limits.
+- For packaging changes, install all built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.
+  Check protocol/runtime alone without engine/rules installed as well.
 - Review drift: compare documented behavior with code, roadmap claims with
   implemented features, and this document with hooks, workflows and effective
   GitHub settings. Keep codebase review snapshots immutable.

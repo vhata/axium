@@ -1,6 +1,6 @@
-# Trusted rules — increments 0.2 and 0.3
+# Trusted rules
 
-`axium_rules` depends on `axium_engine` and holds authoritative entity/component state. These are game implementation interfaces, not player/controller APIs. All rule code is trusted; none of this permits arbitrary player-authored rule execution.
+`axium_rules` depends on `axium_engine` and holds authoritative entity/component state. Its explicit controller adapter also depends on `axium_protocol`. These are game implementation interfaces, not player/controller APIs. All rule code is trusted; none of this permits arbitrary player-authored rule execution.
 
 ## State and identities
 
@@ -33,7 +33,7 @@ Rulesets can supply two ordinary pure validation functions to the registry. `val
 3. Pass that accepted internal batch to the existing kernel: `simulation.step((batch,))`, with `transition=registry.transition`. Raw intents never reach the kernel transition seam. A batch is bound to its full starting world/tick and registry version; stale or mismatched batches are programmer errors. No inputs is a valid empty tick; more than one batch is an error.
 4. Resolution preserves submission order. Each accepted action rechecks capabilities and preconditions against the state produced by earlier successful actions. An action rejected during preparation stays rejected even if an earlier action would enable it. Successful actions emit an `action_outcome` event followed by their declared effect events; rejected actions emit only their outcome. Outcome fields contain the original input index, actor, action, status and optional reason. The kernel assigns the resulting tick and event index.
 
-This is the minimal ordered-resolution policy for the illustrative actions. The [spatial ruleset](SPATIAL.md) separately rejects competing moves against tick-start state before this loop; its remaining effects are independent, so submission order grants no movement priority. Neither registry establishes combat initiative, controller observation, ownership or a general fairness policy. All future controllers must still observe the same logical starting state through filtered views.
+This is the minimal ordered-resolution policy for the illustrative actions. The [spatial ruleset](SPATIAL.md) separately rejects competing moves against tick-start state before this loop; its remaining effects are independent, so submission order grants no movement priority. Neither registry establishes combat initiative or a general fairness policy. The [controller adapter and coordinator](CONTROLLERS.md) build filtered own-state views from one logical starting tick and bind action actors to deployments before this pipeline. They deliberately expose only the movement registry; trusted registration alone is insufficient to make another action controller-callable. Multiplayer ownership remains undefined.
 
 Expected reasons include `invalid_actor`, `unknown_action`, `unknown_entity`, `invalid_arguments` and `missing_capability`, plus action-specific validator/effect reasons. A capability grants eligibility, not guaranteed success. A missing component encountered by a trusted state helper remains a programming error; validators/effects must explicitly represent expected unavailability as `Rejection`.
 
