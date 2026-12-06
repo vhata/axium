@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "axium",
     "axium-engine",
+    "axium-protocol",
     "axium-rules",
 ]
 
@@ -34,6 +35,11 @@ dev = [
 name = "axium-engine"
 version = "0.1.0"
 source = { editable = "packages/engine" }
+
+[[package]]
+name = "axium-protocol"
+version = "0.1.0"
+source = { editable = "packages/protocol" }
 
 [[package]]
 name = "axium-rules"

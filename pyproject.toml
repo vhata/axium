@@ -20,7 +20,7 @@ required-version = ">=0.12.17,<0.13"
 members = ["packages/*"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/engine/tests", "packages/rules/tests"]
+testpaths = ["packages/engine/tests", "packages/rules/tests", "packages/protocol/tests"]
 addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
 filterwarnings = ["error"]
 
@@ -32,9 +32,9 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["axium_engine", "axium_rules"]
+known-first-party = ["axium_engine", "axium_rules", "axium_protocol"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["packages/engine/src", "packages/engine/tests", "packages/rules/src", "packages/rules/tests", "examples", "scripts"]
+files = ["packages/engine/src", "packages/engine/tests", "packages/rules/src", "packages/rules/tests", "packages/protocol/src", "packages/protocol/tests", "examples", "scripts"]

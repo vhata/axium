@@ -5,8 +5,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import cast
 
-import axium_protocol
 import pytest
+
+import axium_protocol
 from axium_protocol import (
     MAX_JSON_DEPTH,
     MAX_SAFE_INTEGER,
