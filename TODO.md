@@ -149,6 +149,29 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Related: `measure-radio-receive-load`
   - Source: Increment 0.7 player-software implementation review, task/milestone-zero-07, 2026-12-06.
 
+- [RULES] `define-inflight-message-damage-semantics` — **Define in-flight message behavior when combat can destroy radios or entities.**
+  - Concern: Delivery eligibility is determined at send time. Combat and hardware damage will introduce cases where a sender, recipient or radio disappears while a message is pending.
+  - Recommendation: Explicitly define whether and when those changes cancel delivery when implementing combat and damage. Preserve deterministic ordering, recipient isolation, replay and whole-tick rollback without exposing hidden destruction through detailed transmission failures.
+  - Related: `define-combat-and-mutable-world-resolution`, `define-damaged-and-disabled-hardware-availability`, `handle-controller-lifecycle-on-entity-loss`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
+  - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
+  - Recommendation: Add a focused player-software example using acknowledgements, bounded retries and message identifiers for deduplication under loss and controller failure. Keep reliability in legitimate radio messages and independent local memory rather than introducing a privileged mailbox or bypassing physical communication limits.
+  - Related: `coordinate-fleet-heartbeat-periods`, `define-controller-continuation-records`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [TOOLING] `share-example-controller-utilities` — **Extract shared player-side navigation and mapping utilities when civilization software becomes a separate project.**
+  - Concern: Gathering and expedition controllers duplicate substantial navigation and mapping code, making future policy improvements harder to maintain consistently.
+  - Recommendation: Establish a reusable player-side library with the separate civilization software project. Keep it independent of authoritative engine/rules internals and usable through legitimate observations and private controller memory; preserve readable standalone examples and their regression cases.
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [RULES] `evaluate-radio-payload-budget` — **Evaluate whether the fixed radio payload allowance produces enjoyable gameplay.**
+  - Concern: The 1024-byte transmission allowance encourages compact application messages. Map sharing and fleet coordination may reveal whether that constraint creates interesting decisions or merely tedious encoding work.
+  - Recommendation: Compare representative player protocols and payload budgets when those activities matter. Keep gameplay bandwidth separate from host transport safety limits, and use play evidence before retaining or changing the allowance.
+  - Related: `measure-radio-receive-load`, `coordinate-fleet-heartbeat-periods`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized
