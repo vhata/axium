@@ -252,7 +252,7 @@ def run_trial(policy: Policy, *, ticks: int = TICKS) -> Trial:
 
 def main() -> None:
     print(f"{SCENARIO}; radio-v1; protocol=4; simulation_seed={SIMULATION_SEED}")
-    print(f"Fixed corridor; ticks={TICKS}; base=1; expedition=1; memory_schema=1")
+    print(f"Fixed corridor; ticks={TICKS}; base_software=1; expedition_software=1; memory_schema=1")
     print("Two matched trials: only the expedition's missing-heartbeat fallback differs.")
     print("Base knows its initial peer ID; expedition knows home ID/location. No remote updates.")
     print("DEVELOPER results (not base knowledge):")
@@ -289,9 +289,15 @@ def main() -> None:
             f"{item.base_status:15} | "
             f"{item.expedition_mode}"
         )
-    print("\nDEVELOPER final world; never provided to base software:")
+    print(
+        f"\nDEVELOPER world at tick {resilient.session.snapshot.world.tick}; "
+        "never provided to base software:"
+    )
     print(render_authority(resilient.session.snapshot.world.data))
-    print("BASE retained report and report age, from base memory only (not live remote truth):")
+    print(
+        f"BASE memory after observation tick {resilient.frames[-1].tick}: "
+        "retained report and its age (not live remote truth):"
+    )
     base_memory = memory(resilient.session, BASE_ID)
     print(encode_json({"reports": base_memory["reports"], "status": base_memory["status"]}))
     print(
