@@ -139,3 +139,19 @@ player absence, pauses logical time under the ratified architecture.
 **Design test:** the game respects both brief check-ins and long engineering
 sessions. Risk is something software can manage, not a demand that the
 human be constantly available.
+
+## 11. The intact prize
+
+An autonomous entity obstructs access to a deposit. Rather than destroy
+it, a player chooses to disable its locomotion. The remaining hardware
+still determines what it can do; a stationary unit might still attack
+or send messages. Another expedition could recover material or useful
+hardware through an appropriate interaction. In a future version, a
+captured unfamiliar sensor or software artifact might become a research
+opportunity. The player may instead avoid the encounter entirely.
+
+**Design test:** useful outcomes emerge from physical capabilities,
+their loss and legitimate recovery interactions, not a mandatory kill
+or engine-declared victory. Recovery of technology or software is a
+future possibility; the first damage/recovery slice need only prove
+the principle with simple component loss and material recovery.

@@ -50,6 +50,27 @@ Compatible component variants can implement the same interface with different ch
 
 **Proposed:** units may retreat, become stranded, lose equipment, be damaged or destroyed. A surviving unit may recover a teammate's cargo. Telemetry already transmitted can outlive a squad. Failed missions may create rescue objectives or leave physical evidence. Objectives can include mapping, mining, investigating anomalies and recovery as well as fighting. The initial [movement](SPATIAL.md), [resource](RESOURCES.md) and [radio](COMMUNICATIONS.md) contracts are implemented. Combat, damage, destruction, recovery and enemy behaviour remain open. Combat should challenge player software through imperfect knowledge, risk assessment and graceful degradation rather than merely increasing damage statistics. The central base's default protection remains an agreed constraint; the current absence of damage actions is not its eventual implementation. See [Open questions](OPEN_QUESTIONS.md) for the choices that must be addressed before or during combat implementation.
 
+**Agreed direction:** the world defines interactions and consequences;
+player software defines objectives and success. Destruction is not the
+purpose of combat. Removing locomotion might suffice to secure access to
+a deposit, even if the immobilized entity can still observe, communicate
+or attack. Do not require a universal defeated flag, kill counter or
+victory condition for interactions to be useful.
+
+**Proposed:** damage, disabling, dismantling, repair and recovery can
+operate on component-built entities without requiring a predefined combat
+class or a prior kill. Interaction-specific capabilities, proximity,
+condition and access rules determine eligibility. Recoverable value may
+include cargo and energy, intact hardware and unfamiliar technology,
+stored observations and software artifacts. Inspecting or capturing an
+entity may be more useful than destroying it. Hardware inspection,
+software scanning, interception, reverse engineering and laboratory
+analysis of recovered software are future possibilities, not requirements
+for the first combat increment. Recovered in-game software is untrusted
+data; any actual execution must respect the real host's security boundary.
+Never expose arbitrary host files, executable paths, secrets or other
+controllers' private memory through a gameplay scan.
+
 ## 6. Resources and progression
 
 **Agreed:** progression combines discovery and invention, increasingly favouring invention as the player advances. **Proposed:** four reward categories provide a useful starting model:

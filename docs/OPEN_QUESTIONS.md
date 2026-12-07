@@ -47,6 +47,15 @@ are not ratified mechanics or a second backlog.
   encounter, and which should remain deferred? Test meaningful retreat
   and loss, not only victory.
 
+- Which interactions permit recovering material or hardware from a
+  still-existing entity? How should access, component condition, capacity
+  and conservation constrain salvage, dismantling and pillage without
+  requiring a universal defeated state?
+- For future technology discovery, what can hardware inspection,
+  recovered memory or software artifacts reveal? How are simulated
+  artifacts represented and analyzed without granting access to host
+  files, secrets or unrestricted execution?
+
 See the related entries in [TODO](../TODO.md), particularly mixed-world
 resolution, damaged hardware availability, entity-loss lifecycle and
 in-flight messages. Record concrete choices in the decision log when

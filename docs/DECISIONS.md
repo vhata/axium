@@ -76,6 +76,8 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D064 | Accepted | Use protocol version 4 with own radio range and recipient-only sender/sent-tick/payload messages, superseding D059's wire version | Bound each canonical JSON payload to 1024 UTF-8 bytes and depth eight. The trusted host supplies sender identity; expose no delivery acknowledgement, topology, global index or shared memory. Reject older protocols deliberately; deployed-civilization migration and durable records remain deferred. |
 | D065 | Accepted | Put heartbeat loss detection, stale telemetry, map retention and return fallback in independent standalone base and expedition software | Compare resilient return with waiting for contact under matched world/hardware/mission inputs. The base sees reports and their age rather than true remote state. Local deployment remains explicitly trusted; disconnecting does not stop deployed software and does not permit remote updates. |
 
+| D066 | Accepted | Define combat through interactions and consequences rather than prescribing destruction or universal victory | Disabling a capability may meet a player's objective without destroying the entity. Objectives and success belong to player software; recovery, inspection and technology acquisition are possible design directions, not ratified mechanics. |
+
 D018, D020 and D021 remain proposed in their detailed form. The accepted
 world, progression and Obelisk directions do not settle the precise economy,
 First Contact mechanics or archive contents. Implementation decisions D035–D065
