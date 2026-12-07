@@ -1,8 +1,11 @@
 """Trusted passive grid visibility. No maps or exploration policies live here."""
 
+from typing import Literal
+
 from axium_protocol import CameraView, VisibleCell, VisibleEntity
 from axium_rules import RulesWorld
-from axium_rules.spatial import CAMERA, POSITION, Position
+from axium_rules.resources import CHARGER, DEPOSIT, FABRICATOR, STORAGE
+from axium_rules.spatial import CAMERA, POSITION, Position, is_blocking
 from axium_rules.terrain import GridTerrain
 
 
@@ -65,10 +68,22 @@ def camera_view(world: RulesWorld, entity_id: int) -> CameraView | None:
     for entity in world.entities:
         entity_position = entity.get_component(POSITION)
         if entity.id != entity_id and entity_position is not None and entity_position in visible:
-            entities.append(
-                {
-                    "entity_id": entity.id,
-                    "position": {"x": entity_position.x, "y": entity_position.y},
-                }
-            )
+            visible_entity: VisibleEntity = {
+                "entity_id": entity.id,
+                "position": {"x": entity_position.x, "y": entity_position.y},
+            }
+            if not is_blocking(entity):
+                visible_entity["blocking"] = False
+            services: list[Literal["charging", "deposit", "manufacturing", "storage"]] = []
+            if entity.get_component(CHARGER) is not None:
+                services.append("charging")
+            if entity.get_component(DEPOSIT) is not None:
+                services.append("deposit")
+            if entity.get_component(FABRICATOR) is not None:
+                services.append("manufacturing")
+            if entity.get_component(STORAGE) is not None:
+                services.append("storage")
+            if services:
+                visible_entity["services"] = services
+            entities.append(visible_entity)
     return {"range": camera.range, "cells": cells, "entities": entities}

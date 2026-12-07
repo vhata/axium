@@ -41,6 +41,11 @@ def outcome(actor: int, index: int, reason: str | None) -> TickEvent:
         ("unknown_action", "invalid_action"),
         ("invalid_arguments", "invalid_action"),
         ("multiple_moves", "invalid_action"),
+        ("multiple_actions", "invalid_action"),
+        ("invalid_target", "unavailable"),
+        ("insufficient_energy", "unavailable"),
+        ("deposit_conflict", "unavailable"),
+        ("storage_conflict", "unavailable"),
         ("future private refusal detail", "unavailable"),
     ],
 )

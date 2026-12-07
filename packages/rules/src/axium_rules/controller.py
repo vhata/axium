@@ -1,15 +1,28 @@
 """Trusted grid-to-protocol conversion; registration alone never grants access.
 
-These functions run in the authority, never inside a controller. Only movement
-has a wire conversion in this increment. New rules need explicit conversions
-and observation policy before this adapter can expose them.
+These functions run in the authority, never inside a controller. Movement and
+the initial resource actions have explicit wire conversions. New rules need
+conversions and observation policy before this adapter can expose them.
 """
 
 from typing import Literal
 
 from axium_engine import TickEvent, WorldState
-from axium_protocol import Action, Observation, Outcome
+from axium_protocol import Action, NearbyEntity, Observation, Outcome
 from axium_rules import ActionIntent, Entity, Registry, RulesWorld
+from axium_rules.resources import (
+    BATTERY,
+    CARGO,
+    CHARGER,
+    DEPOSIT,
+    EXTRACTOR,
+    FABRICATOR,
+    STORAGE,
+    Charge,
+    Deliver,
+    Extract,
+    Manufacture,
+)
 from axium_rules.sensors import camera_view
 from axium_rules.spatial import CAMERA, POSITION, WALKING, Move
 
@@ -21,15 +34,78 @@ def controller_capabilities(entity: Entity) -> tuple[str, ...]:
         capabilities.append("grid.camera")
     if entity.get_component(WALKING) is not None:
         capabilities.append("grid.move")
+    if entity.get_component(BATTERY) is not None:
+        capabilities.append("resource.charge")
+    if entity.get_component(CARGO) is not None:
+        capabilities.append("resource.deliver")
+    if entity.get_component(EXTRACTOR) is not None:
+        capabilities.append("resource.extract")
+    if entity.get_component(FABRICATOR) is not None:
+        capabilities.append("resource.manufacture")
     return tuple(capabilities)
 
 
 def check_controller_registry(registry: Registry) -> None:
-    if (
-        tuple(action.key for action in registry.actions) != ("move",)
-        or registry.actions[0].arguments_type is not Move
+    definitions = tuple((action.key, action.arguments_type) for action in registry.actions)
+    if definitions not in (
+        (("move", Move),),
+        (
+            ("charge", Charge),
+            ("deliver", Deliver),
+            ("extract", Extract),
+            ("manufacture", Manufacture),
+            ("move", Move),
+        ),
     ):
-        raise ValueError("the controller adapter requires a movement-only registry using Move")
+        raise ValueError(
+            "the controller adapter requires a movement-only or resource registry "
+            "with explicit payload types"
+        )
+
+
+def _observe_resources(world: RulesWorld, entity: Entity, observation: Observation) -> None:
+    battery = entity.get_component(BATTERY)
+    cargo = entity.get_component(CARGO)
+    storage = entity.get_component(STORAGE)
+    extractor = entity.get_component(EXTRACTOR)
+    if battery is not None:
+        observation["battery"] = {"charge": battery.charge, "capacity": battery.capacity}
+    if cargo is not None:
+        observation["cargo"] = {"amount": cargo.amount, "capacity": cargo.capacity}
+    if storage is not None:
+        observation["storage"] = {"amount": storage.amount, "capacity": storage.capacity}
+    origin = entity.get_component(POSITION)
+    if origin is None or (battery is None and cargo is None and extractor is None):
+        return
+    nearby: list[NearbyEntity] = []
+    for target in world.entities:
+        position = target.get_component(POSITION)
+        if (
+            target.id == entity.id
+            or position is None
+            or abs(position.x - origin.x) + abs(position.y - origin.y) > 1
+        ):
+            continue
+        contact: NearbyEntity = {
+            "entity_id": target.id,
+            "position": {"x": position.x, "y": position.y},
+        }
+        deposit = target.get_component(DEPOSIT)
+        target_storage = target.get_component(STORAGE)
+        charger = target.get_component(CHARGER)
+        if extractor is not None and deposit is not None:
+            contact["deposit"] = {"amount": deposit.amount}
+        if cargo is not None and target_storage is not None:
+            contact["storage"] = {
+                "amount": target_storage.amount,
+                "capacity": target_storage.capacity,
+            }
+        if battery is not None and charger is not None:
+            contact["charger"] = {"rate": charger.rate}
+        if len(contact) > 2:
+            nearby.append(contact)
+    if nearby:
+        observation["nearby"] = nearby
 
 
 def observe(
@@ -71,7 +147,12 @@ def observe(
             "destination_conflict",
         ):
             public_reason = "blocked"
-        elif raw_reason in ("unknown_action", "invalid_arguments", "multiple_moves"):
+        elif raw_reason in (
+            "unknown_action",
+            "invalid_arguments",
+            "multiple_moves",
+            "multiple_actions",
+        ):
             public_reason = "invalid_action"
         else:
             public_reason = "unavailable"
@@ -90,6 +171,7 @@ def observe(
     camera = camera_view(world.data, entity_id)
     if camera is not None:
         observation["camera"] = camera
+    _observe_resources(world.data, entity, observation)
     return observation
 
 
@@ -98,19 +180,28 @@ def bind_actions(
 ) -> tuple[ActionIntent, ...]:
     """Bind validated protocol proposals to their deployment's authoritative ID.
 
-    Structurally valid but unknown actions or invalid movement arguments remain
+    Structurally valid but unknown actions or invalid action arguments remain
     proposals: the existing rules pipeline produces their rejected outcomes.
-    The fixed action-set guard prevents unknown names from calling a future
+    The explicit action-set guard prevents unknown names from calling a future
     trusted action with None arguments.
     """
     check_controller_registry(registry)
     intents = []
     for proposal in proposals:
         arguments = proposal["arguments"]
-        movement = None
-        if proposal["action"] == "move" and arguments.keys() == {"dx", "dy"}:
+        converted: Move | Extract | Deliver | Charge | Manufacture | None = None
+        name = proposal["action"]
+        if name in ("move", "manufacture") and arguments.keys() == {"dx", "dy"}:
             dx, dy = arguments["dx"], arguments["dy"]
             if type(dx) is int and type(dy) is int:
-                movement = Move(dx, dy)
-        intents.append(ActionIntent(entity_id, proposal["action"], movement))
+                converted = Move(dx, dy) if name == "move" else Manufacture(dx, dy)
+        elif name in ("extract", "charge") and arguments.keys() == {"target"}:
+            target = arguments["target"]
+            if type(target) is int:
+                converted = Extract(target) if name == "extract" else Charge(target)
+        elif name == "deliver" and arguments.keys() == {"target", "amount"}:
+            target, amount = arguments["target"], arguments["amount"]
+            if type(target) is int and type(amount) is int:
+                converted = Deliver(target, amount)
+        intents.append(ActionIntent(entity_id, name, converted))
     return tuple(intents)
