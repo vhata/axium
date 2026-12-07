@@ -99,7 +99,10 @@ only its outcome. No RNG is consumed on either path.
 The grid-only registry contains only movement. The separate [resource
 ruleset](RESOURCES.md) explicitly combines movement, extraction, delivery,
 charging and manufacturing: moves and spawns share destination competition,
-with tick-start balance reservations and one valid action per actor.
+with tick-start balance reservations and one valid physical action per actor.
+The [radio ruleset](COMMUNICATIONS.md) permits a separate transmission in
+that tick. Both endpoints use their send-start positions for eligibility;
+movement does not change a pending message's destination or eligibility.
 Removal, mutable terrain, hardware damage and combat require additional
 policy. The illustrative registry retains its separate sequential policy.
 

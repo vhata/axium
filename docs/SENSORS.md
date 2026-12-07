@@ -83,10 +83,10 @@ After [setup](DEVELOPMENT.md), run:
 uv run --no-sync python -m examples.exploration_grid
 ```
 
-`camera-exploration-v2` uses `grid-v3`, protocol 3, simulation seed 11,
+`camera-exploration-v2` uses `grid-v3`, protocol 4, simulation seed 11,
 terrain seeds `(0, 1, 2)`, 9×9 generated maps, 25% obstacle probability,
 the first row-major traversable spawn and 64 ticks per run. Camera range
-is 2. Software is `wander` version 3 or `explore` version 2 (memory schema
+is 2. Software is `wander` version 4 or `explore` version 3 (memory schema
 1). Each seed runs three independent arms with identical terrain, spawn
 and tick budget: blind wandering, exploration without a camera, and
 exploration with a camera. Nine runs are a demonstration, not a laboratory
@@ -94,15 +94,15 @@ or a statistical estimate. No seeds are discarded or regenerated.
 
 | Seed | Software | Camera | Unique cells / reachable | Visited coverage | Failed moves | Delivered terrain cells |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | wander 3 | no | 10 / 62 | 16.1% | 30 | 0 |
-| 0 | explore 2 | no | 1 / 62 | 1.6% | 0 | 0 |
-| 0 | explore 2 | yes | 52 / 62 | 83.9% | 0 | 75 |
-| 1 | wander 3 | no | 15 / 63 | 23.8% | 9 | 0 |
-| 1 | explore 2 | no | 1 / 63 | 1.6% | 0 | 0 |
-| 1 | explore 2 | yes | 50 / 63 | 79.4% | 0 | 69 |
-| 2 | wander 3 | no | 1 / 1 | 100% | 64 | 0 |
-| 2 | explore 2 | no | 1 / 1 | 100% | 0 | 0 |
-| 2 | explore 2 | yes | 1 / 1 | 100% | 0 | 4 |
+| 0 | wander 4 | no | 10 / 62 | 16.1% | 30 | 0 |
+| 0 | explore 3 | no | 1 / 62 | 1.6% | 0 | 0 |
+| 0 | explore 3 | yes | 52 / 62 | 83.9% | 0 | 75 |
+| 1 | wander 4 | no | 15 / 63 | 23.8% | 9 | 0 |
+| 1 | explore 3 | no | 1 / 63 | 1.6% | 0 | 0 |
+| 1 | explore 3 | yes | 50 / 63 | 79.4% | 0 | 69 |
+| 2 | wander 4 | no | 1 / 1 | 100% | 64 | 0 |
+| 2 | explore 3 | no | 1 / 1 | 100% | 0 | 0 |
+| 2 | explore 3 | yes | 1 / 1 | 100% | 0 | 4 |
 
 These are local synthetic results on the documented Python toolchain.
 Visited cells include the initial position and every committed arrival.

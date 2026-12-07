@@ -20,7 +20,10 @@ The [trusted rules layer](RULES.md) provides stable entity IDs, typed component 
 [resource ruleset](RESOURCES.md) adds finite deposits, energy, transfers and
 manufacturing, reserving starting resources and rejecting oversubscribed
 pools and move/spawn destinations before effects. It admits at most one
-otherwise-valid action per actor. These policies do not establish combat,
+otherwise-valid physical action per actor. The [radio ruleset](COMMUNICATIONS.md)
+adds a separate one-transmission allowance, with eligibility evaluated from
+send tick-start positions. Accepted sends expose no delivery result; delayed
+pending and received messages are immutable world state. These policies do not establish combat,
 removal or mutable-terrain phases; topology remains outside the kernel. The rules adapter exposes own state plus component-granted camera observations and binds each proposal to its trusted deployment entity. [Camera visibility](SENSORS.md) is trusted square-grid gameplay logic, with no sensor knowledge in the kernel. Multiplayer ownership remains undefined.
 
 Build standard mechanics through a coherent extension interface, but do not expose unrestricted rule code to players. Future player-authored mechanics will require versioning, resource accounting, isolation, validation, permissions and a migration policy. Do not implement that system before gameplay demonstrates a need.
@@ -47,12 +50,15 @@ The UI is not a privileged channel into hidden state during normal play. Debug t
 
 ## Controller runtime
 
-The narrow [controller contract](CONTROLLERS.md) uses version-3 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact adapter in rules. Runtime depends only on protocol and never receives authoritative objects. A small trusted example coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch. Rules depends on protocol for explicit conversion; the future server retains production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
+The narrow [controller contract](CONTROLLERS.md) uses version-4 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. A small trusted example coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch. Rules depends on protocol for explicit conversion; the future server retains production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
 
 The implemented request exposes tick, own entity identity and position, explicit public capabilities, filtered previous outcomes, instance memory and optional component-granted camera observations of visible terrain and entities,
-permitted own battery/cargo/storage and hardware-gated contact quantities.
+permitted own battery/cargo/storage, hardware-gated contact quantities and
+recipient-only radio messages. The base retains last-known reports in its
+own memory; no authority-provided remote connectivity or live telemetry
+is projected. Heartbeat loss and autonomous fallback are player software.
 Visible service labels never include remote inventory; remembered maps
-and resource-return policies remain player software. The host commits valid replacement memory even for rejected actions, retains old memory after controller failures, and publishes no world/memory/outcome changes after a failed trusted tick. Candidate simulation snapshots provide this transaction in the example. Software identities/versions are caller labels, not verified artifacts. Subprocess deadlines and diagnostics are host concerns outside the logical clock.
+and resource-return policies remain player software. The host commits valid replacement memory even for rejected actions, retains old memory after controller failures, and publishes no world/message/memory/outcome changes after a failed trusted tick. Candidate simulation snapshots provide this transaction in the example. Software identities/versions are caller labels, not verified artifacts. Subprocess deadlines and diagnostics are host concerns outside the logical clock.
 
 Initial interface: a versioned controller receives a bounded observation and returns one or more action intents. Explicit local memory may persist between ticks. A base controller receives only messages and observations available to the base; unit controllers retain local autonomy. A disconnected unit must continue without remote requests, unless its own software fails to handle the situation.
 

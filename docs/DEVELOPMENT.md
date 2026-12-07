@@ -44,8 +44,8 @@ The four implemented packages cover the kernel, trusted rules and their observat
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera and local-contact protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing and trusted adapter implemented |
-| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 3 implemented |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera, local-contact and recipient-only radio protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing, radio and trusted adapter implemented |
+| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 4 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
 | `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
@@ -72,6 +72,12 @@ manufacturing allocation and nonblocking fixtures. Protocol and controller
 tests check hardware-gated contact quantities, remote-state noninterference,
 return reserves and the new-unit deployment boundary.
 
-These are local synthetic contracts, not evidence of a balanced economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Radio and multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
+Radio tests cover range and hardware, separate action allowances, silent
+recipient failures, delayed delivery/expiry, starting-state movement,
+pending and received snapshot continuation, accepted-input replay and
+Session rollback. Independent player tests cover heartbeat age, stale
+telemetry, remembered navigation, resource-aware fallback and reconnection.
+
+These are local synthetic contracts, not evidence of a balanced economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
 adds explicit tick-start admission for resource actions and spawning.
 Combat, removal and mutable terrain/hardware remain future work.

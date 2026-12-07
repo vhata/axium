@@ -16,13 +16,17 @@
   cells/entities, permitted own resources and hardware-gated local contacts;
   the host binds actors,
   bounds subprocess I/O and commits memory only with a successful world tick.
+- Radio exposes recipient-only delayed messages. Send acceptance reveals no
+  remote eligibility; messages, physical actions, outcomes and memories
+  publish together. Player software detects loss and decides fallback.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
 The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
-[spatial rules](SPATIAL.md), [resources](RESOURCES.md) and
+[spatial rules](SPATIAL.md), [resources](RESOURCES.md),
+[communications](COMMUNICATIONS.md) and
 [controllers](CONTROLLERS.md) define these
-contracts. Gameplay enjoyment, future radio/multiplayer permissions, durable
+contracts. Gameplay enjoyment, multiplayer permissions, durable
 recovery and cross-version replay are not established by the current tests.
 
 ## Review mode
@@ -95,7 +99,9 @@ installed-artifact and hosted evidence in reports.
   `uv run --no-sync python examples/grid.py` and
   `uv run --no-sync python -m examples.controller_grid` and
   `uv run --no-sync python -m examples.exploration_grid` and
-  `uv run --no-sync python -m examples.resource_grid`; record outcomes and limits.
+  `uv run --no-sync python -m examples.resource_grid` and
+  `uv run --no-sync python -m examples.communication_grid`; record outcomes
+  and limits, including stale base knowledge and matched fallback decisions.
 - For packaging changes, install all built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.
   Check protocol/runtime alone without engine/rules installed as well.

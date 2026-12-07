@@ -109,6 +109,11 @@ explicit conservative policy, distinct from illustrative sequential rules:
    capacity for same-tick deliveries, and deliveries cannot fund same-tick
    manufacture. Each manufacturing actor uses its own starting inventory.
 
+The separate [radio ruleset](COMMUNICATIONS.md) applies these reservations
+to physical actions and allows one transmission alongside them. Its
+transmission eligibility does not change resource admission. The original
+`resource-v1` ruleset has no radio action.
+
 There is no partial fill and no winner chosen by entity ID, arrival order
 or RNG. Independent sufficient claims all succeed. Charging services have
 no shared power budget; each eligible battery receives its own bounded
@@ -156,7 +161,7 @@ remote deployment, ownership or communication service.
 
 ## What controllers can know
 
-The version-three [protocol](CONTROLLERS.md) adds permitted own Battery,
+The version-four [protocol](CONTROLLERS.md) exposes permitted own Battery,
 Cargo and Storage values. Remote inventories and other entities' private
 components or memories are never projected. Cameras may advertise a
 visible entity's deposit, storage, charging or manufacturing service and
@@ -187,14 +192,14 @@ After [setup](DEVELOPMENT.md), run:
 uv run --no-sync python -m examples.resource_grid
 ```
 
-`resource-expedition-v1` uses `resource-v1`, protocol 3, simulation seed 11
+`resource-expedition-v1` uses `resource-v1`, protocol 4, simulation seed 11
 and a fixed hand-authored 15×15 map. There is no terrain-seed selection:
 a corridor connects a small base room at `(1, 7)` with a deposit at
 `(12, 7)`. The deposit starts with 30 matter, base storage with zero of
 40 capacity, and the charger supplies six energy per successful charge.
 The first unit starts at the base with 24 energy, capacity-four cargo
-and a range-two camera. Software is `gather` version 1 and `manufacture`
-version 1. Each policy runs for 100 ticks from an independent identical
+and a range-two camera. Software is `gather` version 2 and `manufacture`
+version 2. Each policy runs for 100 ticks from an independent identical
 starting state. Two synthetic trials demonstrate a decision, not balance
 or general superiority across worlds.
 
@@ -239,5 +244,6 @@ last delivered camera view and its remembered map separately. Panels use
 the last delivered starting tick; aggregate metrics include the final
 committed tick. Player-view extents come only from observed/remembered
 cells. The complete map and accounting totals are host diagnostics, never
-controller inputs. No laboratory, server, radio, durable records or
-remote deployment is implemented.
+controller inputs. The separate [radio demonstration](COMMUNICATIONS.md) adds physical
+communications and disconnected fallback. No full laboratory, server,
+durable records or remote deployment is implemented.
