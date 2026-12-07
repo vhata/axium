@@ -149,6 +149,9 @@ def test_camera_services_are_public_but_quantities_require_local_hardware() -> N
             "position": {"x": 0, "y": 0},
             "blocking": False,
             "services": ["charging", "manufacturing", "storage"],
+            "hardware": [
+                {"component": "camera", "integrity": 1, "maximum": 1, "functional": True},
+            ],
         },
         {"entity_id": 3, "position": {"x": 1, "y": 0}, "blocking": False, "services": ["deposit"]},
         {
@@ -229,7 +232,14 @@ def test_no_camera_has_only_permitted_local_interactions_and_hardware_removal_hi
     ]
     world = world.remove_component(2, BATTERY.key)
     incoming = request(WorldState(0, world))
-    own_state: Observation = {"position": {"x": 0, "y": 0}, "previous_outcomes": []}
+    own_state: Observation = {
+        "position": {"x": 0, "y": 0},
+        "previous_outcomes": [],
+        "hardware": [
+            {"component": "position", "integrity": 1, "maximum": 1, "functional": True},
+            {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+        ],
+    }
     assert incoming["observation"] == own_state
     assert decode_request(encode_request(incoming)) == incoming
 

@@ -122,8 +122,20 @@ def test_minimal_entities_do_not_occlude_and_order_by_id() -> None:
     world, _ = world.create_entity(())  # Unpositioned entity is not observable.
     camera = request(world)["observation"]["camera"]
     assert camera["entities"] == [
-        {"entity_id": 2, "position": {"x": 2, "y": 0}},
-        {"entity_id": 3, "position": {"x": 1, "y": 0}},
+        {
+            "entity_id": 2,
+            "position": {"x": 2, "y": 0},
+            "hardware": [
+                {"component": "camera", "integrity": 1, "maximum": 1, "functional": True},
+            ],
+        },
+        {
+            "entity_id": 3,
+            "position": {"x": 1, "y": 0},
+            "hardware": [
+                {"component": "camera", "integrity": 1, "maximum": 1, "functional": True},
+            ],
+        },
     ]
     encode_request(request(world))
 
@@ -137,7 +149,14 @@ def test_presence_is_required_and_registry_metadata_is_not_public() -> None:
     assert request(world)["capabilities"] == ["grid.camera", "grid.move"]
     blind = world.remove_component(1, CAMERA.key)
     assert request(blind)["capabilities"] == ["grid.move"]
-    own_only: Observation = {"position": {"x": 3, "y": 3}, "previous_outcomes": []}
+    own_only: Observation = {
+        "position": {"x": 3, "y": 3},
+        "previous_outcomes": [],
+        "hardware": [
+            {"component": "position", "integrity": 1, "maximum": 1, "functional": True},
+            {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+        ],
+    }
     assert request(blind)["observation"] == own_only
     unpositioned = world.remove_component(1, POSITION.key)
     assert "camera" not in request(unpositioned)["observation"]
@@ -146,11 +165,13 @@ def test_presence_is_required_and_registry_metadata_is_not_public() -> None:
 
 def test_hidden_changes_leave_complete_wire_request_identical() -> None:
     world = scene(Position(1, 3), 5, tuple(Position(2, y) for y in range(7)))
-    world, visible = world.create_entity((POSITION.make(Position(1, 2)),))
+    world, visible = world.create_entity((POSITION.make(Position(1, 2)), CAMERA.make(Camera(1))))
     world, hidden = world.create_entity((POSITION.make(Position(3, 3)),))
     original = encode_request(request(world))
     changed = world.replace_component(hidden, POSITION.make(Position(6, 6)))
-    changed = changed.attach_component(visible, CAMERA.make(Camera(999)))
+    # Visible condition is public; its sensor range and hidden hardware are not.
+    changed = changed.replace_component(visible, CAMERA.make(Camera(999)))
+    changed = changed.attach_component(hidden, CAMERA.make(Camera(999)))
     assert changed.terrain is not None
     cells = list(changed.terrain.traversable)
     cells[4 * 7 + 4] = False

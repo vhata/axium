@@ -70,7 +70,16 @@ def test_all_cameras_see_same_starting_tick_before_any_movement() -> None:
     ):
         camera = stored_view(deployment)["camera"]
         assert isinstance(camera, dict)
-        assert camera["entities"] == [{"entity_id": other, "position": {"x": x, "y": 0}}]
+        assert camera["entities"] == [
+            {
+                "entity_id": other,
+                "position": {"x": x, "y": 0},
+                "hardware": [
+                    {"component": "camera", "integrity": 1, "maximum": 1, "functional": True},
+                    {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+                ],
+            }
+        ]
     assert turn.result.world.data.entities[0].get_component(POSITION) == Position(1, 0)
     assert turn.result.world.data.entities[1].get_component(POSITION) == Position(3, 0)
 
