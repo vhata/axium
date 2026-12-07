@@ -44,8 +44,8 @@ The four implemented packages cover the kernel, trusted rules and their observat
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state and camera protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, actions, grid movement, cameras and trusted adapter implemented |
-| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 2 implemented |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera and local-contact protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing and trusted adapter implemented |
+| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 3 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
 | `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
@@ -54,7 +54,9 @@ The four implemented packages cover the kernel, trusted rules and their observat
 
 The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py`, `examples/entities.py` and `examples/grid.py` are trusted developer code, not player controllers. Run `uv run --no-sync python examples/grid.py` for the seeded terminal scenario; [Spatial rules](SPATIAL.md) documents its movement policy and seed boundary. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
 
-Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in [Sensors](SENSORS.md). `examples/controller_grid.py` is a trusted coordinator that composes the existing packages; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. A future server will own production orchestration; no server package is created for this example.
+Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in [Sensors](SENSORS.md). Run
+`uv run --no-sync python -m examples.resource_grid` for the gathering,
+return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` is a trusted coordinator that composes the existing packages; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. A future server will own production orchestration; no server package is created for this example.
 
 ## Current validation scope
 
@@ -64,4 +66,12 @@ Spatial tests also cover strict terrain/coordinate construction, reproducible ge
 
 Controller tests exercise strict message validation, real subprocess transport, output/deadline limits, crash and cleanup behavior, independent memories, actor binding and own-only observation filtering. Integration tests verify shared tick-start observations, movement conflicts, accepted-input replay, Session continuation and rollback of world/RNG/memory/outcomes after trusted failures. The standalone controller is tested in fresh Python processes without site packages.
 
-These are local synthetic contracts, not evidence of a playable economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Radio and multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines only the documented initial movement policy. Combat, mixed spatial mutations and resources remain future work.
+Resource tests cover conservation, charging, depleted batteries, cargo/storage
+capacity, simultaneous extraction/transfers, shared move/spawn competition,
+manufacturing allocation and nonblocking fixtures. Protocol and controller
+tests check hardware-gated contact quantities, remote-state noninterference,
+return reserves and the new-unit deployment boundary.
+
+These are local synthetic contracts, not evidence of a balanced economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Radio and multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
+adds explicit tick-start admission for resource actions and spawning.
+Combat, removal and mutable terrain/hardware remain future work.

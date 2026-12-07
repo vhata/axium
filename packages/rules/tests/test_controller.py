@@ -41,6 +41,11 @@ def outcome(actor: int, index: int, reason: str | None) -> TickEvent:
         ("unknown_action", "invalid_action"),
         ("invalid_arguments", "invalid_action"),
         ("multiple_moves", "invalid_action"),
+        ("multiple_actions", "invalid_action"),
+        ("invalid_target", "unavailable"),
+        ("insufficient_energy", "unavailable"),
+        ("deposit_conflict", "unavailable"),
+        ("storage_conflict", "unavailable"),
         ("future private refusal detail", "unavailable"),
     ],
 )
@@ -100,7 +105,7 @@ def test_wire_actions_bind_actor_and_use_normal_rules_rejections(
     action: str, arguments: str, reason: str | None
 ) -> None:
     response = decode_response(
-        '{"protocol_version":2,"actions":[{"action":"'
+        '{"protocol_version":3,"actions":[{"action":"'
         + action
         + '","arguments":'
         + arguments

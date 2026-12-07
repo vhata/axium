@@ -105,7 +105,7 @@ def make_session() -> tuple[Session, Registry]:
         world, seed=11, ruleset_version=registry.version, transition=registry.transition
     )
     script = Path(__file__).parent / "controllers" / "wander.py"
-    software = Software("wander", "2", (sys.executable, "-I", "-S", str(script.resolve())))
+    software = Software("wander", "3", (sys.executable, "-I", "-S", str(script.resolve())))
     return Session(
         simulation.snapshot(), (Deployment(1, software), Deployment(2, software))
     ), registry
@@ -134,7 +134,7 @@ def main() -> None:
     failure = Software(
         "intentional-failure", "1", (sys.executable, "-I", "-S", "-c", "raise SystemExit(3)")
     )
-    print("controller-grid-v2; rules=grid-v2; terrain_seed=7; simulation_seed=11; wander=2")
+    print("controller-grid-v3; rules=grid-v3; terrain_seed=7; simulation_seed=11; wander=3")
     print("Developer view: . traversable, # impassable, digits entity IDs")
     print(f"\nTick 0\n{render(session.snapshot.world.data)}")
     for tick in range(12):
