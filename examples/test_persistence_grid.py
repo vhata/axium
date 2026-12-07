@@ -3,10 +3,11 @@
 import os
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-from axium_persistence import Store, hash_session, hash_snapshot
+from axium_persistence import SoftwareUnavailable, Store, hash_session, hash_snapshot
 from axium_persistence.session import advance
 from axium_protocol import decode_json
 from axium_rules.combat import WRECKAGE
@@ -14,6 +15,7 @@ from axium_rules.radio import RADIO
 from axium_rules.resources import STORAGE, Storage
 from axium_rules.spatial import CAMERA
 from examples.combat_grid import BASE_ID, EXPEDITION_ID, GUARD_ID, memory
+from examples.combat_grid import make_session as make_combat_session
 from examples.persistence_grid import (
     POSTCOMMIT_EXIT,
     PRECOMMIT_EXIT,
@@ -153,3 +155,45 @@ def test_unpublished_manufacture_preserves_allocator_resources_and_previous_outc
     base = recovered.snapshot.world.data.get_entity(BASE_ID)
     assert base is not None and base.get_component(STORAGE) == Storage(6, 40)
     assert decode_json(recovered.deployments[0].memory_json) == {"built": 1, "limit": 1}
+
+
+def test_missing_software_allows_fresh_process_replay_but_blocks_all_invocations(
+    tmp_path: Path,
+) -> None:
+    initial, registry = make_combat_session("destroy")
+    # Pin a disposable copy, never alter installed or repository software.
+    source = Path(initial.deployments[0].software.command[3])
+    script = tmp_path / "combat_controller.py"
+    script.write_bytes(source.read_bytes())
+    initial = replace(
+        initial,
+        deployments=tuple(
+            replace(
+                deployment,
+                software=replace(
+                    deployment.software,
+                    command=(
+                        *deployment.software.command[:3],
+                        str(script),
+                        *deployment.software.command[4:],
+                    ),
+                ),
+            )
+            for deployment in initial.deployments
+        ),
+    )
+    path = tmp_path / "missing-software.sqlite"
+    with Store.create(path, initial, registry) as store:
+        store.advance()
+        committed = store.session
+    script.unlink()
+    # This child additionally rejects any Popen call during open/replay.
+    evidence = run_child("replay", path)
+    assert evidence.published_tick == 1 and evidence.returncode == 0
+    with Store.open(path, registry) as reopened:
+        assert reopened.session == committed
+        with patch("subprocess.Popen", side_effect=AssertionError("unexpected invocation")):
+            with pytest.raises(SoftwareUnavailable):
+                reopened.advance()
+        assert reopened.session == committed
+        assert reopened.replay() == committed.snapshot

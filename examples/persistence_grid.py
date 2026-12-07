@@ -29,7 +29,7 @@ from examples.combat_grid import (
     run_trial,
 )
 
-type WorkerMode = Literal["initialize", "crash-before", "crash-after", "continue"]
+type WorkerMode = Literal["initialize", "crash-before", "crash-after", "continue", "replay"]
 type Ruleset = Literal["combat", "resource"]
 
 PRECOMMIT_EXIT = 71
@@ -60,11 +60,11 @@ def _registry(name: Ruleset) -> Registry:
     return make_registry() if name == "combat" else resource_registry()
 
 
-def _report(store: Store) -> None:
+def _report(session: Session) -> None:
     # The parent checks this against its own recovery. Nothing here is supplied
     # to a controller, and no private memory or complete world is printed.
     print(
-        encode_json({"pid": os.getpid(), "published_tick": store.session.snapshot.world.tick}),
+        encode_json({"pid": os.getpid(), "published_tick": session.snapshot.world.tick}),
         flush=True,
     )
 
@@ -78,7 +78,10 @@ def _worker(mode: WorkerMode, path: Path, ruleset: Ruleset, end_tick: int) -> No
         with Store.create(path, session, registry, checkpoint_interval=2) as store:
             while store.session.snapshot.world.tick < 2:
                 store.advance()
-            _report(store)
+            _report(store.session)
+        return
+    if mode == "replay":
+        _report(recover_without_controllers(path, registry))
         return
     with Store.open(path, registry) as store:
         if mode in ("crash-before", "crash-after"):
@@ -87,7 +90,7 @@ def _worker(mode: WorkerMode, path: Path, ruleset: Ruleset, end_tick: int) -> No
 
             def terminate_at_boundary(stage: str) -> None:
                 if stage == point:
-                    _report(store)
+                    _report(store.session)
                     # Deliberately bypass context-manager cleanup and Python
                     # exception handling, leaving SQLite to recover on reopen.
                     os._exit(code)
@@ -96,7 +99,7 @@ def _worker(mode: WorkerMode, path: Path, ruleset: Ruleset, end_tick: int) -> No
             raise AssertionError(f"the {point} failure injection did not run")
         while store.session.snapshot.world.tick < end_tick:
             store.advance()
-        _report(store)
+        _report(store.session)
 
 
 def run_child(
@@ -129,6 +132,7 @@ def run_child(
         "crash-before": PRECOMMIT_EXIT,
         "crash-after": POSTCOMMIT_EXIT,
         "continue": 0,
+        "replay": 0,
     }[mode]
     if result.returncode != expected_code:
         raise RuntimeError(
@@ -205,7 +209,7 @@ def main() -> None:
         if len(sys.argv) != 6 or sys.argv[1] != "--worker":
             raise SystemExit("Run this developer demonstration without arguments.")
         mode, ruleset = sys.argv[2], sys.argv[4]
-        if mode not in ("initialize", "crash-before", "crash-after", "continue"):
+        if mode not in ("initialize", "crash-before", "crash-after", "continue", "replay"):
             raise SystemExit("unknown recovery worker mode")
         if ruleset not in ("combat", "resource"):
             raise SystemExit("unknown recovery worker ruleset")
