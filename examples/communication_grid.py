@@ -80,7 +80,7 @@ class Trial:
 
 def software(name: Literal["base", "expedition"]) -> Software:
     script = Path(__file__).parent / "controllers" / f"{name}.py"
-    return Software(name, "1", (sys.executable, "-I", "-S", str(script.resolve())))
+    return Software(name, "2", (sys.executable, "-I", "-S", str(script.resolve())))
 
 
 def make_session(policy: Policy = "resilient") -> tuple[Session, Registry]:
@@ -251,8 +251,8 @@ def run_trial(policy: Policy, *, ticks: int = TICKS) -> Trial:
 
 
 def main() -> None:
-    print(f"{SCENARIO}; radio-v1; protocol=4; simulation_seed={SIMULATION_SEED}")
-    print(f"Fixed corridor; ticks={TICKS}; base_software=1; expedition_software=1; memory_schema=1")
+    print(f"{SCENARIO}; radio-v1; protocol=5; simulation_seed={SIMULATION_SEED}")
+    print(f"Fixed corridor; ticks={TICKS}; base_software=2; expedition_software=2; memory_schema=1")
     print("Two matched trials: only the expedition's missing-heartbeat fallback differs.")
     print("Base knows its initial peer ID; expedition knows home ID/location. No remote updates.")
     print("DEVELOPER results (not base knowledge):")

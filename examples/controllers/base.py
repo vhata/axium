@@ -1,4 +1,4 @@
-"""Standalone protocol-v4 base software: known peers, heartbeats and aged reports.
+"""Standalone protocol-v5 base software: known peers, heartbeats and aged reports.
 
 A report is a peer's last-known claim, never a live remote-state query. Missing
 reports are detected from logical ticks in this program, not from a host flag.
@@ -15,8 +15,8 @@ REPORT_TIMEOUT = 6
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 4:
-        raise ValueError("base requires protocol version 4")
+    if request["protocol_version"] != 5:
+        raise ValueError("base requires protocol version 5")
     tick, observation, capabilities = (
         request["tick"],
         request["observation"],
@@ -97,7 +97,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
             }
         )
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "actions": actions,
         "memory": {
             "version": 1,

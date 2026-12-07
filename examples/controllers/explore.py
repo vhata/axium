@@ -1,4 +1,4 @@
-"""Standalone camera explorer, using protocol-v4 JSON and its own memory only.
+"""Standalone camera explorer, using protocol-v5 JSON and its own memory only.
 
 The host starts a fresh process each tick. This program remembers observed
 terrain, then breadth-first searches known floor for the nearest unvisited
@@ -45,8 +45,8 @@ def next_step(
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 4:
-        raise ValueError("explore requires protocol version 4")
+    if request["protocol_version"] != 5:
+        raise ValueError("explore requires protocol version 5")
     observation, capabilities = request["observation"], request["capabilities"]
     assert isinstance(observation, dict) and isinstance(capabilities, list)
     memory = request["memory"]
@@ -97,7 +97,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         {"x": x, "y": y} for x, y in sorted(visited, key=lambda cell: (cell[1], cell[0]))
     ]
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "actions": actions,
         "memory": {"version": 1, "cells": remembered, "visited": visits},
     }

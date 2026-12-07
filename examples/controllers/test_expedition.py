@@ -41,7 +41,7 @@ def request(
 ) -> dict[str, JsonValue]:
     cells: list[JsonValue] = [{"position": {"x": x, "y": y}, "traversable": True} for x, y in floor]
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "tick": tick,
         "entity_id": 2,
         "observation": {
@@ -180,7 +180,7 @@ def test_no_clear_known_return_route_waits_without_inventing_floor(tmp_path: Pat
     )
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 5])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 6])
 def test_incompatible_wire_version_fails(tmp_path: Path, version: int) -> None:
     incoming = request()
     incoming["protocol_version"] = version

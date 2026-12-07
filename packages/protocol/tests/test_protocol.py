@@ -68,7 +68,7 @@ def test_minimal_messages_and_unknown_proposals() -> None:
     incoming["capabilities"] = []
     incoming["memory"] = None
     assert validate_request(incoming) == incoming
-    outgoing: Response = {"protocol_version": 4, "actions": [], "memory": None}
+    outgoing: Response = {"protocol_version": 5, "actions": [], "memory": None}
     assert validate_response(outgoing) == outgoing
     outgoing["actions"] = [
         {"action": "future.action", "arguments": {"arbitrary": [None, True, {"nested": 1}]}},

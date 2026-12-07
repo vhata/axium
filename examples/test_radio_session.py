@@ -36,7 +36,7 @@ actions = []
 if request['tick'] == 0 and memory['peer'] is not None:
     actions.append({'action': 'transmit', 'arguments': {
         'recipient': memory['peer'], 'payload': {'label': memory['label']}}})
-json.dump({'protocol_version': 4, 'actions': actions, 'memory': memory}, sys.stdout)
+json.dump({'protocol_version': 5, 'actions': actions, 'memory': memory}, sys.stdout)
 """,
     ),
 )

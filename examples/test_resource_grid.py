@@ -220,7 +220,7 @@ PROBE = Software(
 import json, sys
 request = json.load(sys.stdin)
 request.pop('memory')
-json.dump({'protocol_version': 4,
+json.dump({'protocol_version': 5,
            'actions': [{'action': 'extract', 'arguments': {'target': 3}}],
            'memory': request, 'diagnostics': [json.dumps(request, sort_keys=True)]}, sys.stdout)
 """,
