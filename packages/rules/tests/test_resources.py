@@ -667,3 +667,39 @@ def test_competing_factories_cannot_choose_a_winner_for_last_safe_identity() -> 
         rejected = run(world, *trace)
         assert reasons(rejected) == ["resource_conflict", "resource_conflict"]
         assert rejected.world.data == world
+
+
+@pytest.mark.parametrize("obstacle", ["boundary", "wall"])
+def test_manufacturing_requires_in_bounds_traversable_destination(obstacle: str) -> None:
+    world, base = fixture(
+        empty_world(), 0, 0, STORAGE.make(Storage(6, 6)), FABRICATOR.make(Fabricator())
+    )
+    dx = -1
+    if obstacle == "wall":
+        dx = 1
+        world = replace(world, terrain=GridTerrain(7, (True, False, *((True,) * 47))))
+    result = run(world, ActionIntent(base, "manufacture", Manufacture(dx, 0)))
+    assert reasons(result) == ["out_of_bounds" if obstacle == "boundary" else "impassable_terrain"]
+    assert result.world.data == world
+    account(world, result)
+
+
+def test_independent_factories_allocate_safe_ids_in_declared_trace_order() -> None:
+    world, first = fixture(
+        empty_world(), 1, 1, STORAGE.make(Storage(6, 6)), FABRICATOR.make(Fabricator())
+    )
+    world, second = fixture(world, 3, 3, STORAGE.make(Storage(6, 6)), FABRICATOR.make(Fabricator()))
+    world = replace(world, next_entity_id=MAX_SAFE_INTEGER - 1)
+    intents = (
+        ActionIntent(first, "manufacture", Manufacture(1, 0)),
+        ActionIntent(second, "manufacture", Manufacture(1, 0)),
+    )
+    for trace in permutations(intents):
+        result = run(world, *trace)
+        assert reasons(result) == [None, None]
+        for offset, intent in enumerate(trace):
+            record = fields(result, "manufactured")[offset]
+            assert record["base"] == intent.actor
+            assert record["entity"] == MAX_SAFE_INTEGER - 1 + offset
+        assert result.world.data.next_entity_id == MAX_SAFE_INTEGER + 1
+        account(world, result)
