@@ -384,7 +384,11 @@ def show(policy: str, trial: Trial) -> None:
         f"{policy:13} survived={data.expedition_survived} "
         f"guard_intact={data.guard_structurally_intact} "
         f"delivered={data.delivered} recovered={data.recovered} extracted={data.extracted} "
-        f"energy_spent={data.expedition_energy_spent} repair_matter={data.repair_matter}"
+        f"expedition_energy_spent={data.expedition_energy_spent} repair_matter={data.repair_matter}"
+    )
+    print(
+        f"  all-entity energy spent={data.total_energy_spent}; "
+        f"energy dissipated on destruction={data.energy_dissipated}"
     )
     print(
         f"  expedition losses={data.expedition_losses}; "
