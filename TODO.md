@@ -35,17 +35,17 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.2, 2026-12-05.
 
 - [DOCS] `define-damaged-and-disabled-hardware-availability` — **Define availability when hardware can be damaged or disabled.**
-  - Concern: Component presence advertises hardware eligibility. Increment 0.6 validates battery charge for movement and extraction; camera observation, delivery and charging remain available at zero charge. Damage and disabled components still need explicit availability rules.
+  - Concern: Component presence advertises hardware eligibility. Movement and extraction require battery charge; camera observation, delivery, charging and radio remain available at zero charge. Damage and disabled components still need explicit availability rules.
   - Recommendation: Define action validation and public capability discovery together when those hardware states arrive, preserving truthful own-state observations.
   - Remaining from: `define-hardware-capability-availability`
   - Source: User review of increment 0.2, 2026-12-05; energy-affordability portion implemented by increment 0.6, D056, 2026-12-06.
 
 - [DOCS] `validate-future-component-field-invariants` — **Validate field invariants as additional gameplay components arrive.**
-  - Concern: The generic component contract checks outer types and immutability. Position, Camera and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
+  - Concern: The generic component contract checks outer types and immutability. Position, Camera, Radio and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
   - Recommendation: Define and test each new component's field invariants without introducing speculative generic schemas.
   - Remaining from: `define-component-field-invariants`
   - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051; resource fields by
-    increment 0.6, D056, 2026-12-06.
+    increment 0.6, D056; radio range and message payloads by increment 0.7, D061/D064, 2026-12-06.
 
 - [RULES] `define-combat-and-mutable-world-resolution` — **Define combat, removal and mutable-world interactions when those mechanics arrive.**
   - Concern: Movement, extraction, delivery, charging and manufacturing now have explicit tick-start admission in resource-v1. Combat, occupant removal, terrain changes and hardware updates still need interaction rules.
@@ -80,10 +80,10 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
-  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing and their permitted observations. Other future capabilities still need wire conversions and information policies.
+  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission and their permitted observations. Other future capabilities still need wire conversions and information policies.
   - Recommendation: Extend the supported action sets deliberately without exposing arbitrary trusted actions or components through registry membership.
   - Remaining from: `generalize-controller-action-adapters`
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059, 2026-12-06.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064, 2026-12-06.
 
 - [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
   - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
