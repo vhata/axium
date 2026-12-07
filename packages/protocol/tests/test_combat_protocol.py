@@ -79,7 +79,7 @@ def test_damaged_hardware_and_local_interactions_roundtrip() -> None:
     # without a radio view or an operational movement capability.
     assert "radio" not in incoming["observation"]
     assert "grid.move" not in incoming["capabilities"]
-    incoming["observation"]["weapon"]["energy_cost"] = 0
+    incoming["observation"]["weapon"]["energy_cost"] = 1
     incoming["observation"]["nearby"][0]["recovery"]["amount"] = 0
     assert validate_request(incoming) == incoming
 
@@ -184,6 +184,7 @@ def test_own_operational_capabilities_match_supplied_conditions(mutation: str) -
         ("damage", False),
         ("damage", 1.5),
         ("energy_cost", -1),
+        ("energy_cost", 0),
         ("energy_cost", True),
         ("energy_cost", MAX_SAFE_INTEGER + 1),
         ("target", 2),

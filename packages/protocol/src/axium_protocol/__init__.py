@@ -442,7 +442,7 @@ def validate_request(value: object) -> Request:
         _fields(weapon, {"range", "damage", "energy_cost"})
         _integer(weapon["range"], "weapon range", 1)
         _integer(weapon["damage"], "weapon damage", 1)
-        _integer(weapon["energy_cost"], "weapon energy cost", 0)
+        _integer(weapon["energy_cost"], "weapon energy cost", 1)
     has_camera = "grid.camera" in capabilities and observation["position"] is not None
     if ("camera" in observation) != has_camera:
         raise ProtocolError("camera view requires camera capability and position")
