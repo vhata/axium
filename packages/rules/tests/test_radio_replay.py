@@ -8,18 +8,47 @@ from random import Random
 
 import pytest
 
-from axium_engine import Event, Simulation, WorldState
-from axium_rules import ActionDefinition, ActionEffect, ActionIntent, Entity, RulesWorld
+from axium_engine import Event, Simulation, TickResult, WorldState
+from axium_protocol import encode_radio_payload
+from axium_rules import (
+    ActionDefinition,
+    ActionEffect,
+    ActionIntent,
+    Entity,
+    PreparedTick,
+    RulesWorld,
+)
 from axium_rules.messages import RadioMessage
-from axium_rules.radio import make_registry
+from axium_rules.radio import RADIO, Radio, Transmit, make_registry
+from axium_rules.resources import worker_components
 from axium_rules.spatial import POSITION, Move, Position
-from packages.rules.tests.test_radio import empty_world, mobile, send, simulation, step
+from axium_rules.terrain import GridTerrain
 
 
 def connected_world() -> RulesWorld:
-    world, _ = mobile(empty_world(), 1, 1)
-    world, _ = mobile(world, 4, 1)
+    world = RulesWorld(terrain=GridTerrain(9, (True,) * 81))
+    for position in (Position(1, 1), Position(4, 1)):
+        world, _ = world.create_entity(
+            (*worker_components(position, charge=24), RADIO.make(Radio(3)))
+        )
     return world
+
+
+def simulation(world: RulesWorld) -> Simulation[RulesWorld, PreparedTick]:
+    registry = make_registry()
+    return Simulation(
+        world, seed=11, ruleset_version=registry.version, transition=registry.transition
+    )
+
+
+def send(sender: int, recipient: int, payload: object = "hello") -> ActionIntent:
+    return ActionIntent(sender, "transmit", Transmit(recipient, encode_radio_payload(payload)))
+
+
+def step(
+    sim: Simulation[RulesWorld, PreparedTick], *intents: ActionIntent
+) -> TickResult[RulesWorld]:
+    return sim.step((make_registry().prepare(sim.world, intents),))
 
 
 TRACE = (
