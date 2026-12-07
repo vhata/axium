@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, is_dataclass, replace
 from math import isfinite
 
+from axium_rules.messages import RadioMessage, check_messages
 from axium_rules.terrain import GridTerrain
 
 
@@ -93,8 +94,21 @@ class RulesWorld:
     entities: tuple[Entity, ...] = ()
     next_entity_id: int = 1
     terrain: GridTerrain | None = None
+    pending_messages: tuple[RadioMessage, ...] = ()
+    received_messages: tuple[RadioMessage, ...] = ()
 
     def __post_init__(self) -> None:
+        check_messages(self.pending_messages)
+        check_messages(self.received_messages)
+        if (
+            self.pending_messages
+            and self.received_messages
+            and (
+                self.pending_messages[0].delivery_tick
+                != self.received_messages[0].delivery_tick + 1
+            )
+        ):
+            raise ValueError("pending messages must follow the received delivery cohort")
         if self.terrain is not None and type(self.terrain) is not GridTerrain:
             raise TypeError("terrain must be GridTerrain or None")
         _positive_integer(self.next_entity_id)
