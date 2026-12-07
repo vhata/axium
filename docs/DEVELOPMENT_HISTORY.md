@@ -128,11 +128,15 @@ age last-known telemetry, detect missing contact and continue independently.
 The matched demonstration contrasts returning over remembered terrain with
 waiting indefinitely beyond coverage. Fallback is player code, and developer
 world/network diagnostics never become base knowledge.
+In the matched 40-tick trials, resilient software delivers two matter,
+recharges and reports a retained distant discovery; waiting software ends
+with two matter aboard and 11 energy but no delivery or restored contact.
 
 The 0.6 architectural concerns about resource fairness, external power,
 identity privacy, protocol migration and controller memory remain queued.
 Review of its fixed manufacturing composition adds a separate hardware-recipe
-follow-up; aggregate radio receive load is also deferred. No combat, damage,
+follow-up; aggregate radio receive load and fleet heartbeat scheduling are
+also deferred. No combat, damage,
 automatic routing, remote deployment, durable persistence, server, frontend,
 multiplayer or untrusted-code isolation is established by this increment.
 

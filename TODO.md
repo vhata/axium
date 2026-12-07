@@ -143,6 +143,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Related: `evaluate-controller-memory-growth`
   - Source: Increment 0.7 radio admission and one-tick inbox design, task/milestone-zero-07, 2026-12-06.
 
+- [TOOLING] `coordinate-fleet-heartbeat-periods` — **Coordinate heartbeat periods and missing-report policies for larger fleets.**
+  - Concern: The communicating example demonstrates one expedition with a fixed six-tick timeout. Its base can rotate known recipients, but a larger roster can take longer than that timeout to receive a heartbeat even with reliable physical reach.
+  - Recommendation: Compare player-side schedules, agreed leases or report aggregation under matched multi-unit scenarios. Derive suspicion only from legitimate messages and local time; do not add an authoritative connected-to-base flag or change the radio allowance merely to hide a software scheduling problem.
+  - Related: `measure-radio-receive-load`
+  - Source: Increment 0.7 player-software implementation review, task/milestone-zero-07, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized

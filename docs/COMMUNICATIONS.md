@@ -130,8 +130,85 @@ Run the communicating expedition after [setup](DEVELOPMENT.md):
 uv run --no-sync python -m examples.communication_grid
 ```
 
-The demonstration's versioned configuration, measured comparison and
-player policy details are recorded with its implementation. Developer
-world/network diagnostics are separate from the base's message-derived
-last-known telemetry. Neither panel supplies information back to a
-controller.
+`communication-expedition-v1` uses `radio-v1`, protocol 4, simulation seed
+11 and two independent 40-tick trials on the same fixed 15x15 map. There
+is no terrain-seed selection: floor occupies `(1, 7)` through `(12, 7)`.
+The base at `(1, 7)` has radio range three, storage capacity 40 starting
+empty, and charging rate six. The expedition starts there with radio
+range three, camera range two, 24 energy and empty capacity-four cargo.
+Deposits at `(4, 7)` and `(11, 7)` hold one and 30 matter respectively.
+The base has no camera. Software is `base` version 1 and `expedition`
+version 1, with memory schema 1. Only the expedition's fallback selector
+differs between trials; the engine, mission, resources and hardware match.
+
+The base knows the expedition's initial address and sends a heartbeat
+with gathering instructions. It retains reports only from that known
+sender, records both observation and reception ticks, and marks a report
+missing when its observation age exceeds six ticks. Its return instruction
+after receiving cargo uses its own local storage. It never queries the
+expedition's true state, radio reach or memory.
+
+The expedition uses camera observations and resource contacts to gather
+and build its own map. It retains discovered deposit locations, last-seen
+times and separately dated quantities; camera sightings do not refresh an
+old quantity. Both policies reserve a known route to charging reach plus
+two energy, and remember the latest authenticated base heartbeat's send
+tick. A gap exceeding six ticks is the software's suspicion of loss,
+not an authoritative network condition.
+
+The resilient policy then latches a return decision, navigating observed
+floor with current occupancy, cargo and energy checks. A delayed gathering
+heartbeat cannot cancel that return. The comparison policy waits where
+it is and continues attempting contact. Reports rotate retained deposit
+discoveries so information learned beyond radio range can reach home
+after reconnection. Neither policy can inspect a remote peer's live state.
+
+| 40-tick result | Resilient return | Wait for contact |
+| --- | --- | --- |
+| Matter delivered | 2 | 0 |
+| Energy spent | 21 | 13 |
+| Tick-start positions outside range | 12 | 32 |
+| Physical actions while software suspects loss | 8 | 0 |
+| First missing base report / onboard loss detection | 14 / 14 | 14 / 14 |
+| Software-observed reconnections | 1 | 0 |
+| Final cargo / energy | 0 / 24 | 2 / 11 |
+| Final onboard mode | complete | wait_contact |
+
+The timeline demonstrates distinct physical and information states:
+
+1. At observation tick 2, initial instructions and telemetry arrive.
+2. At tick 8, the unit is outside physical coverage with gathered cargo.
+3. At tick 14, both programs independently detect missing messages. The
+   resilient expedition is at x=10 with two matter and turns home using
+   its onboard map. Its physical actions keep advancing the world while
+   the base's report remains stale.
+4. At tick 20, it is physically back in range at x=4, but the base still
+   holds the tick-7 report, now age 13. Restored reach is not immediate
+   knowledge of reconnection.
+5. At tick 22, messages restore software-observed contact; the unit is at
+   x=2 and delivers. At tick 23 its onboard mode becomes complete, and it
+   recharges and continues reporting.
+
+The final base panel comes from the decision at observation 39, while the
+developer world snapshot has committed tick 40. Its most recent report
+describes tick 37, received at 39, age two. It can include the distant
+deposit's retained amount 29 measured at tick 14 and last seen at tick 15;
+that quantity is explicitly old, even in a freshly received report.
+The wait policy's unit remains alive and powered with cargo. Its failure
+is an operational deadlock caused by waiting for contact it cannot regain
+without moving, not destruction or energy exhaustion.
+
+Developer world/network diagnostics are labelled separately from the
+base's message-derived last-known telemetry. They are measured after
+controller execution and never supplied to either program. Every trial
+checks matter/energy accounting and replays accepted inputs from the
+initial state and a pending-message checkpoint without executing software.
+Tests also resume complete Sessions, preserving private memories.
+
+These two local synthetic trials demonstrate one policy trade-off, not
+general superiority or gameplay balance. Fixed six-tick timeouts are
+suitable for this one-expedition example; a larger round-robin roster
+needs coordinated heartbeat periods. The return route can become blocked,
+and a unit without a known clear path or sufficient energy can still fail.
+Aggregate receive limits, fleet scheduling, dynamic routes and protocol
+migration remain [queued concerns](../TODO.md).
