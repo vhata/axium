@@ -44,8 +44,8 @@ The four implemented packages cover the kernel, trusted rules and their observat
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
 | `axium-engine` / `axium_engine` | Authoritative transitions, logical clock, RNG and internal events. Standard library only; never imports player, transport or infrastructure packages. | Implemented |
-| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera, local-contact and recipient-only radio protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing, radio and trusted adapter implemented |
-| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 4 implemented |
+| `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera, local-contact and recipient-only radio protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing, radio, damage, combat, recovery, repair and trusted adapter implemented |
+| `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 5 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
 | `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
 | `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
@@ -80,4 +80,9 @@ telemetry, remembered navigation, resource-aware fallback and reconnection.
 
 These are local synthetic contracts, not evidence of a balanced economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
 adds explicit tick-start admission for resource actions and spawning.
-Combat, removal and mutable terrain/hardware remain future work.
+Combat-v1 retains those guarantees while adding aggregate component damage,
+optional structural loss, explicit protection, finite recovery, repair and
+receiver survival. Integration tests cover deployment retirement and continued
+autonomy after radio loss. Run `uv run --no-sync python -m examples.combat_grid`
+for the matched encounter and lethal lifecycle example; see [Combat](COMBAT.md).
+Mutable terrain, transferable hardware and computation loss remain future work.

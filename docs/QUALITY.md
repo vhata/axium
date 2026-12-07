@@ -19,12 +19,20 @@
 - Radio exposes recipient-only delayed messages. Send acceptance reveals no
   remote eligibility; messages, physical actions, outcomes and memories
   publish together. Player software detects loss and decides fallback.
+- Combat admits from shared tick-start state, completes operations, then
+  applies aggregate damage. Mutual attacks have no input-order initiative.
+  Failed hardware loses its operational capabilities and views; structural
+  failure retires active deployment memory and retains finite wreckage.
+- Recovery conserves matter, repair spends matter, and structural loss
+  explicitly dissipates battery energy. Protected bases have an explicit
+  component; service hardware grants no implicit immunity. Final sends
+  survive sender loss, while delivery requires surviving receiver hardware.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
 The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
 [spatial rules](SPATIAL.md), [resources](RESOURCES.md),
-[communications](COMMUNICATIONS.md) and
+[communications](COMMUNICATIONS.md), [combat](COMBAT.md) and
 [controllers](CONTROLLERS.md) define these
 contracts. Gameplay enjoyment, multiplayer permissions, durable
 recovery and cross-version replay are not established by the current tests.
@@ -100,7 +108,8 @@ installed-artifact and hosted evidence in reports.
   `uv run --no-sync python -m examples.controller_grid` and
   `uv run --no-sync python -m examples.exploration_grid` and
   `uv run --no-sync python -m examples.resource_grid` and
-  `uv run --no-sync python -m examples.communication_grid`; record outcomes
+  `uv run --no-sync python -m examples.communication_grid` and
+  `uv run --no-sync python -m examples.combat_grid`; record outcomes
   and limits, including stale base knowledge and matched fallback decisions.
 - For packaging changes, install all built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.

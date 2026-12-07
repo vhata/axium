@@ -70,16 +70,26 @@ Increment 0.7 — communications and disconnected autonomy:
 - [x] Demonstrate onboard return fallback and a matched wait-for-contact failure.
 - [x] Preserve transport in snapshots, replay and whole-tick transactional publication.
 
-These increments establish local exploration, acquisition, expansion and
-physical communication with disconnected autonomy. Combat and durable
-civilization progress remain future work.
+Increment 0.8 — damage, combat and recovery:
+
+- [x] Model installed integrity and operational hardware without universal entity health.
+- [x] Admit component-directed attacks through legitimate current observations.
+- [x] Complete admitted mixed operations before accumulating damage and structural failure.
+- [x] Protect the central base explicitly; preserve optional vulnerable configurations.
+- [x] Retire destroyed deployments and define pending-message endpoint loss.
+- [x] Conserve finite wreckage matter and spend material on local base repair.
+- [x] Compare autonomous avoidance, incapacitation and destruction at a guarded deposit.
+- [x] Verify information boundaries, mutual attacks, recovery, replay and transactional failure.
+
+These increments establish local exploration, acquisition, expansion,
+physical communication, capability loss and recovery with autonomous
+controllers. Durable civilization progress remains future work.
 
 Remaining First Contact increments (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.8 — Damage, combat and recovery | A simple hostile encounter, explicit mixed-action policy, damage and capability loss, basic recovery of material; show useful non-destructive outcomes and meaningful failure or retreat. |
 | 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
@@ -90,14 +100,14 @@ playable test. Implement and review one increment at a time. See
 
 Continue Slice A with:
 
-- [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
+- [ ] Define durable storage formats and mutable-terrain interactions as those mechanics arrive; retain the documented combat admission policy.
 - [x] Add physical bases and finite deposits to a headless world.
-- [ ] Add a simple hostile entity to the seeded terrain world.
+- [x] Add a simple autonomous hostile encounter in a reproducible fixed world.
 - [x] Extend component composition with extraction and cargo.
 - [x] Add radio.
-- [ ] Add an offensive capability.
+- [x] Add an offensive capability.
 - [x] Build on limited observations and validated actions with resource consumption.
-- [ ] Introduce component damage and capability loss.
+- [x] Introduce component damage and capability loss.
 - [x] Ship one readable example controller that explores, gathers material and returns.
 - [x] Run deterministic headless scenarios from the command line; verify repeatability.
 
@@ -107,7 +117,7 @@ Continue Slice A with:
 - [x] Deploy base and unit controllers; enforce information and radio boundaries.
 - [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.
-- [ ] Add repairs.
+- [x] Add repairs.
 - [ ] Record meaningful failures and expose a basic player backlog.
 
 ### Slice C — Learn and iterate

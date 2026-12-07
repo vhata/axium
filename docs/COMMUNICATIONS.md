@@ -11,10 +11,12 @@ The trusted local runtime is still not a security sandbox.
 `RADIO` holds `Radio(range)` and grants `radio.transmit`. Range must be an
 integer from 1 through 9007199254740991. Booleans, fractions, infinities,
 NaN and values outside that interval are invalid. Hardware discovery
-reports presence, not connectivity. Position is required to transmit or
+reports operational availability, not connectivity. Position is required to transmit or
 receive; a positionless Radio still advertises its installed capability.
-Radio has no energy cost in this initial ruleset, including at zero
-battery charge. Damage and disabled hardware are future mechanics.
+Radio has no energy cost in this ruleset, including at zero battery
+charge. A failed installed radio grants no transmission or inbox view;
+its controller still executes locally. [Combat](COMBAT.md) defines damage
+and additional receiver-survival checks.
 
 `transmit(recipient, payload)` addresses one distinct world-local entity
 ID. There is no directory, broadcast, neighbor discovery, global mailbox,
@@ -23,7 +25,7 @@ through legitimate observations, received messages or initial deployment
 instructions. IDs retain the existing allocation-sequence limitation
 recorded in [TODO](../TODO.md); radio does not expose allocation counters.
 
-Both sender and recipient must have Position and Radio at the send
+Both sender and recipient must have Position and operational Radio at the send
 tick's start. Delivery eligibility requires:
 
 ```text
@@ -53,7 +55,9 @@ valid physical actions fail while one transmission can still proceed.
 Recipient eligibility is evaluated using the send tick's starting world,
 regardless of where either endpoint moves during that tick or while the
 message is pending. Moving out of range does not cancel an eligible send;
-moving into range does not rescue an ineligible send. An entity created
+moving into range does not rescue an ineligible send. In combat-v1, already-emitted
+messages survive sender loss, while delivery requires a positioned receiver
+with operational radio after damage; failed receivers silently lose delivery. An entity created
 later in the tick cannot receive an earlier addressed transmission.
 
 An `applied` transmission outcome confirms only local acceptance. Unknown,
@@ -103,13 +107,14 @@ does not introduce a general scheduler or gameplay phase framework.
 
 ## Controller boundary
 
-[Protocol version 4](CONTROLLERS.md) exposes own radio range and only that
+[Protocol version 5](CONTROLLERS.md) exposes own radio range and only that
 entity's received messages. Each message has authoritative `sender`,
 `sent_tick` and a fresh decoded `payload`. Player-supplied payload data is
 untrusted application content: an embedded sender or telemetry claim is
 not an authority field. The action has no sender argument; the host binds
-its actor from the deployment. Other entities' radios, ranges, inboxes,
-positions and memories are not added to observations.
+its actor from the deployment. The radio interface adds no remote ranges, inboxes, positions or memories.
+A current camera view may independently identify public radio condition
+under the [combat observation policy](COMBAT.md#protocol-5-observations).
 
 The base must timestamp received telemetry and distinguish the report's
 observation time from reception time and present time. Even a newly
@@ -130,15 +135,15 @@ Run the communicating expedition after [setup](DEVELOPMENT.md):
 uv run --no-sync python -m examples.communication_grid
 ```
 
-`communication-expedition-v1` uses `radio-v1`, protocol 4, simulation seed
+`communication-expedition-v1` uses `radio-v1`, protocol 5, simulation seed
 11 and two independent 40-tick trials on the same fixed 15x15 map. There
 is no terrain-seed selection: floor occupies `(1, 7)` through `(12, 7)`.
 The base at `(1, 7)` has radio range three, storage capacity 40 starting
 empty, and charging rate six. The expedition starts there with radio
 range three, camera range two, 24 energy and empty capacity-four cargo.
 Deposits at `(4, 7)` and `(11, 7)` hold one and 30 matter respectively.
-The base has no camera. Software is `base` version 1 and `expedition`
-version 1, with memory schema 1. Only the expedition's fallback selector
+The base has no camera. Software is `base` version 2 and `expedition`
+version 2, with memory schema 1. Only the expedition's fallback selector
 differs between trials; the engine, mission, resources and hardware match.
 
 The base knows the expedition's initial address and sends a heartbeat

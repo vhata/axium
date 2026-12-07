@@ -18,7 +18,7 @@ uv run --no-sync python -m examples.controller_grid
 ```
 
 The `controller-grid-v3` scenario runs twelve logical ticks with `grid-v3`,
-terrain seed 7, simulation seed 11 and two instances of `wander` version `4`.
+terrain seed 7, simulation seed 11 and two instances of `wander` version `5`.
 The terminal renders the complete world for the developer, alongside each
 instance's filtered outcomes, memory and diagnostics. This render never enters
 a controller request.
@@ -52,14 +52,14 @@ The [communication demonstration](COMMUNICATIONS.md#demonstration) adds
 separate base and expedition programs with heartbeat loss detection and
 an onboard return policy.
 
-## Protocol version 4
+## Protocol version 5
 
-Only version 4 is supported. Versions 1, 2, 3 and unknown versions are rejected,
+Only version 5 is supported. Versions 1–4 and unknown versions are rejected,
 with no negotiation, downgrade or automatic schema migration. Hosts and
-controllers must agree on version 4 even for own-state-only requests.
+controllers must agree on version 5 even for own-state-only requests.
 An incompatible response is `malformed_output`: no actions, old memory
 retained, and other instances continue. Snapshots require their original
-ruleset version (`grid-v3`, `resource-v1` or `radio-v1`
+ruleset version (`grid-v3`, `resource-v1`, `radio-v1` or `combat-v1`
 for the current examples). Cross-version replay and durable migration are
 not implemented; compatibility policies for deployed civilizations remain
 in [Docket](../TODO.md#needs-triage).
@@ -72,7 +72,7 @@ Use response diagnostics or stderr for diagnostic text.
 
 Envelope fields are required except response `diagnostics`. Observations
 require own `position` and `previous_outcomes`; `camera` is present exactly
-when camera hardware and Position exist. Resource and radio fields below
+when operational camera hardware and Position exist. Resource and radio fields below
 are conditional.
 Unknown fields are rejected in envelopes, observations, positions, outcomes
 and proposed actions. Memory and action argument objects may contain arbitrary JSON keys;
@@ -82,11 +82,11 @@ this language-neutral contract; controllers need not import that package.
 
 | Request field | Meaning |
 | --- | --- |
-| `protocol_version` | Integer `4`; other versions are rejected. |
+| `protocol_version` | Integer `5`; other versions are rejected. |
 | `tick` | Nonnegative logical starting tick, independent of wall time. |
 | `entity_id` | Positive ID of the entity assigned by the trusted host. |
 | `observation` | Own state, prior outcomes, camera, permitted resource/contact fields and recipient-only radio inbox as described below. |
-| `capabilities` | Array of unique nonempty strings; the authority sorts it. `grid.move` and `grid.camera` describe movement/sensing hardware. `radio.transmit` describes installed radio hardware. Resource names below describe interaction hardware; only explicitly supported names are exposed. |
+| `capabilities` | Array of unique nonempty strings; the authority sorts it. `grid.move` and `grid.camera` describe movement/sensing hardware. `radio.transmit` describes operational radio hardware. `combat.attack`, `combat.recover` and `combat.repair` describe the new interaction hardware. Resource names below describe interaction hardware; only explicitly supported names are exposed. |
 | `memory` | Any JSON value, initially `null` unless deployment supplies one. |
 
 `position` is `null` or exactly `{"x": integer, "y": integer}`. It describes
@@ -101,7 +101,7 @@ A `camera` object has exactly these fields:
 | --- | --- |
 | `range` | Positive interoperable integer; inclusive square radius in cells. |
 | `cells` | Visible terrain, ordered by y then x, without duplicate positions. Each item is exactly `{"position":{"x":integer,"y":integer},"traversable":boolean}`. Includes the observer's traversable cell. |
-| `entities` | Other visible positioned entities, ordered by unique positive ID. Required fields are `entity_id` and `position`; optional fields are `blocking: false` (omission means blocking) and nonempty sorted unique `services`, drawn from `charging`, `deposit`, `manufacturing`, `storage`. No self, quantities, capacities, arbitrary components, ownership or software fields. |
+| `entities` | Other visible positioned entities, ordered by unique positive ID. Required fields are `entity_id` and `position`; optional fields are `blocking: false` (omission means blocking) and nonempty sorted unique `services`, drawn from `charging`, `deposit`, `manufacturing`, `recovery`, `repair`, `storage`. Optional `hardware` reports only the five public targetable component conditions described below. No self, quantities, capacities, arbitrary components, ownership or software fields. |
 
 Cells have nonnegative coordinates within range. Entities occupy visible
 traversable cells and may share positions, including the observer's cell.
@@ -134,14 +134,15 @@ fields, negative amounts, nonpositive rates and out-of-reach coordinates are
 invalid. Contacts are available without a camera but never without matching
 interaction hardware. They do not update remembered distant information.
 
-The optional `radio` observation is present exactly when own Radio and
+The optional `radio` observation is present exactly when own operational Radio and
 Position exist. It has exactly `range` (a positive interoperable integer)
 and `messages` (an array, empty when nothing is received). Each message is
 exactly `{"sender": positive_integer, "sent_tick": nonnegative_integer,
 "payload": JSON_value}`. The authoritative sender excludes self and occurs
 at most once in a delivery tick. `sent_tick + 2` equals the request tick.
 Messages follow accepted send order; neither a global index nor remote
-radio hardware, topology or current position is exposed.
+topology or current position is exposed by the radio interface. Camera
+hardware observations are independent of radio message delivery.
 
 Payloads are at most 1024 canonical UTF-8 bytes and depth eight with root
 at zero. These gameplay limits apply independently of host transport
@@ -151,6 +152,27 @@ rules adapter decodes a fresh payload for the recipient; modifying that
 JSON cannot mutate another view, message state or controller memory.
 See [Communications](COMMUNICATIONS.md) for physical eligibility and
 one-tick inbox retention.
+
+Own `hardware` is an optional sorted unique list of
+`{component, integrity, maximum, functional}` records. The trusted adapter
+includes only explicitly known built-in keys; arbitrary registered payloads
+remain private. Integrity is a nonnegative integer no greater than the
+positive maximum; `functional` is exactly `integrity > 0`. Capabilities
+agree with operational condition. Installed failed hardware remains visible
+in this own list without retaining its capability or hardware-gated view.
+
+Camera-entity `hardware` and nearby `repair.hardware` are restricted to
+`camera`, `radio`, `structure`, `walking` and `weapon`. They describe current
+legitimate observations, never remote memory or a complete component dump.
+Own `weapon: {range, damage, energy_cost}` is present with `combat.attack`;
+all three are positive interoperable integers.
+
+Nearby contacts may also contain `recovery: {amount}` with operational
+recovery and cargo hardware, or `repair: {hardware}` with operational repair
+and storage hardware. The same Manhattan-distance-one and sorted unique-ID
+rules apply. Recovery reports finite wreckage matter; repair identifies
+only public hardware. Self-repair uses own condition instead of a self
+contact. [Combat](COMBAT.md) specifies action eligibility and accounting.
 
 `previous_outcomes` is an array containing only this instance's actions from
 the immediately preceding committed tick. At tick 0 it is empty. Each item
@@ -175,7 +197,7 @@ for that tick. Runtime diagnostics are host records, not these gameplay events.
 
 | Response field | Meaning |
 | --- | --- |
-| `protocol_version` | Integer `4`. |
+| `protocol_version` | Integer `5`. |
 | `actions` | Ordered array of proposals, possibly empty. |
 | `memory` | Complete replacement JSON value, not a patch. |
 | `diagnostics` | Optional array of strings for the host; no gameplay effect. |
@@ -191,9 +213,13 @@ The explicit adapter supports these argument objects:
 | `charge` | Positive integer `target` |
 | `manufacture` | Integer `dx`, `dy`; adjacent spawn from the acting fabricator |
 | `transmit` | Positive integer `recipient`, bounded JSON `payload` |
+| `attack` | Positive integer `target`, string `component` from currently visible public hardware |
+| `recover` | Positive integers `target`, `amount` |
+| `repair` | Positive integer `target`, string public `component` |
 
 The grid-only registry permits movement only; `resource-v1` permits the
-physical actions and `radio-v1` adds `transmit`. Rules validate semantics,
+resource actions, `radio-v1` adds `transmit`, and `combat-v1` adds attack,
+recovery and repair. Rules validate semantics,
 energy, hardware, proximity and simultaneous
 claims as specified in [Resources](RESOURCES.md). Remote, absent, self or
 unsuitable resource targets produce the same coarse `unavailable` outcome.
@@ -216,13 +242,13 @@ an action. The host always supplies the actor from the deployment.
 For example, this request permits only an own-state decision:
 
 ```json
-{"protocol_version":4,"tick":0,"entity_id":1,"observation":{"position":{"x":2,"y":2},"previous_outcomes":[]},"capabilities":["grid.move"],"memory":null}
+{"protocol_version":5,"tick":0,"entity_id":1,"observation":{"position":{"x":2,"y":2},"previous_outcomes":[]},"capabilities":["grid.move"],"memory":null}
 ```
 
 A response proposes eastward movement and remembers a heading:
 
 ```json
-{"protocol_version":4,"actions":[{"action":"move","arguments":{"dx":1,"dy":0}}],"memory":{"heading":0},"diagnostics":[]}
+{"protocol_version":5,"actions":[{"action":"move","arguments":{"dx":1,"dy":0}}],"memory":{"heading":0},"diagnostics":[]}
 ```
 
 JSON booleans are not integers. Integers must lie within
@@ -293,11 +319,11 @@ container isolation or security certification is implemented.
 ## Authority, ordering and commit semantics
 
 The pure `axium_rules.controller` adapter depends on protocol plus existing
-rules/engine contracts. It supports the exact grid, resource and radio action sets
+rules/engine contracts. It supports the exact grid, resource, radio and combat action sets
 and their approved projections, requiring an explicit conversion before
 another action can become controller-callable. Merely registering a trusted
 definition never grants protocol access. Public capabilities are selected explicitly rather than copied
-from the registry; camera views depend on the attached typed component.
+from the registry; camera views depend on operational typed hardware.
 Production orchestration still belongs to the future server; this increment
 keeps it in a small trusted executable example.
 
@@ -317,11 +343,15 @@ or cancel delivery. A send proposed at n becomes pending at committed n+1
 and received at n+2, then expires at n+3. Send acceptance and heartbeat
 replies are different facts; only player software decides that contact
 has been lost. Pending transport progresses even with empty action batches
-or a failed controller invocation.
+or a failed controller invocation. In combat-v1, attacks and repair retain
+starting eligibility, then aggregate damage applies after admitted operations.
+An emitted send survives sender destruction; a received message additionally
+requires surviving positioned receiver radio after damage.
 
 | Result | Memory at the next committed tick |
 | --- | --- |
-| Valid response, applied actions | Commit replacement memory. |
+| Entity becomes wreckage | Retire deployment and discard its active memory, regardless of its final response. |
+| Valid response, applied actions, surviving entity | Commit replacement memory. |
 | Valid response, rejected or empty actions | Commit replacement memory. |
 | Controller invocation failure | Retain that instance's previous memory; other controllers proceed. |
 | Trusted rules or projection fail the whole tick | Retain all previous memories, world/RNG state, pending/received messages and previous outcomes. |
@@ -334,7 +364,7 @@ or network side effects cannot be rolled back, and retrying a failed tick may
 execute software again.
 
 A Session contains the engine snapshot (including pending and received radio
-messages), deployments with software versions and
+messages), active deployments with software versions and
 memories, and previous internal events needed to rebuild filtered outcomes.
 It supports trusted in-memory continuation with the same implementation.
 The demonstration returns prepared inputs so tests can replay world state and
