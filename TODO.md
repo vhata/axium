@@ -12,7 +12,27 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ## Needs triage
 
+### P1 High
+
+- [DOCS] `define-durable-world-upgrade-policy` — **Allow existing civilizations to survive deliberate Axium implementation upgrades.**
+  - Concern: Durable recovery currently requires the original implementation fingerprint. Even an intentional compatible implementation change prevents an existing civilization from reopening; schema, rules and protocol versions alone do not establish compatibility.
+  - Recommendation: Define supported upgrade paths, migration verification and rollback before investing significant time in a permanent civilization. Preserve complete session state and original stores/history, and specify how historical replay retains its original implementation semantics. Keep this world-upgrade policy distinct from controller artifact packaging and production coordination.
+  - Related: `handle-controller-protocol-evolution`
+  - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07; explicitly prioritized before substantial permanent-civilization use.
+
 ### Unprioritized
+
+- [TOOLING] `support-checkpoint-based-fast-recovery` — **Separate routine startup from full historical verification.**
+  - Concern: Opening a store replays all retained history from the origin and compares every checkpoint, so routine startup grows with civilization age despite having complete operational checkpoints.
+  - Recommendation: Define recovery from a verified checkpoint and its journal tail, with full historical verification available as a separate operation. Specify the checkpoint trust and corruption-detection guarantees, preserve controller continuation and historical artifact bindings, and retain records needed for recovery or verification.
+  - Related: `measure-persistent-world-storage-growth`
+  - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
+
+- [TOOLING] `measure-persistent-world-storage-growth` — **Measure database growth, commit latency and recovery time under sustained execution.**
+  - Concern: Every committed tick retains accepted inputs, events, controller continuation and diagnostics, alongside periodic complete checkpoints. Short fixed encounters do not establish storage cost or operational latency for a long-lived civilization.
+  - Recommendation: Measure sustained runs with recorded tick counts, world/deployment sizes, controller-memory and message volumes, checkpoint cadence and runtime/storage environment. Report database growth, commit latency and startup/full-verification time before choosing compaction, retention or performance changes; do not discard required history to improve measurements.
+  - Related: `support-checkpoint-based-fast-recovery`
+  - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
 
 - [TOOLING] `profile-entity-component-lookups` — **Profile entity and component lookups once worlds become substantial.**
   - Concern: Entities and components are stored in sorted tuples, with linear lookups.
