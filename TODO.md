@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.6, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.7, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -131,6 +131,17 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: A stationary Charger currently represents an unlimited external energy source with a per-action rate. Units must return to recharge, but source depletion and shared power budgets are not modeled.
   - Recommendation: Introduce generation, storage or shared charging constraints only with a demonstrated operational decision, and update energy accounting and simultaneous charging together.
   - Source: Increment 0.6 initial energy accounting, task/milestone-zero-06, 2026-12-06.
+
+- [RULES] `define-manufactured-hardware-recipes` — **Define discoverable manufacturing choices when operational roles require different hardware.**
+  - Concern: The increment 0.6 recipe creates one fixed gathering composition. It has no radio and cannot express communication-capable replacements or different hardware roles; adding radio mechanics does not change that recipe.
+  - Recommendation: Introduce explicit supported recipes, their costs and legitimate discovery when those choices serve gameplay. Preserve starting-resource reservations, empty newborn batteries and post-commit local deployment; do not allow arbitrary component or software installation through action arguments.
+  - Source: Architectural recheck of increment 0.6 manufacturing during task/milestone-zero-07, 2026-12-06; docs/RESOURCES.md and axium_rules.resources.worker_components.
+
+- [TOOLING] `measure-radio-receive-load` — **Measure aggregate radio observations against host transport limits.**
+  - Concern: One bounded transmission per sender limits each action, but many senders can target the same receiver. A sufficiently large legitimate inbox can exceed the runtime request limit; the recipient then misses that tick's expiring messages.
+  - Recommendation: Measure representative fleets before choosing receive budgets, scheduling or player acknowledgement/retry policies. Keep operational transport limits distinct from gameplay bandwidth and avoid exposing hidden sender counts through outcomes.
+  - Related: `evaluate-controller-memory-growth`
+  - Source: Increment 0.7 radio admission and one-tick inbox design, task/milestone-zero-07, 2026-12-06.
 
 ## Needs proof of concept
 
