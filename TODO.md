@@ -179,6 +179,27 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Related: `evaluate-gathering-across-generated-worlds`
   - Source: Increment 0.8 synthetic encounter evidence, vhata/axium#8, 2026-12-06.
 
+- [RULES] `recover-resources-from-intact-entities` — **Define non-destructive resource recovery from intact entities.**
+  - Concern: Wreckage recovery transfers material only after structural loss. Intact disabled or stranded entities can retain useful resources without a legitimate transfer or rescue interaction.
+  - Recommendation: Define a concrete physical interaction when needed, including eligibility, proximity, capacity and conservation. Do not extend wreckage recovery implicitly or add remote inventory access.
+  - Related: `support-stranded-unit-recovery`
+  - Source: Architectural review of increment 0.8, vhata/axium#8; user persistence request, 2026-12-06.
+
+- [RULES] `define-specialized-hardware-inspection` — **Define specialized hardware inspection capabilities.**
+  - Concern: Current cameras identify only the public targetable hardware set. Detailed inspection, unfamiliar hardware discovery and reverse engineering need an explicit gameplay capability and information policy.
+  - Recommendation: Preserve current observation allowlists until a concrete inspection mechanic establishes access, reach and discoverable fields. Do not turn authoritative persistence queries into player inspection.
+  - Source: Architectural review of increment 0.8, vhata/axium#8; user persistence request, 2026-12-06.
+
+- [RULES] `define-recoverable-computational-artifacts` — **Define recoverable simulated computational artifacts.**
+  - Concern: Physical computation, in-game stored software and recoverable observations are future design directions. Persisting private deployment memory for operational recovery does not make it salvageable gameplay state.
+  - Recommendation: Define explicit simulated artifacts, ownership and inspection/recovery rules before introducing those mechanics. Never expose host executable paths, files, secrets or another controller's private memory; any actual execution needs a separate security boundary.
+  - Source: Architectural review of increment 0.8, vhata/axium#8; D067 and user persistence request, 2026-12-06.
+
+- [RULES] `simplify-composed-ruleset-architecture` — **Simplify composed rulesets as mechanics expand.**
+  - Concern: Resource, radio and combat registries compose increasingly specialized validation, admission and transitions. Further mechanics may duplicate orchestration or make starting-state guarantees difficult to follow.
+  - Recommendation: Reassess composition with concrete new mechanics and regression evidence. Preserve existing transitions for durable replay; avoid a speculative phase framework or a second persisted simulation path.
+  - Source: Architectural review of increment 0.8, vhata/axium#8; user persistence request, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized

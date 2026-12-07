@@ -90,10 +90,16 @@ reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
+| 0.9a — Durable persistence and transactional recovery | Recover complete authoritative sessions across process restarts; atomically commit ticks, controller continuation and messages; verify accepted-input replay without controller execution. |
+| 0.9b — Production coordinator, live server and tick scheduler | Own production sessions and live cadence, resuming committed logical time without downtime catch-up. |
+| 0.9c — Player management API, CLI, SDK and engineering backlog | Support deployment and improvement through legitimate player interfaces and a minimal investigation backlog. |
+| 0.9d — Player-facing investigation, historical observations and replay | Project recorded knowledge and outcomes without exposing authoritative snapshots or hidden history. |
+| 0.9e — Isolated laboratory execution and matched-seed benchmarking | Compare software under equivalent controlled scenarios, isolated from live state and unavailable player knowledge. |
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
-These targets organize the remaining Slice A–C work below; they do not
+The 0.9 sequence is proposed as independently reviewable increments. Only
+0.9a is implemented in the persistence change. These targets organize the
+remaining Slice A–C work below; they do not
 replace the exit criteria or require all subsystems before a smaller
 playable test. Implement and review one increment at a time. See
 [Development history](DEVELOPMENT_HISTORY.md) for completed increment context.
