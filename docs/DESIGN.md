@@ -48,7 +48,7 @@ Compatible component variants can implement the same interface with different ch
 
 **Agreed:** expeditions into the home world and through gates provide combat, exploration, resources and discovery. Failure should be meaningful rather than a complete reset.
 
-**Proposed:** units may retreat, become stranded, lose equipment, be damaged or destroyed. A surviving unit may recover a teammate's cargo. Telemetry already transmitted can outlive a squad. Failed missions may create rescue objectives or leave physical evidence. Objectives can include mapping, mining, investigating anomalies and recovery as well as fighting. Detailed combat, movement, extraction and enemy behaviour are not yet specified.
+**Proposed:** units may retreat, become stranded, lose equipment, be damaged or destroyed. A surviving unit may recover a teammate's cargo. Telemetry already transmitted can outlive a squad. Failed missions may create rescue objectives or leave physical evidence. Objectives can include mapping, mining, investigating anomalies and recovery as well as fighting. The initial [movement](SPATIAL.md), [resource](RESOURCES.md) and [radio](COMMUNICATIONS.md) contracts are implemented. Combat, damage, destruction, recovery and enemy behaviour remain open. Combat should challenge player software through imperfect knowledge, risk assessment and graceful degradation rather than merely increasing damage statistics. The central base's default protection remains an agreed constraint; the current absence of damage actions is not its eventual implementation. See [Open questions](OPEN_QUESTIONS.md) for the choices that must be addressed before or during combat implementation.
 
 ## 6. Resources and progression
 

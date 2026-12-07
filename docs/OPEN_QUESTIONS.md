@@ -12,6 +12,46 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 - What default live tick cadence should we use? World time pauses during downtime; laboratory execution is accelerated.
 - How will we demonstrate a satisfying first combat encounter without overbuilding combat?
 
+### Combat integration (0.8)
+
+The following questions refine the existing combat and damage work; they
+are not ratified mechanics or a second backlog.
+
+- What minimal hostile behaviour and offensive capability make an
+  encounter worth investigating? Should attacks target a unit or a
+  particular component, and how should damage reach hardware?
+- What makes the default central base protected: immunity to attacks,
+  immunity to destruction, or another rule? Can its services be disabled?
+  Keep optional vulnerability separate from the protected default.
+- When are attack eligibility, range, energy, movement, physical resource
+  operations and radio sends evaluated? Can an actor disabled or destroyed
+  during resolution still carry out an admitted action? Define mutual
+  attacks and competing damage without accidental submission-order
+  initiative. Existing all-contender rejection and action allowances are
+  ruleset policies, not immutable kernel laws.
+- How do damaged cameras, radios, locomotion and other hardware affect
+  capabilities, observations, action availability and player fallback?
+  Distinguish installed hardware from operational eligibility.
+- What happens to a pending message if its sender or recipient is
+  destroyed, or a radio becomes disabled before delivery? Preserve the
+  distinction between send acceptance and delivery.
+- On entity loss, what happens to its deployment, memory, position,
+  battery, cargo, components and outstanding messages? What survives as
+  wreckage, recoverable resources or legitimate records? Keep accounting,
+  stable identities and transactional replay explicit; do not reveal
+  hidden destruction through remote telemetry or failure reasons.
+- What may an attacker observe about targets, damage and kills? What
+  information survives locally versus at the base? A player-visible
+  postmortem must not become a privileged world query.
+- Which repairs, salvage and rescue behaviours belong in the first
+  encounter, and which should remain deferred? Test meaningful retreat
+  and loss, not only victory.
+
+See the related entries in [TODO](../TODO.md), particularly mixed-world
+resolution, damaged hardware availability, entity-loss lifecycle and
+in-flight messages. Record concrete choices in the decision log when
+resolved.
+
 ## After the initial loop
 
 - How are transient realms generated, how long do they exist, and what happens to entities left behind?
