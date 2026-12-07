@@ -8,8 +8,17 @@ conversions and observation policy before this adapter can expose them.
 from typing import Literal
 
 from axium_engine import TickEvent, WorldState
-from axium_protocol import Action, NearbyEntity, Observation, Outcome
+from axium_protocol import (
+    Action,
+    NearbyEntity,
+    Observation,
+    Outcome,
+    ProtocolError,
+    decode_json,
+    encode_radio_payload,
+)
 from axium_rules import ActionIntent, Entity, Registry, RulesWorld
+from axium_rules.radio import RADIO, Transmit
 from axium_rules.resources import (
     BATTERY,
     CARGO,
@@ -34,6 +43,8 @@ def controller_capabilities(entity: Entity) -> tuple[str, ...]:
         capabilities.append("grid.camera")
     if entity.get_component(WALKING) is not None:
         capabilities.append("grid.move")
+    if entity.get_component(RADIO) is not None:
+        capabilities.append("radio.transmit")
     if entity.get_component(BATTERY) is not None:
         capabilities.append("resource.charge")
     if entity.get_component(CARGO) is not None:
@@ -56,9 +67,17 @@ def check_controller_registry(registry: Registry) -> None:
             ("manufacture", Manufacture),
             ("move", Move),
         ),
+        (
+            ("charge", Charge),
+            ("deliver", Deliver),
+            ("extract", Extract),
+            ("manufacture", Manufacture),
+            ("move", Move),
+            ("transmit", Transmit),
+        ),
     ):
         raise ValueError(
-            "the controller adapter requires a movement-only or resource registry "
+            "the controller adapter requires a movement-only, resource or radio registry "
             "with explicit payload types"
         )
 
@@ -152,6 +171,7 @@ def observe(
             "invalid_arguments",
             "multiple_moves",
             "multiple_actions",
+            "multiple_transmissions",
         ):
             public_reason = "invalid_action"
         else:
@@ -172,6 +192,20 @@ def observe(
     if camera is not None:
         observation["camera"] = camera
     _observe_resources(world.data, entity, observation)
+    radio = entity.get_component(RADIO)
+    if radio is not None and position is not None:
+        observation["radio"] = {
+            "range": radio.range,
+            "messages": [
+                {
+                    "sender": message.sender,
+                    "sent_tick": message.sent_tick,
+                    "payload": decode_json(message.payload_json),
+                }
+                for message in world.data.received_messages
+                if message.recipient == entity_id and message.delivery_tick == world.tick
+            ],
+        }
     return observation
 
 
@@ -189,7 +223,7 @@ def bind_actions(
     intents = []
     for proposal in proposals:
         arguments = proposal["arguments"]
-        converted: Move | Extract | Deliver | Charge | Manufacture | None = None
+        converted: Move | Extract | Deliver | Charge | Manufacture | Transmit | None = None
         name = proposal["action"]
         if name in ("move", "manufacture") and arguments.keys() == {"dx", "dy"}:
             dx, dy = arguments["dx"], arguments["dy"]
@@ -203,5 +237,12 @@ def bind_actions(
             target, amount = arguments["target"], arguments["amount"]
             if type(target) is int and type(amount) is int:
                 converted = Deliver(target, amount)
+        elif name == "transmit" and arguments.keys() == {"recipient", "payload"}:
+            recipient = arguments["recipient"]
+            if type(recipient) is int:
+                try:
+                    converted = Transmit(recipient, encode_radio_payload(arguments["payload"]))
+                except ProtocolError:
+                    pass
         intents.append(ActionIntent(entity_id, name, converted))
     return tuple(intents)
