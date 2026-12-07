@@ -32,6 +32,15 @@ are not ratified mechanics or a second backlog.
 - How do damaged cameras, radios, locomotion and other hardware affect
   capabilities, observations, action availability and player fallback?
   Distinguish installed hardware from operational eligibility.
+- When computational hardware stops functioning, should its controller
+  deployment suspend, terminate or retain a recoverable checkpoint?
+  Which memory is preserved, and what can legitimately be recovered?
+  Physical computation is a design direction, not a requirement to
+  introduce simulated instruction limits or storage loss in 0.8.
+- How should individually recoverable hardware eventually carry identity,
+  condition and provenance? Distinguish removal from destruction and
+  possession from manufacturing knowledge. Defer transferable component
+  inventories until the gameplay requires them.
 - What happens to a pending message if its sender or recipient is
   destroyed, or a radio becomes disabled before delivery? Preserve the
   distinction between send acceptance and delivery.

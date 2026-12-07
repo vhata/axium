@@ -78,6 +78,8 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 
 | D066 | Accepted | Define combat through interactions and consequences rather than prescribing destruction or universal victory | Disabling a capability may meet a player's objective without destroying the entity. Objectives and success belong to player software; recovery, inspection and technology acquisition are possible design directions, not ratified mechanics. |
 
+| D067 | Accepted | Computational hardware may eventually govern whether deployed software can execute; avoid arbitrary programming limits | Physical loss can leave an intact entity inert without conflating radio loss with controller failure. Timing, lifecycle, memory recovery and hardware implementation are open; this is a design direction, not a requirement for simulated CPU budgets or immediate runtime changes. |
+
 D018, D020 and D021 remain proposed in their detailed form. The accepted
 world, progression and Obelisk directions do not settle the precise economy,
 First Contact mechanics or archive contents. Implementation decisions D035–D065

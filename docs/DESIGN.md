@@ -38,6 +38,19 @@ See [Gameplay scenarios](GAMEPLAY_SCENARIOS.md) for illustrative experiences and
 
 Compatible component variants can implement the same interface with different characteristics. Damage may disable an API at runtime; controllers should be able to discover capabilities dynamically. Physical slots, mass, action rates, energy, sensor and radio ranges create useful trade-offs. Data storage and compute budgets are open; don't introduce them purely for realism or encourage minification. Scouts, combat and support units should emerge from configurations, not be hard-coded classes.
 
+**Agreed direction:** computational hardware can itself be a physical
+capability. Losing the ability to execute software may leave an otherwise
+intact entity inert; loss of communications alone must not stop its local
+controller. This is not a reason to impose source-code limits or require
+players to manage CPU cycles. The implementation and timing of computation
+damage, recovery and data retention remain open.
+
+**Proposed future direction:** recoverable hardware may become individually
+identifiable physical items with condition and provenance, transferable
+between entities. Possessing one recovered component need not imply
+knowing how to manufacture another. Avoid a premature general inventory
+or component-identity redesign before gameplay needs it.
+
 ## 4. Software, communications and resilience
 
 **Agreed:** player-written or agent-assisted software autonomously directs units. Communication loss and onboard fallback are central to the experience. A disconnected unit cannot simply continue receiving remote commands or expose live telemetry magically.
