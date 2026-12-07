@@ -17,7 +17,7 @@ from axium_protocol import (
 
 def request() -> Request:
     return {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "tick": 0,
         "entity_id": 1,
         "observation": {
@@ -40,7 +40,7 @@ def request() -> Request:
 
 def test_roundtrip_and_old_or_future_versions_rejected() -> None:
     assert decode_request(encode_request(request())) == request()
-    for version in (1, 2, 4):
+    for version in (1, 2, 3, 5):
         incoming = request()
         incoming["protocol_version"] = version
         with pytest.raises(ProtocolError, match="Unsupported"):
