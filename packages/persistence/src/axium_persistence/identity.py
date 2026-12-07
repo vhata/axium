@@ -19,7 +19,7 @@ from axium_persistence.codec import (
     obj,
     string,
 )
-from axium_rules import Registry, combat, illustrative, radio, resources, spatial
+from axium_rules import Registry, combat, radio, resources, spatial
 from axium_runtime import Deployment, Software
 
 
@@ -31,7 +31,6 @@ def check_registry(registry: Registry) -> None:
     builtins = tuple(
         factory()
         for factory in (
-            illustrative.make_registry,
             spatial.make_registry,
             resources.make_registry,
             radio.make_registry,

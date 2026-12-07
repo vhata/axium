@@ -491,6 +491,8 @@ def encode_inputs(batch: PreparedTick, start: Snapshot[RulesWorld]) -> JSON:
     entries: list[JSON] = []
     for entry in batch.entries:
         if isinstance(entry, ActionOutcome):
+            if entry.status != "rejected" or not entry.reason:
+                raise PersistenceError("prepared outcomes must be sanitized rejections")
             entries.append(
                 {
                     "kind": "rejected",

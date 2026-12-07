@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import replace
@@ -81,6 +82,10 @@ def _checkpoint(session: Session, pins: dict[str, JSON]) -> JSON:
         "session": encode_session(session),
         "artifacts": pins_value(select_pins(session.deployments, pins)),
     }
+
+
+def _origin_hash(config: JSON, checkpoint_hash: str) -> str:
+    return digest({"version": FORMAT_VERSION, "config": config, "checkpoint_hash": checkpoint_hash})
 
 
 def _invocations(turn: Turn) -> JSON:
@@ -219,10 +224,11 @@ class Store:
         }
         initial = _checkpoint(session, pins)
         initial_hash = digest(initial)
+        origin_hash = _origin_hash(config, initial_hash)
         target = Path(path)
         # Never replace an existing database, including an empty or corrupt one.
-        with target.open("xb"):
-            pass
+        descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(descriptor)
         connection = _connection(target, create=True)
         try:
             connection.execute("BEGIN IMMEDIATE")
@@ -242,7 +248,7 @@ class Store:
             connection.execute("PRAGMA user_version=1")
             connection.execute(
                 "INSERT INTO metadata VALUES (1,?,?,?,?)",
-                (canonical(config), initial_hash, session.snapshot.world.tick, initial_hash),
+                (canonical(config), origin_hash, session.snapshot.world.tick, origin_hash),
             )
             connection.execute(
                 "INSERT INTO checkpoints VALUES (?,?,?)",
@@ -253,7 +259,7 @@ class Store:
             connection.rollback()
             connection.close()
             raise
-        return cls(connection, registry, config, session, pins, initial_hash)
+        return cls(connection, registry, config, session, pins, origin_hash)
 
     @classmethod
     def open(cls, path: str | Path, registry: Registry) -> Store:
@@ -310,7 +316,7 @@ class Store:
         initial_text, checksum = checkpoints[origin]
         initial = obj(parse(initial_text), "version session artifacts")
         version(initial["version"])
-        if digest(initial) != checksum or checksum != origin_hash:
+        if digest(initial) != checksum or _origin_hash(config, checksum) != origin_hash:
             raise PersistenceError("initial checkpoint hash mismatch")
         session = decode_session(initial["session"], registry)
         if session.snapshot.world.tick != origin:
@@ -320,7 +326,7 @@ class Store:
             raise PersistenceError("initial artifacts differ from active roster")
         known_pins = dict(pins)
         expected_checkpoints = {origin}
-        prior = checksum
+        prior = origin_hash
         for tick, text, checksum in connection.execute(
             "SELECT tick,payload,hash FROM journal ORDER BY tick"
         ):
