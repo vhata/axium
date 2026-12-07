@@ -141,6 +141,7 @@ class Registry:
                 {
                     capability
                     for component in entity.components
+                    if component.operational
                     for capability in self._component(component.key).capabilities
                 }
             )

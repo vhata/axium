@@ -95,7 +95,10 @@ def _can_deliver(world: RulesWorld, sender_id: int, recipient_id: int) -> bool:
     sender, recipient = world.get_entity(sender_id), world.get_entity(recipient_id)
     if sender is None or recipient is None or sender_id == recipient_id:
         return False
-    sender_radio, recipient_radio = sender.get_component(RADIO), recipient.get_component(RADIO)
+    sender_radio, recipient_radio = (
+        sender.get_operational_component(RADIO),
+        recipient.get_operational_component(RADIO),
+    )
     sender_position = sender.get_component(POSITION)
     recipient_position = recipient.get_component(POSITION)
     if (

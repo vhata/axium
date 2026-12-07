@@ -50,21 +50,34 @@ class ComponentType[ValueT]:
         if len(set(self.capabilities)) != len(self.capabilities):
             raise ValueError("duplicate capability")
 
-    def make(self, value: object) -> Component:
+    def make(self, value: object, *, integrity: int = 1, max_integrity: int = 1) -> Component:
         if type(value) is not self.value_type:
             raise TypeError(f"{self.key} requires {self.value_type.__name__}")
-        return Component(self.key, value)
+        return Component(self.key, value, integrity, max_integrity)
 
 
 @dataclass(frozen=True)
 class Component:
+    """Installed hardware and its condition; zero integrity leaves it installed."""
+
     key: str
     value: object
+    integrity: int = 1
+    max_integrity: int = 1
 
     def __post_init__(self) -> None:
         if type(self.key) is not str or not self.key:
             raise ValueError("component key must not be empty")
         require_immutable(self.value)
+        if type(self.integrity) is not int or type(self.max_integrity) is not int:
+            raise TypeError("component integrity must be integers")
+        if not 0 <= self.integrity <= self.max_integrity <= 2**53 - 1 or self.max_integrity < 1:
+            raise ValueError("component integrity must fit a positive interoperable maximum")
+
+    @property
+    def operational(self) -> bool:
+        """The initial binary availability threshold is strictly positive integrity."""
+        return self.integrity > 0
 
 
 @dataclass(frozen=True)
@@ -87,6 +100,13 @@ class Entity:
                     raise TypeError(f"component type mismatch: {definition.key}")
                 return component.value
         return None
+
+    def get_operational_component[ValueT](self, definition: ComponentType[ValueT]) -> ValueT | None:
+        """Read functioning hardware while get_component still reports installation."""
+        for component in self.components:
+            if component.key == definition.key and not component.operational:
+                return None
+        return self.get_component(definition)
 
 
 @dataclass(frozen=True)
@@ -142,8 +162,19 @@ class RulesWorld:
 
     def replace_component(self, entity_id: int, component: Component) -> RulesWorld:
         entity = self._require_component(entity_id, component.key)
+        # Updating payload (balances, position, etc.) must never repair hardware.
         components = tuple(
-            component if item.key == component.key else item for item in entity.components
+            replace(item, value=component.value) if item.key == component.key else item
+            for item in entity.components
+        )
+        return self._replace_entity(Entity(entity_id, components))
+
+    def set_integrity(self, entity_id: int, key: str, integrity: int) -> RulesWorld:
+        """Explicit trusted condition update, separate from payload replacement/removal."""
+        entity = self._require_component(entity_id, key)
+        components = tuple(
+            replace(item, integrity=integrity) if item.key == key else item
+            for item in entity.components
         )
         return self._replace_entity(Entity(entity_id, components))
 

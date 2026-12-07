@@ -181,7 +181,7 @@ def _nearby_target(world: RulesWorld, actor: Entity, target_id: int) -> Entity |
 
 
 def _energy_available(actor: Entity, cost: int) -> Rejection | None:
-    battery = actor.get_component(BATTERY)
+    battery = actor.get_operational_component(BATTERY)
     if battery is None:
         return Rejection("missing_battery")
     if battery.charge < cost:
@@ -214,10 +214,10 @@ def _validate_extract(world: RulesWorld, actor: Entity, args: Extract) -> Reject
     target = _nearby_target(world, actor, args.target)
     if isinstance(target, Rejection):
         return target
-    deposit = target.get_component(DEPOSIT)
+    deposit = target.get_operational_component(DEPOSIT)
     if deposit is None:
         return Rejection("invalid_target")
-    cargo = actor.get_component(CARGO)
+    cargo = actor.get_operational_component(CARGO)
     if cargo is None:
         return Rejection("missing_cargo")
     if cargo.amount == cargo.capacity:
@@ -250,7 +250,10 @@ def _validate_deliver(world: RulesWorld, actor: Entity, args: Deliver) -> Reject
     target = _nearby_target(world, actor, args.target)
     if isinstance(target, Rejection):
         return target
-    storage, cargo = target.get_component(STORAGE), actor.get_component(CARGO)
+    storage, cargo = (
+        target.get_operational_component(STORAGE),
+        actor.get_operational_component(CARGO),
+    )
     if storage is None:
         return Rejection("invalid_target")
     if cargo is None:
@@ -287,9 +290,9 @@ def _validate_charge(world: RulesWorld, actor: Entity, args: Charge) -> Rejectio
     target = _nearby_target(world, actor, args.target)
     if isinstance(target, Rejection):
         return target
-    if target.get_component(CHARGER) is None:
+    if target.get_operational_component(CHARGER) is None:
         return Rejection("invalid_target")
-    battery = actor.get_component(BATTERY)
+    battery = actor.get_operational_component(BATTERY)
     if battery is None:
         return Rejection("missing_battery")
     if battery.charge == battery.capacity:
@@ -316,7 +319,7 @@ def _validate_manufacture(world: RulesWorld, actor: Entity, args: Manufacture) -
     rejection = _validate_spatial_move(world, actor, Move(args.dx, args.dy))
     if rejection is not None:
         return rejection
-    storage = actor.get_component(STORAGE)
+    storage = actor.get_operational_component(STORAGE)
     if storage is None:
         return Rejection("missing_storage")
     if storage.amount < MANUFACTURE_COST:

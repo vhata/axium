@@ -46,7 +46,7 @@ def camera_view(world: RulesWorld, entity_id: int) -> CameraView | None:
     actor = world.get_entity(entity_id)
     if actor is None:
         raise ValueError("deployment entity does not exist")
-    camera, origin = actor.get_component(CAMERA), actor.get_component(POSITION)
+    camera, origin = actor.get_operational_component(CAMERA), actor.get_component(POSITION)
     if camera is None or origin is None:
         return None
     terrain = world.terrain
@@ -75,13 +75,13 @@ def camera_view(world: RulesWorld, entity_id: int) -> CameraView | None:
             if not is_blocking(entity):
                 visible_entity["blocking"] = False
             services: list[Literal["charging", "deposit", "manufacturing", "storage"]] = []
-            if entity.get_component(CHARGER) is not None:
+            if entity.get_operational_component(CHARGER) is not None:
                 services.append("charging")
-            if entity.get_component(DEPOSIT) is not None:
+            if entity.get_operational_component(DEPOSIT) is not None:
                 services.append("deposit")
-            if entity.get_component(FABRICATOR) is not None:
+            if entity.get_operational_component(FABRICATOR) is not None:
                 services.append("manufacturing")
-            if entity.get_component(STORAGE) is not None:
+            if entity.get_operational_component(STORAGE) is not None:
                 services.append("storage")
             if services:
                 visible_entity["services"] = services
