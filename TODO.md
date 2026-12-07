@@ -172,6 +172,24 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Related: `measure-radio-receive-load`, `coordinate-fleet-heartbeat-periods`
   - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 
+- [RULES] `expose-operational-cost-metadata` — **Expose discoverable operational costs when hardware or rulesets vary.**
+  - Concern: Player controllers currently hardcode movement, extraction and recipe costs. Evaluate explicit capability/recipe metadata so policies can adapt without privileged queries.
+  - Related: `define-manufactured-hardware-recipes`
+  - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
+
+- [RULES] `support-stranded-unit-recovery` — **Provide a legitimate means of recovering depleted units when rescue mechanics arrive.**
+  - Concern: Zero-energy units remain present but cannot move to a charger. Consider physical energy transfer or recovery by another unit; do not make remote recovery magical.
+  - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
+
+- [TOOLING] `evaluate-gathering-across-generated-worlds` — **Evaluate gathering and return policies across generated environments.**
+  - Concern: The 0.6 comparison uses one hand-authored corridor. Use matched seeds, retain degenerate cases, and report return, delivery, energy and stranding outcomes without leaking authoritative maps.
+  - Related: `handle-exploration-under-dynamic-occupancy`
+  - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
+
+- [RULES] `define-resource-interaction-authorization` — **Define resource interaction permissions before competing civilizations or restricted infrastructure.**
+  - Concern: Current resource actions use proximity and capabilities, not ownership. Specify legitimate access to deposits, storage, chargers and manufacturing when ownership becomes gameplay.
+  - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
+
 ## Needs proof of concept
 
 ### Unprioritized

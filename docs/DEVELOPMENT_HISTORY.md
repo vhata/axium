@@ -140,6 +140,14 @@ also deferred. No combat, damage,
 automatic routing, remote deployment, durable persistence, server, frontend,
 multiplayer or untrusted-code isolation is established by this increment.
 
+The architectural reviews of 0.5–0.7 inspected the main implementations
+and verified successful hosted CI, but did not independently execute
+the suites. The PR authors reported 366, 599 and 773 product tests
+respectively, plus 15 workflow tests at each increment. The comparisons
+remain synthetic demonstrations. The deferred findings from all three
+reviews are recorded in TODO, including operational cost discovery,
+stranded recovery, generated-world gathering and resource permissions.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant
