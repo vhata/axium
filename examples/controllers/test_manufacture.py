@@ -15,7 +15,7 @@ CONTROLLER = Path(__file__).with_name("manufacture.py")
 
 def request() -> dict[str, JsonValue]:
     return {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "entity_id": 1,
         "tick": 4,
         "observation": {

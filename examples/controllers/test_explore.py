@@ -30,7 +30,7 @@ def request(
     cells: list[tuple[int, int, bool]], *, here: tuple[int, int] = (0, 0), memory: JsonValue = None
 ) -> Request:
     return {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "tick": 0,
         "entity_id": 1,
         "observation": {

@@ -1,6 +1,6 @@
 """A standalone controller: no map, authority imports or process-local memory.
 
-Run with Python 3.12. The host supplies a validated protocol-v3 JSON request
+Run with Python 3.12. The host supplies a validated protocol-v4 JSON request
 on stdin. Each invocation returns one JSON response and exits. This policy
 is deliberately simple wandering, not pathfinding or guaranteed exploration.
 """
@@ -16,8 +16,8 @@ MEMORY_LIMIT = 8
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 3:
-        raise ValueError("wander requires protocol version 3")
+    if request["protocol_version"] != 4:
+        raise ValueError("wander requires protocol version 4")
     observation = request["observation"]
     assert isinstance(observation, dict)
     memory = request["memory"]
@@ -54,7 +54,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         dx, dy = DIRECTIONS[heading]
         actions.append({"action": "move", "arguments": {"dx": dx, "dy": dy}})
     return {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "actions": actions,
         "memory": {"heading": heading, "visited": visited},
         "diagnostics": ["Turning clockwise after a rejection or revisit."]
