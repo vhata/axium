@@ -1,8 +1,6 @@
 """Trusted passive grid visibility. No maps or exploration policies live here."""
 
-from typing import Literal
-
-from axium_protocol import CameraView, VisibleCell, VisibleEntity
+from axium_protocol import CameraView, ServiceName, VisibleCell, VisibleEntity
 from axium_rules import RulesWorld
 from axium_rules.resources import CHARGER, DEPOSIT, FABRICATOR, STORAGE
 from axium_rules.spatial import CAMERA, POSITION, Position, is_blocking
@@ -74,7 +72,7 @@ def camera_view(world: RulesWorld, entity_id: int) -> CameraView | None:
             }
             if not is_blocking(entity):
                 visible_entity["blocking"] = False
-            services: list[Literal["charging", "deposit", "manufacturing", "storage"]] = []
+            services: list[ServiceName] = []
             if entity.get_operational_component(CHARGER) is not None:
                 services.append("charging")
             if entity.get_operational_component(DEPOSIT) is not None:

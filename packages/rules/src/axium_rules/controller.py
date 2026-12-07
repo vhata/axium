@@ -9,7 +9,10 @@ from typing import Literal
 
 from axium_engine import TickEvent, WorldState
 from axium_protocol import (
+    OWN_COMPONENT_KEYS,
+    VISIBLE_COMPONENT_KEYS,
     Action,
+    ComponentCondition,
     NearbyEntity,
     Observation,
     Outcome,
@@ -18,6 +21,15 @@ from axium_protocol import (
     encode_radio_payload,
 )
 from axium_rules import ActionIntent, Entity, Registry, RulesWorld
+from axium_rules.combat import (
+    RECOVERY,
+    REPAIR,
+    WEAPON,
+    WRECKAGE,
+    Attack,
+    Recover,
+    RepairComponent,
+)
 from axium_rules.radio import RADIO, Transmit
 from axium_rules.resources import (
     BATTERY,
@@ -39,19 +51,25 @@ from axium_rules.spatial import CAMERA, POSITION, WALKING, Move
 def controller_capabilities(entity: Entity) -> tuple[str, ...]:
     """Explicit public capabilities; arbitrary registry metadata stays trusted."""
     capabilities = []
-    if entity.get_component(CAMERA) is not None:
+    if entity.get_operational_component(WEAPON) is not None:
+        capabilities.append("combat.attack")
+    if entity.get_operational_component(RECOVERY) is not None:
+        capabilities.append("combat.recover")
+    if entity.get_operational_component(REPAIR) is not None:
+        capabilities.append("combat.repair")
+    if entity.get_operational_component(CAMERA) is not None:
         capabilities.append("grid.camera")
-    if entity.get_component(WALKING) is not None:
+    if entity.get_operational_component(WALKING) is not None:
         capabilities.append("grid.move")
-    if entity.get_component(RADIO) is not None:
+    if entity.get_operational_component(RADIO) is not None:
         capabilities.append("radio.transmit")
-    if entity.get_component(BATTERY) is not None:
+    if entity.get_operational_component(BATTERY) is not None:
         capabilities.append("resource.charge")
-    if entity.get_component(CARGO) is not None:
+    if entity.get_operational_component(CARGO) is not None:
         capabilities.append("resource.deliver")
-    if entity.get_component(EXTRACTOR) is not None:
+    if entity.get_operational_component(EXTRACTOR) is not None:
         capabilities.append("resource.extract")
-    if entity.get_component(FABRICATOR) is not None:
+    if entity.get_operational_component(FABRICATOR) is not None:
         capabilities.append("resource.manufacture")
     return tuple(capabilities)
 
@@ -75,18 +93,45 @@ def check_controller_registry(registry: Registry) -> None:
             ("move", Move),
             ("transmit", Transmit),
         ),
+        (
+            ("attack", Attack),
+            ("charge", Charge),
+            ("deliver", Deliver),
+            ("extract", Extract),
+            ("manufacture", Manufacture),
+            ("move", Move),
+            ("recover", Recover),
+            ("repair", RepairComponent),
+            ("transmit", Transmit),
+        ),
     ):
         raise ValueError(
-            "the controller adapter requires a movement-only, resource or radio registry "
+            "the controller adapter requires a movement-only, resource, radio or combat registry "
             "with explicit payload types"
         )
 
 
+def _hardware(entity: Entity, *, visible: bool = False) -> list[ComponentCondition]:
+    allowed = VISIBLE_COMPONENT_KEYS if visible else OWN_COMPONENT_KEYS
+    return [
+        {
+            "component": component.key,
+            "integrity": component.integrity,
+            "maximum": component.max_integrity,
+            "functional": component.integrity > 0,
+        }
+        for component in entity.components
+        if component.key in allowed
+    ]
+
+
 def _observe_resources(world: RulesWorld, entity: Entity, observation: Observation) -> None:
-    battery = entity.get_component(BATTERY)
-    cargo = entity.get_component(CARGO)
-    storage = entity.get_component(STORAGE)
-    extractor = entity.get_component(EXTRACTOR)
+    battery = entity.get_operational_component(BATTERY)
+    cargo = entity.get_operational_component(CARGO)
+    storage = entity.get_operational_component(STORAGE)
+    extractor = entity.get_operational_component(EXTRACTOR)
+    recovery = entity.get_operational_component(RECOVERY)
+    repair = entity.get_operational_component(REPAIR)
     if battery is not None:
         observation["battery"] = {"charge": battery.charge, "capacity": battery.capacity}
     if cargo is not None:
@@ -94,7 +139,7 @@ def _observe_resources(world: RulesWorld, entity: Entity, observation: Observati
     if storage is not None:
         observation["storage"] = {"amount": storage.amount, "capacity": storage.capacity}
     origin = entity.get_component(POSITION)
-    if origin is None or (battery is None and cargo is None and extractor is None):
+    if origin is None:
         return
     nearby: list[NearbyEntity] = []
     for target in world.entities:
@@ -109,9 +154,9 @@ def _observe_resources(world: RulesWorld, entity: Entity, observation: Observati
             "entity_id": target.id,
             "position": {"x": position.x, "y": position.y},
         }
-        deposit = target.get_component(DEPOSIT)
-        target_storage = target.get_component(STORAGE)
-        charger = target.get_component(CHARGER)
+        deposit = target.get_operational_component(DEPOSIT)
+        target_storage = target.get_operational_component(STORAGE)
+        charger = target.get_operational_component(CHARGER)
         if extractor is not None and deposit is not None:
             contact["deposit"] = {"amount": deposit.amount}
         if cargo is not None and target_storage is not None:
@@ -121,6 +166,12 @@ def _observe_resources(world: RulesWorld, entity: Entity, observation: Observati
             }
         if battery is not None and charger is not None:
             contact["charger"] = {"rate": charger.rate}
+        wreckage = target.get_operational_component(WRECKAGE)
+        if recovery is not None and cargo is not None and wreckage is not None:
+            contact["recovery"] = {"amount": wreckage.amount}
+        hardware = _hardware(target, visible=True)
+        if repair is not None and storage is not None and hardware:
+            contact["repair"] = {"hardware": hardware}
         if len(contact) > 2:
             nearby.append(contact)
     if nearby:
@@ -188,11 +239,34 @@ def observe(
         "position": None if position is None else {"x": position.x, "y": position.y},
         "previous_outcomes": outcomes,
     }
+    hardware = _hardware(entity)
+    if hardware:
+        observation["hardware"] = hardware
+    weapon = entity.get_operational_component(WEAPON)
+    if weapon is not None:
+        observation["weapon"] = {
+            "range": weapon.range,
+            "damage": weapon.damage,
+            "energy_cost": weapon.energy_cost,
+        }
     camera = camera_view(world.data, entity_id)
     if camera is not None:
+        for visible in camera["entities"]:
+            target = world.data.get_entity(visible["entity_id"])
+            assert target is not None
+            public_hardware = _hardware(target, visible=True)
+            if public_hardware:
+                visible["hardware"] = public_hardware
+            services = visible.get("services", [])
+            if target.get_operational_component(WRECKAGE) is not None:
+                services.append("recovery")
+            if target.get_operational_component(REPAIR) is not None:
+                services.append("repair")
+            if services:
+                visible["services"] = sorted(services)
         observation["camera"] = camera
     _observe_resources(world.data, entity, observation)
-    radio = entity.get_component(RADIO)
+    radio = entity.get_operational_component(RADIO)
     if radio is not None and position is not None:
         observation["radio"] = {
             "range": radio.range,
@@ -223,7 +297,18 @@ def bind_actions(
     intents = []
     for proposal in proposals:
         arguments = proposal["arguments"]
-        converted: Move | Extract | Deliver | Charge | Manufacture | Transmit | None = None
+        converted: (
+            Move
+            | Extract
+            | Deliver
+            | Charge
+            | Manufacture
+            | Transmit
+            | Attack
+            | Recover
+            | RepairComponent
+            | None
+        ) = None
         name = proposal["action"]
         if name in ("move", "manufacture") and arguments.keys() == {"dx", "dy"}:
             dx, dy = arguments["dx"], arguments["dy"]
@@ -244,5 +329,17 @@ def bind_actions(
                     converted = Transmit(recipient, encode_radio_payload(arguments["payload"]))
                 except ProtocolError:
                     pass
+        elif name in ("attack", "repair") and arguments.keys() == {"target", "component"}:
+            target, component = arguments["target"], arguments["component"]
+            if type(target) is int and type(component) is str:
+                converted = (
+                    Attack(target, component)
+                    if name == "attack"
+                    else RepairComponent(target, component)
+                )
+        elif name == "recover" and arguments.keys() == {"target", "amount"}:
+            target, amount = arguments["target"], arguments["amount"]
+            if type(target) is int and type(amount) is int:
+                converted = Recover(target, amount)
         intents.append(ActionIntent(entity_id, name, converted))
     return tuple(intents)

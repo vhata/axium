@@ -82,7 +82,14 @@ def test_same_software_has_independent_memory_and_one_starting_view_for_all_cont
             "tick": 0,
             "entity_id": deployment.entity_id,
             "capabilities": ["grid.move"],
-            "observation": {"position": position, "previous_outcomes": []},
+            "observation": {
+                "position": position,
+                "previous_outcomes": [],
+                "hardware": [
+                    {"component": "position", "integrity": 1, "maximum": 1, "functional": True},
+                    {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+                ],
+            },
         }
     again = advance(turn.session, registry)
     for deployment in again.session.deployments:
