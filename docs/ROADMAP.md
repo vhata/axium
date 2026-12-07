@@ -83,24 +83,32 @@ Increment 0.8 — damage, combat and recovery:
 
 These increments establish local exploration, acquisition, expansion,
 physical communication, capability loss and recovery with autonomous
-controllers. Durable civilization progress remains future work.
+controllers. Increment 0.9a adds durable civilization progress and verified
+restart recovery using those same interactions.
 
-Remaining First Contact increments (proposed sequencing from the design
+First Contact increment sequence (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
+| 0.9a — Durable persistence and transactional recovery | Recover complete authoritative sessions across process restarts; atomically commit ticks, controller continuation and messages; verify accepted-input replay without controller execution. |
+| 0.9b — Production coordinator, live server and tick scheduler | Own production sessions and live cadence, resuming committed logical time without downtime catch-up. |
+| 0.9c — Player management API, CLI, SDK and engineering backlog | Support deployment and improvement through legitimate player interfaces and a minimal investigation backlog. |
+| 0.9d — Player-facing investigation, historical observations and replay | Project recorded knowledge and outcomes without exposing authoritative snapshots or hidden history. |
+| 0.9e — Isolated laboratory execution and matched-seed benchmarking | Compare software under equivalent controlled scenarios, isolated from live state and unavailable player knowledge. |
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
-These targets organize the remaining Slice A–C work below; they do not
+The 0.9 sequence is proposed as independently reviewable increments. Only
+0.9a is implemented in the persistence change. These targets organize the
+remaining Slice A–C work below; they do not
 replace the exit criteria or require all subsystems before a smaller
 playable test. Implement and review one increment at a time. See
 [Development history](DEVELOPMENT_HISTORY.md) for completed increment context.
 
 Continue Slice A with:
 
-- [ ] Define durable storage formats and mutable-terrain interactions as those mechanics arrive; retain the documented combat admission policy.
+- [x] Define durable storage formats while retaining existing transition and combat admission policies.
+- [ ] Define mutable-terrain interactions as those mechanics arrive.
 - [x] Add physical bases and finite deposits to a headless world.
 - [x] Add a simple autonomous hostile encounter in a reproducible fixed world.
 - [x] Extend component composition with extraction and cargo.
@@ -113,7 +121,8 @@ Continue Slice A with:
 
 ### Slice B — Persistence and autonomy
 
-- [ ] Add a server tick scheduler and durable state recovery across process restarts.
+- [x] Recover complete authoritative sessions durably across process restarts.
+- [ ] Add production coordination, a live server and a tick scheduler (0.9b).
 - [x] Deploy base and unit controllers; enforce information and radio boundaries.
 - [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.

@@ -27,6 +27,11 @@
   explicitly dissipates battery energy. Protected bases have an explicit
   component; service hardware grants no implicit immunity. Final sends
   survive sender loss, while delivery requires surviving receiver hardware.
+- Persistence stages complete ticks before SQLite commit and publishes only
+  afterward. Recovery verifies ordered history, hashes and controller
+  continuation without software invocation; unavailable or changed artifacts
+  stop continuation. Crashes around commit preserve exactly one durable head,
+  with no downtime catch-up or player access to authoritative storage.
 - Workflow checks inspect the content they claim to check, preserve partial
   staging and leave unrelated files and Git repositories untouched.
 
@@ -34,8 +39,10 @@ The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
 [spatial rules](SPATIAL.md), [resources](RESOURCES.md),
 [communications](COMMUNICATIONS.md), [combat](COMBAT.md) and
 [controllers](CONTROLLERS.md) define these
-contracts. Gameplay enjoyment, multiplayer permissions, durable
-recovery and cross-version replay are not established by the current tests.
+contracts. [Persistence](PERSISTENCE.md) adds explicit durable formats,
+transaction boundaries and fresh-process recovery guarantees. Gameplay
+enjoyment, multiplayer permissions and cross-version replay are not
+established by the current tests.
 
 ## Review mode
 
@@ -80,7 +87,7 @@ Hook timing and scratch-commit evidence belong in the change's review record.
 
 Toolchain inputs are `.python-version`, `pyproject.toml`, `uv.lock` and the
 pinned build backends. CI pins uv to the supported version and reads the
-project's Python selection. All four packages have no third-party runtime
+project's Python selection. All five packages have no third-party runtime
 dependencies; workspace dependencies follow the documented boundaries.
 
 ## Test policy
@@ -109,7 +116,8 @@ installed-artifact and hosted evidence in reports.
   `uv run --no-sync python -m examples.exploration_grid` and
   `uv run --no-sync python -m examples.resource_grid` and
   `uv run --no-sync python -m examples.communication_grid` and
-  `uv run --no-sync python -m examples.combat_grid`; record outcomes
+  `uv run --no-sync python -m examples.combat_grid` and
+  `uv run --no-sync python -m examples.persistence_grid`; record outcomes
   and limits, including stale base knowledge and matched fallback decisions.
 - For packaging changes, install all built wheels in a disposable Python 3.12
   environment outside the checkout and verify imports and an action there.

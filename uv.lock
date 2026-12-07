@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "axium",
     "axium-engine",
+    "axium-persistence",
     "axium-protocol",
     "axium-rules",
     "axium-runtime",
@@ -36,6 +37,25 @@ dev = [
 name = "axium-engine"
 version = "0.1.0"
 source = { editable = "packages/engine" }
+
+[[package]]
+name = "axium-persistence"
+version = "0.1.0"
+source = { editable = "packages/persistence" }
+dependencies = [
+    { name = "axium-engine" },
+    { name = "axium-protocol" },
+    { name = "axium-rules" },
+    { name = "axium-runtime" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "axium-engine", editable = "packages/engine" },
+    { name = "axium-protocol", editable = "packages/protocol" },
+    { name = "axium-rules", editable = "packages/rules" },
+    { name = "axium-runtime", editable = "packages/runtime" },
+]
 
 [[package]]
 name = "axium-protocol"
