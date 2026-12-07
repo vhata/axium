@@ -50,14 +50,24 @@ Increment 0.5 — sensors, observations and fog of war:
 - [x] Compare blind and sensor-informed runs with matched seeds and host-only coverage metrics.
 - [x] Test hidden-state noninterference, availability, memory isolation and sensory replay/transactions.
 
-These increments establish local exploration, not a complete expedition loop.
+Increment 0.6 — base, energy and resources:
+
+- [x] Compose physical bases and finite deposits from stationary nonblocking components.
+- [x] Add validated battery, cargo, extraction and storage state with explicit accounting.
+- [x] Resolve extraction, delivery, charging, movement and spawning from shared starting state.
+- [x] Manufacture an additional component-built unit using delivered matter.
+- [x] Expose own resources and hardware-gated local contacts through protocol version 3.
+- [x] Demonstrate autonomous gathering with a return reserve and a stranded reckless expedition.
+- [x] Verify conservation, contention, allocation, filtering, replay and transactional failure.
+
+These increments establish local exploration, acquisition and expansion.
+Communication, combat and durable civilization progress remain future work.
 
 Remaining First Contact increments (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.6 — Base, energy and resources | Physical protected base, resource extraction/cargo, energy and return/delivery; one meaningful manufacture or upgrade loop. |
 | 0.7 — Communication and disconnected autonomy | Base/unit messaging with simulated reach; local fallback continues on loss of contact; no magical telemetry or remote updates. |
 | 0.8 — Combat and component damage | A simple hostile encounter, explicit mixed-action policy, damage and capability loss; failure or retreat yields meaningful evidence. |
 | 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
@@ -71,18 +81,22 @@ playable test. Implement and review one increment at a time. See
 Continue Slice A with:
 
 - [ ] Define mixed gameplay tick phases and durable storage formats as those mechanics arrive; record decisions.
-- [ ] Extend the seeded terrain world with a base, deposits and a simple hostile entity.
-- [ ] Extend component composition with extraction/cargo, radio and an offensive capability.
-- [ ] Build on limited observations and validated actions with resource consumption and damage.
-- [ ] Ship one readable example controller that explores, gathers material and returns.
-- [ ] Run a deterministic scenario from a CLI; verify repeatability.
+- [x] Add physical bases and finite deposits to a headless world.
+- [ ] Add a simple hostile entity to the seeded terrain world.
+- [x] Extend component composition with extraction and cargo.
+- [ ] Add radio and an offensive capability.
+- [x] Build on limited observations and validated actions with resource consumption.
+- [ ] Introduce component damage and capability loss.
+- [x] Ship one readable example controller that explores, gathers material and returns.
+- [x] Run deterministic headless scenarios from the command line; verify repeatability.
 
 ### Slice B — Persistence and autonomy
 
 - [ ] Add a server tick scheduler and durable state recovery across process restarts.
 - [ ] Deploy base and unit controllers; enforce information and radio boundaries.
 - [ ] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
-- [ ] Add material delivery, repairs and manufacturing an additional or improved unit.
+- [x] Add material delivery and manufacturing an additional unit.
+- [ ] Add repairs.
 - [ ] Record meaningful failures and expose a basic player backlog.
 
 ### Slice C — Learn and iterate

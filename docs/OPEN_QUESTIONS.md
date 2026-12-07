@@ -4,10 +4,10 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 ## Before or during the first slice
 
-- How should combat, occupant creation/removal, terrain changes and hardware updates interact with movement within one tick? The initial [spatial policy](SPATIAL.md) uses tick-start occupancy and rejects all destination contenders; swaps and movement chains remain blocked. Revisit these restrictions when gameplay needs them rather than treating illustrative sequential resolution as a general policy. Ownership and combat fairness remain open.
+- How should combat, occupant removal, terrain changes and hardware updates interact with movement? [Resource rules](RESOURCES.md) now define movement, extraction, transfers, charging and spawning admission. Swaps and movement chains remain blocked. Revisit those restrictions when gameplay needs them; ownership and combat fairness remain open.
 - How should damage, disabled components and conditional capabilities extend the present component-presence model? How should multiplayer ownership extend the current trusted deployment-to-entity binding?
-- What are the starting resources, return rewards and meaningful first upgrade?
-- How should sensors and communication extend the initial own-state [observations and memory contract](CONTROLLERS.md)? How do messages cross a simulated network?
+- How should starting resources, power infrastructure and later upgrades evolve beyond the [initial gathering and manufacturing loop](RESOURCES.md)? Its constants are demonstration choices, not permanent balance.
+- How should communications and additional sensors extend the [camera, own-resource and local-contact observations](CONTROLLERS.md)? How do messages cross a simulated network without exposing remote state?
 - How should the initial JSON subprocess contract evolve for other transports? What durable snapshot/journal schema, canonical state hash and cross-version replay policy should we use? Local tooling is selected in D035; in-memory engine snapshots and controller Sessions are not storage formats.
 - What default live tick cadence should we use? World time pauses during downtime; laboratory execution is accelerated.
 - How will we demonstrate a satisfying first combat encounter without overbuilding combat?

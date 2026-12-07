@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.5, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.6, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -34,31 +34,28 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Eventually consider multiple instances of a component type, such as two cameras or batteries.
   - Source: User review of increment 0.2, 2026-12-05.
 
-- [DOCS] `define-hardware-capability-availability` — **Extend capability availability when damaged, disabled and unpowered hardware is introduced.**
-  - Concern: Capability availability depends on component presence.
-  - Recommendation: Extend this when we introduce damaged, disabled and unpowered hardware. Camera presence now gates vision in increment 0.5; none of those hardware states is implemented.
-  - Source: User review of increment 0.2, 2026-12-05.
+- [DOCS] `define-damaged-and-disabled-hardware-availability` — **Define availability when hardware can be damaged or disabled.**
+  - Concern: Component presence advertises hardware eligibility. Increment 0.6 validates battery charge for movement and extraction; camera observation, delivery and charging remain available at zero charge. Damage and disabled components still need explicit availability rules.
+  - Recommendation: Define action validation and public capability discovery together when those hardware states arrive, preserving truthful own-state observations.
+  - Remaining from: `define-hardware-capability-availability`
+  - Source: User review of increment 0.2, 2026-12-05; energy-affordability portion implemented by increment 0.6, D056, 2026-12-06.
 
 - [DOCS] `validate-future-component-field-invariants` — **Validate field invariants as additional gameplay components arrive.**
-  - Concern: The generic component contract checks outer types and immutability. Position coordinates and the camera's positive interoperable range have explicit validation; future payloads still need their own checks.
+  - Concern: The generic component contract checks outer types and immutability. Position, Camera and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
   - Recommendation: Define and test each new component's field invariants without introducing speculative generic schemas.
   - Remaining from: `define-component-field-invariants`
-  - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051, 2026-12-06.
+  - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051; resource fields by
+    increment 0.6, D056, 2026-12-06.
 
-- [RULES] `define-combat-and-mixed-action-resolution` — **Define combat and mixed spatial action ordering when those mechanics arrive.**
-  - Concern: Illustrative actions remain sequential. Increment 0.3 now has an explicit conservative movement policy, but it does not define combat or interactions with spawning, terrain changes and hardware updates during a tick.
-  - Recommendation: Preserve shared tick-start observations, decide competition and mutation phases explicitly, and revisit blocked swaps/chains when gameplay needs them. See [Spatial rules](docs/SPATIAL.md).
-  - Remaining from: `revisit-sequential-action-resolution`
-  - Source: User review of increment 0.2, 2026-12-05; movement-policy portion implemented by increment 0.3, D045.
+- [RULES] `define-combat-and-mutable-world-resolution` — **Define combat, removal and mutable-world interactions when those mechanics arrive.**
+  - Concern: Movement, extraction, delivery, charging and manufacturing now have explicit tick-start admission in resource-v1. Combat, occupant removal, terrain changes and hardware updates still need interaction rules.
+  - Recommendation: Preserve shared starting observations and explicit competition rules; revisit blocked swaps/chains or phase ordering only when gameplay needs them. See [Resources](docs/RESOURCES.md) and [Spatial rules](docs/SPATIAL.md).
+  - Remaining from: `define-combat-and-mixed-action-resolution`
+  - Source: User review of increment 0.2, 2026-12-05; resource/spawn portion implemented by increment 0.6, D057, 2026-12-06.
 
 - [RULES] `revisit-rules-world-topology-coupling` — **Revisit the grid-specific terrain field when gates or alternative world topologies arrive.**
   - Concern: The optional `GridTerrain` field on `RulesWorld` couples rules-layer state to the first spatial model. This is acceptable for the current increment.
   - Recommendation: Retain the simple representation now; reassess the state boundary when introducing gates and alternative topologies, without assuming every future world uses a square grid.
-  - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
-
-- [RULES] `separate-position-from-movement-obstruction` — **Distinguish having a position from obstructing movement before adding co-located world objects.**
-  - Concern: Occupancy is currently exclusive: every positioned entity occupies and blocks its cell, whether or not it has locomotion.
-  - Recommendation: Define which positioned entities obstruct movement when units need to stand on resource deposits, enter gates, dock with bases or recover wreckage. Revisit occupancy validation and movement conflicts together for those interactions.
   - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
 
 - [DOCS] `define-controller-continuation-records` — **Define controller recovery and diagnostic records when durable persistence is introduced.**
@@ -82,10 +79,11 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Promote the coordinator when the server needs it, preserving the existing authority boundary and world/memory commit semantics.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
-- [RULES] `generalize-controller-action-adapters` — **Extend controller action adapters as real capabilities emerge.**
-  - Concern: The authority adapter explicitly supports movement actions and passive camera projection. Cameras add no callable action; future actions still need explicit conversions.
-  - Recommendation: Add explicit conversions for new capabilities without automatically exposing trusted actions through registry membership.
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+- [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
+  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing and their permitted observations. Other future capabilities still need wire conversions and information policies.
+  - Recommendation: Extend the supported action sets deliberately without exposing arbitrary trusted actions or components through registry membership.
+  - Remaining from: `generalize-controller-action-adapters`
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059, 2026-12-06.
 
 - [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
   - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
@@ -109,7 +107,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
 
 - [DOCS] `handle-controller-protocol-evolution` — **Define controller compatibility and migration policies before existing civilizations depend on stable protocols.**
-  - Concern: Protocol v2 deliberately rejects v1, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
+  - Concern: The current protocol deliberately rejects older versions, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
   - Recommendation: Define supported-version lifetimes, upgrade or migration behavior, and treatment of controller memory and persisted records before promising compatibility across versions.
   - Related: `define-controller-continuation-records`
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
@@ -123,6 +121,16 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: The example explorer may wait indefinitely or repeatedly encounter blocked routes when other units move unpredictably. Static single-unit demonstrations do not establish progress in those conditions.
   - Recommendation: Explore replanning, retry and waiting policies using legitimate observations and instance memory in reproducible multi-unit scenarios. Treat this as a player-software challenge; changes to engine movement policy require a separate gameplay decision.
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
+
+- [RULES] `evaluate-resource-contention-progress` — **Evaluate progress and fairness under repeated resource contention.**
+  - Concern: The conservative resource-v1 policy rejects every claimant when aggregate extraction or delivery exceeds a starting balance or capacity. Repeated identical contention can make no progress even when some individual transfer could succeed.
+  - Recommendation: Evaluate player coordination and alternative allocation policies under matched scenarios before changing fairness or adding initiative; preserve deterministic accounting and information boundaries.
+  - Source: Increment 0.6 admission design, task/milestone-zero-06, 2026-12-06.
+
+- [RULES] `define-base-power-supply` — **Define base power supply when energy infrastructure becomes gameplay.**
+  - Concern: A stationary Charger currently represents an unlimited external energy source with a per-action rate. Units must return to recharge, but source depletion and shared power budgets are not modeled.
+  - Recommendation: Introduce generation, storage or shared charging constraints only with a demonstrated operational decision, and update energy accounting and simultaneous charging together.
+  - Source: Increment 0.6 initial energy accounting, task/milestone-zero-06, 2026-12-06.
 
 ## Needs proof of concept
 

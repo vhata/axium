@@ -22,12 +22,16 @@ No map is hidden in a registry closure or regenerated on snapshot restore.
 There is no terrain-editing action in this ruleset.
 
 `Position(x, y)` is a typed component with strict integer fields; Boolean
-and fractional coordinates are invalid. Every positioned entity occupies
-exactly one traversable cell, including entities without locomotion. Two
-entities cannot share a cell. Entities without Position do not occupy a
-cell. The spatial world validator checks bounds, terrain and uniqueness;
-invalid trusted scenario/effect state raises an error, including on an empty
-tick. These are programming errors rather than rejected player proposals.
+and fractional coordinates are invalid. Every positioned entity is located
+on one traversable cell. It blocks movement by default, including without
+locomotion. `Nonblocking()` / `NONBLOCKING` explicitly makes a fixture
+nonblocking; any number of these may share floor with one blocking entity.
+Walking and Nonblocking cannot coexist in this initial stationary-fixture
+policy. Entities without Position do not occupy a cell. The spatial world
+validator checks bounds, terrain and blocker uniqueness; invalid trusted
+state raises even on an empty tick. These are programming errors rather
+than rejected player proposals. [Resource fixtures](RESOURCES.md) use this
+composition for bases and deposits; the kernel has no occupancy knowledge.
 
 ## Reproducible generation
 
@@ -49,9 +53,9 @@ retain the resulting terrain and resume without generation.
 
 `POSITION` defines Position; `WALKING` defines the empty `Walking()`
 locomotion component and grants `grid.move`. `spatial.make_registry()`
-registers these, the [Camera](SENSORS.md) component and the `move` action under
-ruleset version `grid-v2`. Cameras add passive visibility; movement admission
-is unchanged.
+registers these, [Camera](SENSORS.md), Nonblocking and the `move` action under
+ruleset version `grid-v3`. The movement-only grid does not consume energy;
+`resource-v1` adds the [battery and resource admission policy](RESOURCES.md).
 `ActionIntent(actor, "move", Move(dx, dy))` proposes one orthogonal step:
 both deltas must be integers and `abs(dx) + abs(dy) == 1`. A zero step,
 diagonal or larger step is rejected. Submit no move to wait.
@@ -71,7 +75,7 @@ Preparation uses one shared tick-start world, before any effects:
 | --- | --- |
 | Out of bounds or obstacle | `out_of_bounds` or `impassable_terrain` |
 | No locomotion or no Position | `missing_capability` or `missing_position` |
-| Destination occupied at tick start | `occupied`, even if its occupant moves |
+| Destination blocked at tick start | `occupied`, even if its occupant moves |
 | Two or more valid moves to one empty cell | All contenders rejected |
 | Swap, rotation, or following into a just-vacated cell | Blocked by tick-start occupancy |
 | Independent moves to different initially empty cells | All succeed |
@@ -92,10 +96,12 @@ event order follows the submitted trace. Each success emits `action_outcome`
 then `moved` (entity, source and destination coordinates); a rejection emits
 only its outcome. No RNG is consumed on either path.
 
-This registry contains only movement. Combining other actions that move,
-spawn or remove occupants, change terrain or disable hardware in the same
-tick requires an explicit policy first. The illustrative registry retains
-its separate sequential policy; neither defines future combat behavior.
+The grid-only registry contains only movement. The separate [resource
+ruleset](RESOURCES.md) explicitly combines movement, extraction, delivery,
+charging and manufacturing: moves and spawns share destination competition,
+with tick-start balance reservations and one valid action per actor.
+Removal, mutable terrain, hardware damage and combat require additional
+policy. The illustrative registry retains its separate sequential policy.
 
 ## Replay and failure
 

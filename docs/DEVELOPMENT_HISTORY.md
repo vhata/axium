@@ -85,6 +85,32 @@ The full laboratory, hardware damage/power, radio, persistence and player UI
 remain future work. This increment does not establish untrusted-code
 isolation, dynamic-world exploration guarantees or gameplay balance.
 
+## 0.6 — Base, energy and resources
+
+[PR #5](https://github.com/vhata/axium/pull/5); D055–D060.
+
+Stationary nonblocking fixtures compose a physical base and finite deposits
+without kernel entity classes. Explicit resource admission reserves starting
+balances, capacity and destinations; extraction, delivery, charging and
+manufacturing preserve accounting and rollback. Protocol version 3 exposes
+own resources and hardware-gated local contacts while keeping remote
+quantities private. Manufactured units start empty and gain an optional
+local software deployment only after their creation tick commits.
+
+Standalone gathering software discovers deposits, builds its own map and
+reserves return energy. In the matched 100-tick scenario, the safe policy
+delivers six matter over three returns and manufactures a working unit;
+the reckless policy delivers nothing and strands its unit. This demonstrates
+operational choices and expansion, not economy balance or fleet coordination.
+External base power, conservative contention, future combat protection,
+communications and durable civilization progress remain bounded limitations.
+
+The four outstanding 0.5 architectural concerns were already recorded in
+TODO: observation-safe identities, protocol migration, memory growth and
+dynamic-occupancy exploration. They remain open. Resource work resolves
+position versus obstruction and narrows hardware availability, action
+adapters and mixed-action resolution without claiming their future portions.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

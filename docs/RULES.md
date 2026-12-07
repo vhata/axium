@@ -47,4 +47,11 @@ Unexpected validator/effect exceptions and invalid trusted effect state propagat
 
 `axium_rules.illustrative` supplies `Label` and `Counter` components plus `rename`, `add_counter` and `remove_counter` actions. Labels and arithmetic demonstrate composition and capability loss; they do not define unit classes, resources or a progression system. Run `uv run --no-sync python examples/entities.py` after syncing the workspace.
 
+The separate `axium_rules.resources` registry composes grid movement and
+cameras with typed batteries, cargo, deposits, storage, extraction and base
+services. It defines its own tick-start admission for movement, resource
+transfers and manufacturing; illustrative submission order is not a general
+gameplay priority rule. See [Resources](RESOURCES.md) for accounting,
+composition, proximity, contention and deployment contracts.
+
 To add a definition, write an immutable payload/argument type, declare its component key and capability names, then provide a pure validator and explicit effect function in a fixed registry. The kernel sees only `RulesWorld`, `PreparedTick` and the registry's transition function through its existing generic seam; it has no knowledge of these definitions. Tests add a separate random probe/spawn rule to demonstrate extension, deterministic creation, accepted-input replay and snapshot continuation without engine changes.
