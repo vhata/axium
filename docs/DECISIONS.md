@@ -80,9 +80,18 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 
 | D067 | Accepted | Computational hardware may eventually govern whether deployed software can execute; avoid arbitrary programming limits | Physical loss can leave an intact entity inert without conflating radio loss with controller failure. Timing, lifecycle, memory recovery and hardware implementation are open; this is a design direction, not a requirement for simulated CPU budgets or immediate runtime changes. |
 
+| D068 | Accepted | Track installed component integrity separately from binary operational availability | Positive integrity grants hardware capabilities; zero leaves failed installed hardware. Payload updates preserve condition, and explicit repair changes it. Structure is optional; no universal alive/defeated classification or computation budget is added. |
+| D069 | Accepted | Use one component-directed Weapon action with explicit positive range, damage and energy cost | Attack requires an operational camera and a current visible target from camera/radio/structure/walking/weapon. No private component discovery, hidden targeting or detailed player damage diagnostics. |
+| D070 | Accepted | Combat-v1 admits attacks and repair from tick-start state, completes admitted operations, then applies accumulated damage | Attack shares the physical allowance and permits a separate radio send. Mutual attacks and moving targets do not gain input-order initiative. Repair precedes new damage; resource/spawn reservations and whole-tick rollback remain intact. |
+| D071 | Accepted | Structural failure converts the active composition to nonblocking wreckage at the same identity and retires its deployment | Retain exact remaining cargo, storage and deposit matter; explicitly dissipate battery charge. Never reuse the identity. Discard active memory; old trusted checkpoints are not gameplay salvage. |
+| D072 | Accepted | Use explicit Protection for the central base and finite material recovery and repair interactions | Service hardware alone grants no immunity. Recovery requires nearby wreckage, recovery hardware and cargo; repair spends one stored matter per restored integrity point. Reserve starting balances and reject all oversubscribed contenders. No transplantation or general capture system. |
+| D073 | Accepted | Already-emitted messages survive sender destruction; delivery requires surviving positioned receiver radio after damage | Preserve send-start range eligibility, recipient-only inboxes and silent loss. Radio damage never terminates local software. This adds combat endpoint policy without routing, acknowledgements or privileged destruction telemetry. |
+| D074 | Accepted | Use protocol 5 for own condition, public camera-identifiable hardware, weapon metadata and local recovery/repair contacts, superseding D064's wire version | Explicit allowlists separate installed condition from operational views. Reject older versions deliberately; no enemy memory, software artifacts, private components or host data are exposed. |
+| D075 | Accepted | Demonstrate avoidance, incapacitation and destruction with independent observation-driven software under matched fixed conditions | Compare material, energy, hardware condition and useful mission outcomes without an engine victory condition. Include structural-loss lifecycle, legitimate reports and deterministic replay; fixed synthetic examples are not gameplay balance evidence. |
+
 D018, D020 and D021 remain proposed in their detailed form. The accepted
 world, progression and Obelisk directions do not settle the precise economy,
-First Contact mechanics or archive contents. Implementation decisions D035–D065
-record the reviewed implementation contracts, not additional game design scope.
+First Contact mechanics or archive contents. Implementation decisions D035–D065 and D068–D075
+record the implemented contracts, not additional game design scope.
 
 See DESIGN.md for refinements and OPEN_QUESTIONS.md for unresolved details. Acceptance of the overall design direction does not imply approval of every example API, mechanic or implementation detail.

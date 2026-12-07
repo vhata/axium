@@ -20,7 +20,7 @@ def run_controller(
     capabilities: object = None,
 ) -> dict[str, object]:
     request = {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "tick": 8,
         "entity_id": 4,
         "observation": {

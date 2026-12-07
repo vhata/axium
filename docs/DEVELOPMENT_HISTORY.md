@@ -148,6 +148,42 @@ remain synthetic demonstrations. The deferred findings from all three
 reviews are recorded in TODO, including operational cost discovery,
 stranded recovery, generated-world gathering and resource permissions.
 
+## 0.8 — Damage, combat and recovery
+
+The component state now distinguishes installed integrity from operational
+availability. Optional Structure governs structural failure; no universal
+alive, defeated or victory field is introduced. Combat-v1 admits operations
+from shared tick-start state, then applies accumulated damage, allowing
+mutual attacks and final transmissions. The protected central base has an
+explicit component rather than incidental immunity from missing mechanics.
+
+Structural loss preserves identity as finite nonblocking wreckage, retains
+remaining material, dissipates battery energy and retires the active
+controller deployment and memory. Emitted messages survive sender loss;
+delivery requires surviving receiver hardware. Recovery transfers finite
+matter, and a local base repair spends matter to restore integrity.
+Protocol 5 exposes own conditions and camera-identifiable public hardware
+without enemy private state or detailed damage outcomes.
+
+The [combat encounter](COMBAT.md#executable-encounter) compares three matched
+32-tick trials on one fixed map with seed 11. Avoidance preserves hardware;
+incapacitation disables the guard's weapon and locomotion while collecting
+four material without destroying it. Destruction recovers two material
+while the expedition continues without camera or radio, returns and repairs.
+A separate lethal exposure retires the expedition but preserves its final
+legitimate report at base. Reports remain dated player knowledge rather
+than destruction notifications.
+
+Validation covers integrity, operational views, hidden-target noninterference,
+protection, mutual and mixed operations, recovery/repair conservation,
+receiver loss, deployment retirement, replay, continuation and rollback.
+The examples remain trusted local synthetic software; they do not establish
+gameplay balance, enjoyment, durable recovery or untrusted-code isolation.
+Computational hardware, transferable inventories, capture, research and
+recovered-code execution remain deferred. D068–D075 record the narrow
+implementation choices; remaining mutable-world and wider-scenario work
+remains in TODO and [Open questions](OPEN_QUESTIONS.md).
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

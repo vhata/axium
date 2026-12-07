@@ -1,4 +1,4 @@
-"""Standalone protocol-v4 gathering software; only observations and own memory.
+"""Standalone protocol-v5 gathering software; only observations and own memory.
 
 Known floor is searched in east/south/west/north order. The safe policy keeps
 energy for a known route to charging reach plus two units of reserve; the
@@ -157,8 +157,8 @@ class Knowledge:
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 4:
-        raise ValueError("gather requires protocol version 4")
+    if request["protocol_version"] != 5:
+        raise ValueError("gather requires protocol version 5")
     observation, capabilities = request["observation"], request["capabilities"]
     assert isinstance(observation, dict) and isinstance(capabilities, list)
     memory = request["memory"]
@@ -176,7 +176,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         or not isinstance(cargo, dict)
     ):
         return {
-            "protocol_version": 4,
+            "protocol_version": 5,
             "actions": [],
             "memory": memory,
             "diagnostics": ["Home instructions, own position, battery and cargo are required."],
@@ -204,7 +204,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         action: dict[str, JsonValue] | None = None, diagnostic: str = ""
     ) -> dict[str, JsonValue]:
         return {
-            "protocol_version": 4,
+            "protocol_version": 5,
             "actions": [] if action is None else [action],
             "memory": knowledge.memory(home, policy, mode),
             "diagnostics": [diagnostic] if diagnostic else [],

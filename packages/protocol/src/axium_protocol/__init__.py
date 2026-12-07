@@ -10,11 +10,47 @@ import json
 import math
 from typing import Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_JSON_DEPTH = 64
 MAX_RADIO_PAYLOAD_BYTES = 1024
 MAX_RADIO_PAYLOAD_DEPTH = 8
+
+# These are public wire names, not a registry or component serialization API.
+# Only the deliberately identifiable outer hardware is exposed on other entities.
+VISIBLE_COMPONENT_KEYS = ("camera", "radio", "structure", "walking", "weapon")
+OWN_COMPONENT_KEYS = (
+    "battery",
+    "camera",
+    "cargo",
+    "charger",
+    "deposit",
+    "extractor",
+    "fabricator",
+    "nonblocking",
+    "position",
+    "protection",
+    "radio",
+    "recovery",
+    "repair",
+    "storage",
+    "structure",
+    "walking",
+    "weapon",
+    "wreckage",
+)
+_HARDWARE_CAPABILITIES = {
+    "battery": "resource.charge",
+    "camera": "grid.camera",
+    "cargo": "resource.deliver",
+    "extractor": "resource.extract",
+    "fabricator": "resource.manufacture",
+    "radio": "radio.transmit",
+    "recovery": "combat.recover",
+    "repair": "combat.repair",
+    "walking": "grid.move",
+    "weapon": "combat.attack",
+}
 
 type JsonValue = None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
 
@@ -36,11 +72,22 @@ class VisibleCell(TypedDict):
     traversable: bool
 
 
+class ComponentCondition(TypedDict):
+    component: str
+    integrity: int
+    maximum: int
+    functional: bool
+
+
+type ServiceName = Literal["charging", "deposit", "manufacturing", "recovery", "repair", "storage"]
+
+
 class VisibleEntity(TypedDict):
     entity_id: int
     position: Position
     blocking: NotRequired[Literal[False]]
-    services: NotRequired[list[Literal["charging", "deposit", "manufacturing", "storage"]]]
+    services: NotRequired[list[ServiceName]]
+    hardware: NotRequired[list[ComponentCondition]]
 
 
 class CameraView(TypedDict):
@@ -67,12 +114,24 @@ class ChargerState(TypedDict):
     rate: int
 
 
+class WeaponState(TypedDict):
+    range: int
+    damage: int
+    energy_cost: int
+
+
+class RepairContact(TypedDict):
+    hardware: list[ComponentCondition]
+
+
 class NearbyEntity(TypedDict):
     entity_id: int
     position: Position
     deposit: NotRequired[DepositState]
     storage: NotRequired[MaterialState]
     charger: NotRequired[ChargerState]
+    recovery: NotRequired[DepositState]
+    repair: NotRequired[RepairContact]
 
 
 class ReceivedMessage(TypedDict):
@@ -95,6 +154,8 @@ class Observation(TypedDict):
     storage: NotRequired[MaterialState]
     nearby: NotRequired[list[NearbyEntity]]
     radio: NotRequired[RadioView]
+    hardware: NotRequired[list[ComponentCondition]]
+    weapon: NotRequired[WeaponState]
 
 
 class Action(TypedDict):
@@ -196,6 +257,35 @@ def _position(value: JsonValue) -> tuple[int, int]:
     return cast(int, position["x"]), cast(int, position["y"])
 
 
+def _hardware(
+    value: JsonValue,
+    allowed: tuple[str, ...],
+    capabilities: list[str] | None = None,
+) -> None:
+    previous = ""
+    for item in _array(value, "hardware"):
+        condition = _object(item, "component condition")
+        _fields(condition, {"component", "integrity", "maximum", "functional"})
+        key = _nonempty_string(condition["component"], "component")
+        if key not in allowed:
+            raise ProtocolError("unknown or private component condition")
+        if key <= previous:
+            raise ProtocolError("hardware conditions must be unique and sorted")
+        _integer(condition["integrity"], "integrity", 0)
+        _integer(condition["maximum"], "maximum integrity", 1)
+        integrity = cast(int, condition["integrity"])
+        if integrity > cast(int, condition["maximum"]):
+            raise ProtocolError("integrity exceeds maximum")
+        functional = condition["functional"]
+        if type(functional) is not bool or functional != (integrity > 0):
+            raise ProtocolError("functional state must match component integrity")
+        capability = _HARDWARE_CAPABILITIES.get(key)
+        if capabilities is not None and capability is not None:
+            if functional != (capability in capabilities):
+                raise ProtocolError("own hardware condition must match operational capability")
+        previous = key
+
+
 def _camera(value: JsonValue, origin: tuple[int, int], actor: int) -> None:
     camera = _object(value, "camera")
     _fields(camera, {"range", "cells", "entities"})
@@ -220,7 +310,7 @@ def _camera(value: JsonValue, origin: tuple[int, int], actor: int) -> None:
     previous_id = 0
     for item in _array(camera["entities"], "entities"):
         entity = _object(item, "visible entity")
-        _fields(entity, {"entity_id", "position"}, {"blocking", "services"})
+        _fields(entity, {"entity_id", "position"}, {"blocking", "services", "hardware"})
         _integer(entity["entity_id"], "entity_id", 1)
         entity_id = cast(int, entity["entity_id"])
         position = _position(entity["position"])
@@ -232,11 +322,13 @@ def _camera(value: JsonValue, origin: tuple[int, int], actor: int) -> None:
             raise ProtocolError("blocking may only be false; omission means true")
         if "services" in entity:
             services = _array(entity["services"], "services")
-            allowed = ("charging", "deposit", "manufacturing", "storage")
+            allowed = ("charging", "deposit", "manufacturing", "recovery", "repair", "storage")
             if not services or any(service not in allowed for service in services):
                 raise ProtocolError("unknown or empty visible services")
             if services != sorted(set(cast(list[str], services))):
                 raise ProtocolError("visible services must be unique and sorted")
+        if "hardware" in entity:
+            _hardware(entity["hardware"], VISIBLE_COMPONENT_KEYS)
         previous_id = entity_id
 
 
@@ -253,7 +345,11 @@ def _nearby(value: JsonValue, origin: tuple[int, int], actor: int, capabilities:
     previous_id = 0
     for item in _array(value, "nearby"):
         entity = _object(item, "nearby entity")
-        _fields(entity, {"entity_id", "position"}, {"deposit", "storage", "charger"})
+        _fields(
+            entity,
+            {"entity_id", "position"},
+            {"deposit", "storage", "charger", "recovery", "repair"},
+        )
         _integer(entity["entity_id"], "entity_id", 1)
         entity_id = cast(int, entity["entity_id"])
         if entity_id <= previous_id or entity_id == actor:
@@ -267,6 +363,8 @@ def _nearby(value: JsonValue, origin: tuple[int, int], actor: int, capabilities:
             ("deposit", "resource.extract"),
             ("storage", "resource.deliver"),
             ("charger", "resource.charge"),
+            ("recovery", "combat.recover"),
+            ("repair", "combat.repair"),
         ):
             if field in entity and capability not in capabilities:
                 raise ProtocolError("nearby resource data requires corresponding hardware")
@@ -280,6 +378,14 @@ def _nearby(value: JsonValue, origin: tuple[int, int], actor: int, capabilities:
             charger = _object(entity["charger"], "charger")
             _fields(charger, {"rate"})
             _integer(charger["rate"], "charger rate", 1)
+        if "recovery" in entity:
+            recovery = _object(entity["recovery"], "recovery")
+            _fields(recovery, {"amount"})
+            _integer(recovery["amount"], "recoverable matter", 0)
+        if "repair" in entity:
+            repair = _object(entity["repair"], "repair")
+            _fields(repair, {"hardware"})
+            _hardware(repair["hardware"], VISIBLE_COMPONENT_KEYS)
         previous_id = entity_id
 
 
@@ -323,10 +429,20 @@ def validate_request(value: object) -> Request:
     _fields(
         observation,
         {"position", "previous_outcomes"},
-        {"camera", "battery", "cargo", "storage", "nearby", "radio"},
+        {"camera", "battery", "cargo", "storage", "nearby", "radio", "hardware", "weapon"},
     )
     if observation["position"] is not None:
         _position(observation["position"])
+    if "hardware" in observation:
+        _hardware(observation["hardware"], OWN_COMPONENT_KEYS, capabilities)
+    if ("weapon" in observation) != ("combat.attack" in capabilities):
+        raise ProtocolError("weapon metadata must match operational attack capability")
+    if "weapon" in observation:
+        weapon = _object(observation["weapon"], "weapon")
+        _fields(weapon, {"range", "damage", "energy_cost"})
+        _integer(weapon["range"], "weapon range", 1)
+        _integer(weapon["damage"], "weapon damage", 1)
+        _integer(weapon["energy_cost"], "weapon energy cost", 1)
     has_camera = "grid.camera" in capabilities and observation["position"] is not None
     if ("camera" in observation) != has_camera:
         raise ProtocolError("camera view requires camera capability and position")

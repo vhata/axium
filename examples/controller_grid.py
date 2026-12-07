@@ -10,6 +10,7 @@ from pathlib import Path
 
 from axium_engine import Simulation, Snapshot, TickEvent, TickResult
 from axium_rules import PreparedTick, Registry, RulesWorld
+from axium_rules.combat import WRECKAGE
 from axium_rules.controller import (
     bind_actions,
     check_controller_registry,
@@ -26,7 +27,11 @@ DEFAULT_LIMITS = ExecutionLimits()
 
 @dataclass(frozen=True)
 class Session:
-    """Trusted in-memory continuation, including each instance's local memory."""
+    """Trusted continuation with active instance memories, never player salvage.
+
+    Structural destruction retires the deployment and its active memory.
+    Earlier Session checkpoints are trusted debugging/replay artifacts only.
+    """
 
     snapshot: Snapshot[RulesWorld]
     deployments: tuple[Deployment, ...]
@@ -58,17 +63,22 @@ def advance(session: Session, registry: Registry, limits: ExecutionLimits = DEFA
     deployments = tuple(sorted(session.deployments, key=lambda item: item.entity_id))
     if len({item.entity_id for item in deployments}) != len(deployments):
         raise ValueError("only one controller deployment is allowed per entity")
+    active = []
     views = []
     for deployment in deployments:
         entity = candidate.world.data.get_entity(deployment.entity_id)
         if entity is None:
             raise ValueError("deployment entity does not exist")
+        if entity.get_component(WRECKAGE) is not None:
+            continue
+        active.append(deployment)
         views.append(
             (
                 observe(candidate.world, entity.id, session.previous_events),
                 controller_capabilities(entity),
             )
         )
+    deployments = tuple(active)
     # Construct all views before invoking any controller or resolving any action.
     invocations = tuple(
         execute(deployment, candidate.world.tick, view, capabilities, limits)
@@ -87,11 +97,19 @@ def advance(session: Session, registry: Registry, limits: ExecutionLimits = DEFA
     )
     inputs = registry.prepare(candidate.world, intents)
     result = candidate.step((inputs,))
-    # Verify the next projections before publishing any of the staged values.
-    for deployment in replacements:
+    # Damage may retire a deployment after its final admitted operation. No
+    # memory or termination feed is projected to another controller. Filtering
+    # and next-view validation are part of the same candidate transaction.
+    surviving = tuple(
+        deployment
+        for deployment in replacements
+        if (entity := result.world.data.get_entity(deployment.entity_id)) is not None
+        and entity.get_component(WRECKAGE) is None
+    )
+    for deployment in surviving:
         observe(result.world, deployment.entity_id, result.events)
     return Turn(
-        Session(candidate.snapshot(), replacements, result.events), result, inputs, diagnostics
+        Session(candidate.snapshot(), surviving, result.events), result, inputs, diagnostics
     )
 
 
@@ -105,7 +123,7 @@ def make_session() -> tuple[Session, Registry]:
         world, seed=11, ruleset_version=registry.version, transition=registry.transition
     )
     script = Path(__file__).parent / "controllers" / "wander.py"
-    software = Software("wander", "4", (sys.executable, "-I", "-S", str(script.resolve())))
+    software = Software("wander", "5", (sys.executable, "-I", "-S", str(script.resolve())))
     return Session(
         simulation.snapshot(), (Deployment(1, software), Deployment(2, software))
     ), registry
@@ -135,8 +153,8 @@ def main() -> None:
         "intentional-failure", "1", (sys.executable, "-I", "-S", "-c", "raise SystemExit(3)")
     )
     print(
-        "controller-grid-v3; rules=grid-v3; protocol=4; "
-        "terrain_seed=7; simulation_seed=11; wander=4"
+        "controller-grid-v3; rules=grid-v3; protocol=5; "
+        "terrain_seed=7; simulation_seed=11; wander=5"
     )
     print("Developer view: . traversable, # impassable, digits entity IDs")
     print(f"\nTick 0\n{render(session.snapshot.world.data)}")

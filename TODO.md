@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.7, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.8, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -34,24 +34,18 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Eventually consider multiple instances of a component type, such as two cameras or batteries.
   - Source: User review of increment 0.2, 2026-12-05.
 
-- [DOCS] `define-damaged-and-disabled-hardware-availability` — **Define availability when hardware can be damaged or disabled.**
-  - Concern: Component presence advertises hardware eligibility. Movement and extraction require battery charge; camera observation, delivery, charging and radio remain available at zero charge. Damage and disabled components still need explicit availability rules.
-  - Recommendation: Define action validation and public capability discovery together when those hardware states arrive, preserving truthful own-state observations.
-  - Remaining from: `define-hardware-capability-availability`
-  - Source: User review of increment 0.2, 2026-12-05; energy-affordability portion implemented by increment 0.6, D056, 2026-12-06.
-
 - [DOCS] `validate-future-component-field-invariants` — **Validate field invariants as additional gameplay components arrive.**
-  - Concern: The generic component contract checks outer types and immutability. Position, Camera, Radio and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
+  - Concern: The generic component contract checks outer types and immutability. Position, Camera, Radio, component integrity, Weapon, Wreckage and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
   - Recommendation: Define and test each new component's field invariants without introducing speculative generic schemas.
   - Remaining from: `define-component-field-invariants`
   - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051; resource fields by
-    increment 0.6, D056; radio range and message payloads by increment 0.7, D061/D064, 2026-12-06.
+    increment 0.6, D056; radio range and message payloads by increment 0.7, D061/D064; combat fields by increment 0.8, D068/D069, 2026-12-06.
 
-- [RULES] `define-combat-and-mutable-world-resolution` — **Define combat, removal and mutable-world interactions when those mechanics arrive.**
-  - Concern: Movement, extraction, delivery, charging and manufacturing now have explicit tick-start admission in resource-v1. Combat, occupant removal, terrain changes and hardware updates still need interaction rules.
-  - Recommendation: Preserve shared starting observations and explicit competition rules; revisit blocked swaps/chains or phase ordering only when gameplay needs them. See [Resources](docs/RESOURCES.md) and [Spatial rules](docs/SPATIAL.md).
-  - Remaining from: `define-combat-and-mixed-action-resolution`
-  - Source: User review of increment 0.2, 2026-12-05; resource/spawn portion implemented by increment 0.6, D057, 2026-12-06.
+- [RULES] `define-mutable-terrain-and-hardware-reconfiguration` — **Define interactions when terrain mutation or hardware reconfiguration becomes gameplay.**
+  - Concern: Combat-v1 now defines damage, repair, structural loss and recovery alongside existing actions. Mutable terrain, component removal/installation, transferable hardware and movement through changing topology remain undefined.
+  - Recommendation: Extend starting-state admission and transactional accounting only for a concrete playable mechanic. Preserve existing blocker and resource guarantees until explicitly superseded.
+  - Remaining from: `define-combat-and-mutable-world-resolution`
+  - Source: Increment 0.8 implementation, vhata/axium#8, D068–D073, 2026-12-06.
 
 - [RULES] `revisit-rules-world-topology-coupling` — **Revisit the grid-specific terrain field when gates or alternative world topologies arrive.**
   - Concern: The optional `GridTerrain` field on `RulesWorld` couples rules-layer state to the first spatial model. This is acceptable for the current increment.
@@ -80,20 +74,15 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
-  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission and their permitted observations. Other future capabilities still need wire conversions and information policies.
+  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission, attacks, recovery, repair and their permitted observations. Other future capabilities still need wire conversions and information policies.
   - Recommendation: Extend the supported action sets deliberately without exposing arbitrary trusted actions or components through registry membership.
   - Remaining from: `generalize-controller-action-adapters`
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064, 2026-12-06.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064; combat portion by increment 0.8, D074, 2026-12-06.
 
 - [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
   - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
   - Recommendation: Eventually use immutable artifacts or content hashes to establish controller artifact identity.
   - Related: `define-controller-continuation-records`
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
-
-- [RULES] `handle-controller-lifecycle-on-entity-loss` — **Define controller termination and cleanup when entities are destroyed.**
-  - Concern: Missing deployment entities currently cause errors.
-  - Recommendation: Establish explicit deployment termination and cleanup semantics when entity destruction is introduced.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
 - [TOOLING] `profile-camera-observation-cost` — **Measure visibility projection costs before optimizing larger worlds.**
@@ -133,7 +122,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Increment 0.6 initial energy accounting, task/milestone-zero-06, 2026-12-06.
 
 - [RULES] `define-manufactured-hardware-recipes` — **Define discoverable manufacturing choices when operational roles require different hardware.**
-  - Concern: The increment 0.6 recipe creates one fixed gathering composition. It has no radio and cannot express communication-capable replacements or different hardware roles; adding radio mechanics does not change that recipe.
+  - Concern: The increment 0.6 recipe creates one fixed gathering composition. Combat-v1 also installs Structure, but the recipe has no radio and cannot express communication-capable replacements or different hardware roles; adding radio mechanics does not change that recipe.
   - Recommendation: Introduce explicit supported recipes, their costs and legitimate discovery when those choices serve gameplay. Preserve starting-resource reservations, empty newborn batteries and post-commit local deployment; do not allow arbitrary component or software installation through action arguments.
   - Source: Architectural recheck of increment 0.6 manufacturing during task/milestone-zero-07, 2026-12-06; docs/RESOURCES.md and axium_rules.resources.worker_components.
 
@@ -148,12 +137,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Compare player-side schedules, agreed leases or report aggregation under matched multi-unit scenarios. Derive suspicion only from legitimate messages and local time; do not add an authoritative connected-to-base flag or change the radio allowance merely to hide a software scheduling problem.
   - Related: `measure-radio-receive-load`
   - Source: Increment 0.7 player-software implementation review, task/milestone-zero-07, 2026-12-06.
-
-- [RULES] `define-inflight-message-damage-semantics` — **Define in-flight message behavior when combat can destroy radios or entities.**
-  - Concern: Delivery eligibility is determined at send time. Combat and hardware damage will introduce cases where a sender, recipient or radio disappears while a message is pending.
-  - Recommendation: Explicitly define whether and when those changes cancel delivery when implementing combat and damage. Preserve deterministic ordering, recipient isolation, replay and whole-tick rollback without exposing hidden destruction through detailed transmission failures.
-  - Related: `define-combat-and-mutable-world-resolution`, `define-damaged-and-disabled-hardware-availability`, `handle-controller-lifecycle-on-entity-loss`
-  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 
 - [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
   - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
@@ -173,12 +156,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 
 - [RULES] `expose-operational-cost-metadata` — **Expose discoverable operational costs when hardware or rulesets vary.**
-  - Concern: Player controllers currently hardcode movement, extraction and recipe costs. Evaluate explicit capability/recipe metadata so policies can adapt without privileged queries.
+  - Concern: Weapon metadata exposes its cost, but player controllers still hardcode movement, extraction and recipe costs. Evaluate explicit capability/recipe metadata so policies can adapt without privileged queries.
   - Related: `define-manufactured-hardware-recipes`
   - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
 
 - [RULES] `support-stranded-unit-recovery` — **Provide a legitimate means of recovering depleted units when rescue mechanics arrive.**
-  - Concern: Zero-energy units remain present but cannot move to a charger. Consider physical energy transfer or recovery by another unit; do not make remote recovery magical.
+  - Concern: Zero-energy units remain present but cannot move to a charger. Wreckage recovery and integrity repair do not transfer energy or rescue an intact depleted unit. Consider physical energy transfer or recovery by another unit; do not make remote recovery magical.
   - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
 
 - [TOOLING] `evaluate-gathering-across-generated-worlds` — **Evaluate gathering and return policies across generated environments.**
@@ -189,6 +172,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [RULES] `define-resource-interaction-authorization` — **Define resource interaction permissions before competing civilizations or restricted infrastructure.**
   - Concern: Current resource actions use proximity and capabilities, not ownership. Specify legitimate access to deposits, storage, chargers and manufacturing when ownership becomes gameplay.
   - Source: Architectural review of increment 0.6, vhata/axium#5, 2026-12-06.
+
+- [TOOLING] `evaluate-combat-and-recovery-across-worlds` — **Evaluate encounter policies across generated terrain and varied component configurations.**
+  - Concern: The 0.8 comparison uses one fixed guarded-deposit scenario plus a separate lethal variant. It establishes functional contracts, not balance or general tactical superiority.
+  - Recommendation: Use matched held-out scenarios and seeds, retain failures, and compare retreat, collection, recovery, energy, damage and information outcomes through legitimate player interfaces. Avoid a universal victory score.
+  - Related: `evaluate-gathering-across-generated-worlds`
+  - Source: Increment 0.8 synthetic encounter evidence, vhata/axium#8, 2026-12-06.
 
 ## Needs proof of concept
 

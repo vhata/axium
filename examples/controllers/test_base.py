@@ -29,7 +29,7 @@ def request(
     tick: int, memory: JsonValue = None, messages: list[JsonValue] | None = None
 ) -> dict[str, JsonValue]:
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "tick": tick,
         "entity_id": 1,
         "observation": {

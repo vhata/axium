@@ -7,9 +7,10 @@ outside that interval are invalid. This upper bound is the protocol's
 interoperable integer limit. Visibility work is clipped to the finite map,
 even when a camera's range exceeds it. Cameras need Position and terrain
 to produce observations; a positionless camera still advertises hardware
-presence but produces no view. Removing the component removes its
-capability and view. Camera observation has no energy cost, including at
-zero battery charge. Damage and disabled sensors remain future work.
+availability but produces no view. Removing or disabling the component
+removes its capability and view. Camera observation has no energy cost, including at
+zero battery charge. [Combat](COMBAT.md) defines camera damage and repair;
+software may retain its previously observed map after losing the sensor.
 
 ## Visibility contract
 
@@ -37,13 +38,16 @@ is unchanged and knows nothing about visibility or spatial mechanics.
   visible cells are ordered by ID; self is excluded. Their fields are ID
   and position, plus optional `blocking: false` and advertised service
   names. Co-located entities retain separate IDs. Services reveal only
-  deposit, storage, charging or manufacturing availability, never quantities
-  or inventories. Stable IDs are world-local identifiers, not ownership
+  deposit, storage, charging, manufacturing, recovery or repair availability,
+  never quantities or inventories. The adapter may also expose current
+  condition for the public camera/radio/structure/walking/weapon set,
+  identifying legitimate component targets. Ranges, costs, internal
+  modules and arbitrary component payloads remain private. Stable IDs are world-local identifiers, not ownership
   or controller information; allocation-sequence privacy remains deferred.
 
 The rules adapter projects only approved protocol fields. A camera never
 exposes arbitrary component lists, controller capabilities, memory, RNG
-state, terrain behind walls or the full world. Units without cameras have
+state, terrain behind walls or the full world. Units without operational cameras have
 no camera view. Own resources and nearby contact quantities require the
 separate hardware described in [Resources](RESOURCES.md); own position and
 coarse prior outcomes remain available. Boundary, terrain, occupancy and
@@ -83,10 +87,10 @@ After [setup](DEVELOPMENT.md), run:
 uv run --no-sync python -m examples.exploration_grid
 ```
 
-`camera-exploration-v2` uses `grid-v3`, protocol 4, simulation seed 11,
+`camera-exploration-v2` uses `grid-v3`, protocol 5, simulation seed 11,
 terrain seeds `(0, 1, 2)`, 9×9 generated maps, 25% obstacle probability,
 the first row-major traversable spawn and 64 ticks per run. Camera range
-is 2. Software is `wander` version 4 or `explore` version 3 (memory schema
+is 2. Software is `wander` version 5 or `explore` version 4 (memory schema
 1). Each seed runs three independent arms with identical terrain, spawn
 and tick budget: blind wandering, exploration without a camera, and
 exploration with a camera. Nine runs are a demonstration, not a laboratory
@@ -94,15 +98,15 @@ or a statistical estimate. No seeds are discarded or regenerated.
 
 | Seed | Software | Camera | Unique cells / reachable | Visited coverage | Failed moves | Delivered terrain cells |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | wander 4 | no | 10 / 62 | 16.1% | 30 | 0 |
-| 0 | explore 3 | no | 1 / 62 | 1.6% | 0 | 0 |
-| 0 | explore 3 | yes | 52 / 62 | 83.9% | 0 | 75 |
-| 1 | wander 4 | no | 15 / 63 | 23.8% | 9 | 0 |
-| 1 | explore 3 | no | 1 / 63 | 1.6% | 0 | 0 |
-| 1 | explore 3 | yes | 50 / 63 | 79.4% | 0 | 69 |
-| 2 | wander 4 | no | 1 / 1 | 100% | 64 | 0 |
-| 2 | explore 3 | no | 1 / 1 | 100% | 0 | 0 |
-| 2 | explore 3 | yes | 1 / 1 | 100% | 0 | 4 |
+| 0 | wander 5 | no | 10 / 62 | 16.1% | 30 | 0 |
+| 0 | explore 4 | no | 1 / 62 | 1.6% | 0 | 0 |
+| 0 | explore 4 | yes | 52 / 62 | 83.9% | 0 | 75 |
+| 1 | wander 5 | no | 15 / 63 | 23.8% | 9 | 0 |
+| 1 | explore 4 | no | 1 / 63 | 1.6% | 0 | 0 |
+| 1 | explore 4 | yes | 50 / 63 | 79.4% | 0 | 69 |
+| 2 | wander 5 | no | 1 / 1 | 100% | 64 | 0 |
+| 2 | explore 4 | no | 1 / 1 | 100% | 0 | 0 |
+| 2 | explore 4 | yes | 1 / 1 | 100% | 0 | 4 |
 
 These are local synthetic results on the documented Python toolchain.
 Visited cells include the initial position and every committed arrival.

@@ -1,4 +1,4 @@
-"""Version 3 sensory DTO validation without rules or engine types."""
+"""Version 5 sensory DTO validation without rules or engine types."""
 
 from copy import deepcopy
 from typing import cast
@@ -17,7 +17,7 @@ from axium_protocol import (
 
 def request() -> Request:
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "tick": 0,
         "entity_id": 1,
         "observation": {
@@ -40,7 +40,7 @@ def request() -> Request:
 
 def test_roundtrip_and_old_or_future_versions_rejected() -> None:
     assert decode_request(encode_request(request())) == request()
-    for version in (1, 2, 3, 5):
+    for version in (1, 2, 3, 4, 6):
         incoming = request()
         incoming["protocol_version"] = version
         with pytest.raises(ProtocolError, match="Unsupported"):

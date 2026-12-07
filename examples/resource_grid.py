@@ -72,7 +72,7 @@ class Trial:
 
 def software(name: Literal["gather", "manufacture"]) -> Software:
     script = Path(__file__).parent / "controllers" / f"{name}.py"
-    return Software(name, "2", (sys.executable, "-I", "-S", str(script.resolve())))
+    return Software(name, "3", (sys.executable, "-I", "-S", str(script.resolve())))
 
 
 def home_memory(policy: Policy) -> str:
@@ -285,8 +285,8 @@ def render_authority(world: RulesWorld) -> str:
 
 
 def main() -> None:
-    print(f"{SCENARIO}; resource-v1; protocol=4; simulation_seed={SIMULATION_SEED}")
-    print(f"Fixed corridor map; ticks={TICKS}; gather=2; manufacture=2; memory_schema=1")
+    print(f"{SCENARIO}; resource-v1; protocol=5; simulation_seed={SIMULATION_SEED}")
+    print(f"Fixed corridor map; ticks={TICKS}; gather=3; manufacture=3; memory_schema=1")
     print("Two matched arms, one run each: only the gatherer's return-energy policy differs.")
     print("Home instructions include its ID/location; terrain and deposits start unknown.")
     print(

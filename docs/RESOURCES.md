@@ -21,11 +21,10 @@ multiple mobile occupants need separate movement rules. Resource services
 and deposits are stationary, positioned, nonblocking fixtures. See
 [Spatial rules](SPATIAL.md) for occupancy and destination competition.
 
-The base is protected in this ruleset: there are no damage, destruction or
-removal actions. Manufacturing consumes its inventory without removing it.
-Trusted scenario-editing APIs are implementation tools, not player powers.
-Protection under future combat, optional base vulnerability and recovery
-remain separate gameplay work.
+The resource ruleset defines no damage actions. In [combat-v1](COMBAT.md),
+the central base explicitly installs Protection; storage, charging and
+manufacturing hardware alone grants no immunity. Trusted scenario-editing
+APIs are implementation tools, not player powers.
 
 | Component | Fields and constraints | Public capability |
 | --- | --- | --- |
@@ -44,11 +43,12 @@ invariants; ruleset validation also enforces fixture composition and
 spatial invariants. Invalid trusted state raises, rather than becoming a
 normal rejected player action.
 
-Capabilities describe installed hardware, not a promise that an action
+Capabilities describe operational hardware, not a promise that an action
 is currently affordable. A zero-charge unit remains present, retains its
 memory and camera, and can still charge or deliver. It cannot move or
-extract. Removing hardware removes its capability. Damage and disabled
-components are not implemented.
+extract. Removing or disabling hardware removes its capability. Installed payloads
+remain available to trusted accounting even when the hardware fails;
+[Combat](COMBAT.md) defines damage, repair and structural loss.
 
 ## Accounting and interactions
 
@@ -161,7 +161,7 @@ remote deployment, ownership or communication service.
 
 ## What controllers can know
 
-The version-four [protocol](CONTROLLERS.md) exposes permitted own Battery,
+The version-five [protocol](CONTROLLERS.md) exposes permitted own Battery,
 Cargo and Storage values. Remote inventories and other entities' private
 components or memories are never projected. Cameras may advertise a
 visible entity's deposit, storage, charging or manufacturing service and
@@ -192,14 +192,14 @@ After [setup](DEVELOPMENT.md), run:
 uv run --no-sync python -m examples.resource_grid
 ```
 
-`resource-expedition-v1` uses `resource-v1`, protocol 4, simulation seed 11
+`resource-expedition-v1` uses `resource-v1`, protocol 5, simulation seed 11
 and a fixed hand-authored 15×15 map. There is no terrain-seed selection:
 a corridor connects a small base room at `(1, 7)` with a deposit at
 `(12, 7)`. The deposit starts with 30 matter, base storage with zero of
 40 capacity, and the charger supplies six energy per successful charge.
 The first unit starts at the base with 24 energy, capacity-four cargo
-and a range-two camera. Software is `gather` version 2 and `manufacture`
-version 2. Each policy runs for 100 ticks from an independent identical
+and a range-two camera. Software is `gather` version 3 and `manufacture`
+version 3. Each policy runs for 100 ticks from an independent identical
 starting state. Two synthetic trials demonstrate a decision, not balance
 or general superiority across worlds.
 
@@ -245,5 +245,7 @@ the last delivered starting tick; aggregate metrics include the final
 committed tick. Player-view extents come only from observed/remembered
 cells. The complete map and accounting totals are host diagnostics, never
 controller inputs. The separate [radio demonstration](COMMUNICATIONS.md) adds physical
-communications and disconnected fallback. No full laboratory, server,
+communications and disconnected fallback. The [combat ruleset](COMBAT.md) also reserves recovery and repair, retains
+matter in wreckage, and explicitly accounts for dissipated battery energy.
+Its manufactured gathering units additionally carry Structure. No full laboratory, server,
 durable records or remote deployment is implemented.

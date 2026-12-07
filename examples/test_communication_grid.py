@@ -95,7 +95,14 @@ def test_base_has_no_camera_or_magic_remote_fields_and_receives_retained_discove
 ) -> None:
     resilient, _ = trials
     original_view = observe(resilient.initial.snapshot.world, BASE_ID)
-    assert set(original_view) == {"position", "previous_outcomes", "storage", "radio"}
+    assert set(original_view) == {"position", "previous_outcomes", "storage", "radio", "hardware"}
+    assert {part["component"] for part in original_view["hardware"]} == {
+        "charger",
+        "nonblocking",
+        "position",
+        "radio",
+        "storage",
+    }
     assert original_view["radio"]["messages"] == []
     base = memory(resilient.session, BASE_ID)
     assert "cells" not in base and "connected" not in base

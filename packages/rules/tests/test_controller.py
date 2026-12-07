@@ -61,6 +61,10 @@ def test_observation_is_own_only_and_filters_reasons_and_ordinals(
     )
     assert observe(world(), 1, events) == {
         "position": {"x": 0, "y": 0},
+        "hardware": [
+            {"component": "position", "integrity": 1, "maximum": 1, "functional": True},
+            {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+        ],
         "previous_outcomes": [
             {
                 "index": 0,
@@ -80,7 +84,15 @@ def test_observation_has_no_mutable_authoritative_aliases_and_handles_no_positio
     view["previous_outcomes"].append(
         {"index": 0, "action": "move", "status": "applied", "reason": None}
     )
-    expected: Observation = {"position": {"x": 0, "y": 0}, "previous_outcomes": []}
+    view["hardware"][0]["integrity"] = 0
+    expected: Observation = {
+        "position": {"x": 0, "y": 0},
+        "previous_outcomes": [],
+        "hardware": [
+            {"component": "position", "integrity": 1, "maximum": 1, "functional": True},
+            {"component": "walking", "integrity": 1, "maximum": 1, "functional": True},
+        ],
+    }
     assert observe(start, 1) == expected
     data = start.data.remove_component(1, POSITION.key)
     assert observe(replace(start, data=data), 1)["position"] is None
@@ -105,7 +117,7 @@ def test_wire_actions_bind_actor_and_use_normal_rules_rejections(
     action: str, arguments: str, reason: str | None
 ) -> None:
     response = decode_response(
-        '{"protocol_version":4,"actions":[{"action":"'
+        '{"protocol_version":5,"actions":[{"action":"'
         + action
         + '","arguments":'
         + arguments

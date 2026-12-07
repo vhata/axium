@@ -198,12 +198,19 @@ def test_missing_local_hardware_or_position_cannot_transmit_and_hides_radio_view
         assert not result.world.data.pending_messages
 
 
-def test_visible_entities_do_not_advertise_radio_hardware_or_range() -> None:
+def test_camera_identifies_radio_condition_without_advertising_range() -> None:
     world = scenario().attach_component(1, CAMERA.make(Camera(2)))
     before = encode_request(request(WorldState(0, world), 1))
-    changed = world.remove_component(2, RADIO.key)
-    changed = changed.replace_component(3, RADIO.make(Radio(999)))
+    changed = world.replace_component(3, RADIO.make(Radio(999)))
     assert encode_request(request(WorldState(0, changed), 1)) == before
+    visible = request(WorldState(0, world), 1)["observation"]["camera"]["entities"]
+    assert visible[0]["hardware"] == [
+        {"component": "radio", "integrity": 1, "maximum": 1, "functional": True},
+    ]
+    removed = world.remove_component(2, RADIO.key)
+    assert (
+        "hardware" not in request(WorldState(0, removed), 1)["observation"]["camera"]["entities"][0]
+    )
 
 
 def test_registry_membership_cannot_expose_an_arbitrary_action() -> None:

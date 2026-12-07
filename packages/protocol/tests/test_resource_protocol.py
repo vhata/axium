@@ -1,4 +1,4 @@
-"""Protocol-v3 own resources and hardware-gated local contact records."""
+"""Protocol-v5 own resources and hardware-gated local contact records."""
 
 from copy import deepcopy
 from typing import cast
@@ -16,7 +16,7 @@ from axium_protocol import (
 
 def request() -> Request:
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "tick": 0,
         "entity_id": 1,
         "observation": {

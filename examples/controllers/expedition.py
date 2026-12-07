@@ -1,4 +1,4 @@
-"""Standalone protocol-v4 expedition with a local missing-heartbeat policy.
+"""Standalone protocol-v5 expedition with a local missing-heartbeat policy.
 
 Only supplied observations and retained JSON memory inform decisions. The
 matched wait policy keeps asking for contact; the resilient policy commits to
@@ -163,8 +163,8 @@ HEARTBEAT_TIMEOUT = 6
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 4:
-        raise ValueError("expedition requires protocol version 4")
+    if request["protocol_version"] != 5:
+        raise ValueError("expedition requires protocol version 5")
     tick, observation, capabilities = (
         request["tick"],
         request["observation"],
@@ -182,7 +182,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         or not isinstance(cargo, dict)
     ):
         return {
-            "protocol_version": 4,
+            "protocol_version": 5,
             "actions": [],
             "memory": memory,
             "diagnostics": ["Home instructions, position, battery and cargo are required."],
@@ -300,7 +300,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
             }
             actions.append(action("transmit", recipient=home_id, payload=payload))
         return {
-            "protocol_version": 4,
+            "protocol_version": 5,
             "actions": actions,
             "memory": retained,
             "diagnostics": [reason] if reason else [],

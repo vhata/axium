@@ -26,7 +26,7 @@ def run_controller(directory: Path, request: dict[str, JsonValue]) -> dict[str, 
     )
     assert not result.stderr
     response = cast(dict[str, JsonValue], json.loads(result.stdout))
-    assert response["protocol_version"] == 4
+    assert response["protocol_version"] == 5
     assert isinstance(response["actions"], list) and len(response["actions"]) <= 1
     return response
 
@@ -81,7 +81,7 @@ def request(
             "deposits": [],
         }
     return {
-        "protocol_version": 4,
+        "protocol_version": 5,
         "entity_id": 2,
         "tick": 4,
         "observation": {
@@ -225,7 +225,7 @@ def test_standalone_source_has_no_authority_or_protocol_imports() -> None:
     assert not imports & {"axium_rules", "axium_engine", "axium_runtime", "axium_protocol"}
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 6])
 def test_incompatible_protocol_is_rejected(tmp_path: Path, version: int) -> None:
     incoming = request()
     incoming["protocol_version"] = version

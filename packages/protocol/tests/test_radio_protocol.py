@@ -1,4 +1,4 @@
-"""Version-four radio messages are bounded, recipient-local observations."""
+"""Version-five radio messages are bounded, recipient-local observations."""
 
 from copy import deepcopy
 from typing import cast
@@ -56,7 +56,7 @@ def test_radio_roundtrip_preserves_trace_order_and_arbitrary_json_values() -> No
         assert decode_json(encode_radio_payload(payload)) == payload
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 5, True, 4.0])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 6, True, 5.0])
 def test_other_protocol_versions_are_rejected(version: object) -> None:
     incoming = cast(dict[str, object], request())
     incoming["protocol_version"] = version
