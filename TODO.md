@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.6, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.7, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -35,17 +35,17 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.2, 2026-12-05.
 
 - [DOCS] `define-damaged-and-disabled-hardware-availability` — **Define availability when hardware can be damaged or disabled.**
-  - Concern: Component presence advertises hardware eligibility. Increment 0.6 validates battery charge for movement and extraction; camera observation, delivery and charging remain available at zero charge. Damage and disabled components still need explicit availability rules.
+  - Concern: Component presence advertises hardware eligibility. Movement and extraction require battery charge; camera observation, delivery, charging and radio remain available at zero charge. Damage and disabled components still need explicit availability rules.
   - Recommendation: Define action validation and public capability discovery together when those hardware states arrive, preserving truthful own-state observations.
   - Remaining from: `define-hardware-capability-availability`
   - Source: User review of increment 0.2, 2026-12-05; energy-affordability portion implemented by increment 0.6, D056, 2026-12-06.
 
 - [DOCS] `validate-future-component-field-invariants` — **Validate field invariants as additional gameplay components arrive.**
-  - Concern: The generic component contract checks outer types and immutability. Position, Camera and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
+  - Concern: The generic component contract checks outer types and immutability. Position, Camera, Radio and resource balance/capacity/rate fields now have explicit validation; future payloads still need their own checks.
   - Recommendation: Define and test each new component's field invariants without introducing speculative generic schemas.
   - Remaining from: `define-component-field-invariants`
   - Source: User review of increment 0.2, 2026-12-05; camera portion implemented by increment 0.5, D051; resource fields by
-    increment 0.6, D056, 2026-12-06.
+    increment 0.6, D056; radio range and message payloads by increment 0.7, D061/D064, 2026-12-06.
 
 - [RULES] `define-combat-and-mutable-world-resolution` — **Define combat, removal and mutable-world interactions when those mechanics arrive.**
   - Concern: Movement, extraction, delivery, charging and manufacturing now have explicit tick-start admission in resource-v1. Combat, occupant removal, terrain changes and hardware updates still need interaction rules.
@@ -80,10 +80,10 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
-  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing and their permitted observations. Other future capabilities still need wire conversions and information policies.
+  - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission and their permitted observations. Other future capabilities still need wire conversions and information policies.
   - Recommendation: Extend the supported action sets deliberately without exposing arbitrary trusted actions or components through registry membership.
   - Remaining from: `generalize-controller-action-adapters`
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059, 2026-12-06.
+  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064, 2026-12-06.
 
 - [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
   - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
@@ -131,6 +131,46 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: A stationary Charger currently represents an unlimited external energy source with a per-action rate. Units must return to recharge, but source depletion and shared power budgets are not modeled.
   - Recommendation: Introduce generation, storage or shared charging constraints only with a demonstrated operational decision, and update energy accounting and simultaneous charging together.
   - Source: Increment 0.6 initial energy accounting, task/milestone-zero-06, 2026-12-06.
+
+- [RULES] `define-manufactured-hardware-recipes` — **Define discoverable manufacturing choices when operational roles require different hardware.**
+  - Concern: The increment 0.6 recipe creates one fixed gathering composition. It has no radio and cannot express communication-capable replacements or different hardware roles; adding radio mechanics does not change that recipe.
+  - Recommendation: Introduce explicit supported recipes, their costs and legitimate discovery when those choices serve gameplay. Preserve starting-resource reservations, empty newborn batteries and post-commit local deployment; do not allow arbitrary component or software installation through action arguments.
+  - Source: Architectural recheck of increment 0.6 manufacturing during task/milestone-zero-07, 2026-12-06; docs/RESOURCES.md and axium_rules.resources.worker_components.
+
+- [TOOLING] `measure-radio-receive-load` — **Measure aggregate radio observations against host transport limits.**
+  - Concern: One bounded transmission per sender limits each action, but many senders can target the same receiver. A sufficiently large legitimate inbox can exceed the runtime request limit; the recipient then misses that tick's expiring messages.
+  - Recommendation: Measure representative fleets before choosing receive budgets, scheduling or player acknowledgement/retry policies. Keep operational transport limits distinct from gameplay bandwidth and avoid exposing hidden sender counts through outcomes.
+  - Related: `evaluate-controller-memory-growth`
+  - Source: Increment 0.7 radio admission and one-tick inbox design, task/milestone-zero-07, 2026-12-06.
+
+- [TOOLING] `coordinate-fleet-heartbeat-periods` — **Coordinate heartbeat periods and missing-report policies for larger fleets.**
+  - Concern: The communicating example demonstrates one expedition with a fixed six-tick timeout. Its base can rotate known recipients, but a larger roster can take longer than that timeout to receive a heartbeat even with reliable physical reach.
+  - Recommendation: Compare player-side schedules, agreed leases or report aggregation under matched multi-unit scenarios. Derive suspicion only from legitimate messages and local time; do not add an authoritative connected-to-base flag or change the radio allowance merely to hide a software scheduling problem.
+  - Related: `measure-radio-receive-load`
+  - Source: Increment 0.7 player-software implementation review, task/milestone-zero-07, 2026-12-06.
+
+- [RULES] `define-inflight-message-damage-semantics` — **Define in-flight message behavior when combat can destroy radios or entities.**
+  - Concern: Delivery eligibility is determined at send time. Combat and hardware damage will introduce cases where a sender, recipient or radio disappears while a message is pending.
+  - Recommendation: Explicitly define whether and when those changes cancel delivery when implementing combat and damage. Preserve deterministic ordering, recipient isolation, replay and whole-tick rollback without exposing hidden destruction through detailed transmission failures.
+  - Related: `define-combat-and-mutable-world-resolution`, `define-damaged-and-disabled-hardware-availability`, `handle-controller-lifecycle-on-entity-loss`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
+  - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
+  - Recommendation: Add a focused player-software example using acknowledgements, bounded retries and message identifiers for deduplication under loss and controller failure. Keep reliability in legitimate radio messages and independent local memory rather than introducing a privileged mailbox or bypassing physical communication limits.
+  - Related: `coordinate-fleet-heartbeat-periods`, `define-controller-continuation-records`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [TOOLING] `share-example-controller-utilities` — **Extract shared player-side navigation and mapping utilities when civilization software becomes a separate project.**
+  - Concern: Gathering and expedition controllers duplicate substantial navigation and mapping code, making future policy improvements harder to maintain consistently.
+  - Recommendation: Establish a reusable player-side library with the separate civilization software project. Keep it independent of authoritative engine/rules internals and usable through legitimate observations and private controller memory; preserve readable standalone examples and their regression cases.
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
+
+- [RULES] `evaluate-radio-payload-budget` — **Evaluate whether the fixed radio payload allowance produces enjoyable gameplay.**
+  - Concern: The 1024-byte transmission allowance encourages compact application messages. Map sharing and fleet coordination may reveal whether that constraint creates interesting decisions or merely tedious encoding work.
+  - Recommendation: Compare representative player protocols and payload budgets when those activities matter. Keep gameplay bandwidth separate from host transport safety limits, and use play evidence before retaining or changing the allowance.
+  - Related: `measure-radio-receive-load`, `coordinate-fleet-heartbeat-periods`
+  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 
 ## Needs proof of concept
 

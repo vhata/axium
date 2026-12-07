@@ -14,8 +14,8 @@ RECIPE_MATTER = 6
 
 
 def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if request["protocol_version"] != 3:
-        raise ValueError("manufacture requires protocol version 3")
+    if request["protocol_version"] != 4:
+        raise ValueError("manufacture requires protocol version 4")
     observation, capabilities = request["observation"], request["capabilities"]
     assert isinstance(observation, dict) and isinstance(capabilities, list)
     memory = request["memory"]
@@ -71,7 +71,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
                 if destination in floor and destination not in occupied:
                     actions.append({"action": "manufacture", "arguments": {"dx": dx, "dy": dy}})
                     break
-    return {"protocol_version": 3, "actions": actions, "memory": {"built": count, "limit": limit}}
+    return {"protocol_version": 4, "actions": actions, "memory": {"built": count, "limit": limit}}
 
 
 if __name__ == "__main__":

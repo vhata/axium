@@ -16,7 +16,7 @@ from axium_protocol import (
 
 def request() -> Request:
     return {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "tick": 0,
         "entity_id": 1,
         "observation": {

@@ -10,9 +10,11 @@ import json
 import math
 from typing import Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_JSON_DEPTH = 64
+MAX_RADIO_PAYLOAD_BYTES = 1024
+MAX_RADIO_PAYLOAD_DEPTH = 8
 
 type JsonValue = None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
 
@@ -73,6 +75,17 @@ class NearbyEntity(TypedDict):
     charger: NotRequired[ChargerState]
 
 
+class ReceivedMessage(TypedDict):
+    sender: int
+    sent_tick: int
+    payload: JsonValue
+
+
+class RadioView(TypedDict):
+    range: int
+    messages: list[ReceivedMessage]
+
+
 class Observation(TypedDict):
     position: Position | None
     previous_outcomes: list[Outcome]
@@ -81,6 +94,7 @@ class Observation(TypedDict):
     cargo: NotRequired[MaterialState]
     storage: NotRequired[MaterialState]
     nearby: NotRequired[list[NearbyEntity]]
+    radio: NotRequired[RadioView]
 
 
 class Action(TypedDict):
@@ -108,9 +122,9 @@ class ProtocolError(ValueError):
     """Malformed JSON or a message that does not satisfy this protocol version."""
 
 
-def _validate_json(value: object, depth: int = 0) -> None:
-    if depth > MAX_JSON_DEPTH:
-        raise ProtocolError(f"JSON nesting exceeds depth {MAX_JSON_DEPTH}")
+def _validate_json(value: object, depth: int = 0, *, max_depth: int = MAX_JSON_DEPTH) -> None:
+    if depth > max_depth:
+        raise ProtocolError(f"JSON nesting exceeds depth {max_depth}")
     if value is None or type(value) is bool:
         return
     if type(value) is int:
@@ -126,13 +140,13 @@ def _validate_json(value: object, depth: int = 0) -> None:
             raise ProtocolError("JSON strings must contain valid Unicode") from error
     elif type(value) is list:
         for item in value:
-            _validate_json(item, depth + 1)
+            _validate_json(item, depth + 1, max_depth=max_depth)
     elif type(value) is dict:
         for key, item in value.items():
             if type(key) is not str:
                 raise ProtocolError("JSON object keys must be strings")
-            _validate_json(key, depth)
-            _validate_json(item, depth + 1)
+            _validate_json(key, depth, max_depth=max_depth)
+            _validate_json(item, depth + 1, max_depth=max_depth)
     else:
         raise ProtocolError("Value is not a JSON type")
 
@@ -269,6 +283,25 @@ def _nearby(value: JsonValue, origin: tuple[int, int], actor: int, capabilities:
         previous_id = entity_id
 
 
+def _radio(value: JsonValue, actor: int, tick: int) -> None:
+    radio = _object(value, "radio")
+    _fields(radio, {"range", "messages"})
+    _integer(radio["range"], "radio range", 1)
+    senders: set[int] = set()
+    for item in _array(radio["messages"], "radio messages"):
+        message = _object(item, "received message")
+        _fields(message, {"sender", "sent_tick", "payload"})
+        _integer(message["sender"], "sender", 1)
+        _integer(message["sent_tick"], "sent_tick", 0)
+        sender = cast(int, message["sender"])
+        if sender == actor or sender in senders:
+            raise ProtocolError("received messages must have unique senders and exclude self")
+        if cast(int, message["sent_tick"]) + 2 != tick:
+            raise ProtocolError("received message does not belong to this delivery tick")
+        encode_radio_payload(message["payload"])
+        senders.add(sender)
+
+
 def validate_request(value: object) -> Request:
     """Validate a complete request tree, returning the caller-owned dictionary."""
     _validate_json(value)
@@ -290,7 +323,7 @@ def validate_request(value: object) -> Request:
     _fields(
         observation,
         {"position", "previous_outcomes"},
-        {"camera", "battery", "cargo", "storage", "nearby"},
+        {"camera", "battery", "cargo", "storage", "nearby", "radio"},
     )
     if observation["position"] is not None:
         _position(observation["position"])
@@ -303,6 +336,11 @@ def validate_request(value: object) -> Request:
             _position(observation["position"]),
             cast(int, request["entity_id"]),
         )
+    has_radio = "radio.transmit" in capabilities and observation["position"] is not None
+    if ("radio" in observation) != has_radio:
+        raise ProtocolError("radio view requires radio capability and position")
+    if has_radio:
+        _radio(observation["radio"], cast(int, request["entity_id"]), cast(int, request["tick"]))
     for field, capability, quantity in (
         ("battery", "resource.charge", "charge"),
         ("cargo", "resource.deliver", "amount"),
@@ -391,6 +429,19 @@ def encode_json(value: object) -> str:
     return json.dumps(
         value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
     )
+
+
+def encode_radio_payload(value: object) -> str:
+    """Encode one bounded gameplay payload; root depth is zero.
+
+    The allowance counts canonical UTF-8 bytes, including JSON punctuation
+    and string escaping. General controller transport limits remain separate.
+    """
+    _validate_json(value, max_depth=MAX_RADIO_PAYLOAD_DEPTH)
+    encoded = encode_json(value)
+    if len(encoded.encode("utf-8")) > MAX_RADIO_PAYLOAD_BYTES:
+        raise ProtocolError(f"radio payload exceeds {MAX_RADIO_PAYLOAD_BYTES} bytes")
+    return encoded
 
 
 def decode_request(value: bytes | str) -> Request:

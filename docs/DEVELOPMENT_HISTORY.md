@@ -111,6 +111,35 @@ dynamic-occupancy exploration. They remain open. Resource work resolves
 position versus obstruction and narrows hardware availability, action
 adapters and mixed-action resolution without claiming their future portions.
 
+## 0.7 — Communications and disconnected autonomy
+
+[PR #6](https://github.com/vhata/axium/pull/6); D061–D065.
+
+Typed Radio hardware enables direct addressed transmissions under finite
+physical reach. Radio admission permits one bounded send alongside one
+physical operation without changing resource contention or manufacturing.
+Eligibility uses send tick-start positions; acceptance does not acknowledge
+delivery. Delayed pending and received messages are immutable world state,
+covered by snapshots, replay and transactional publication.
+
+Protocol version 4 projects only the recipient's inbox and own radio range.
+Standalone base and expedition software exchange heartbeats and reports,
+age last-known telemetry, detect missing contact and continue independently.
+The matched demonstration contrasts returning over remembered terrain with
+waiting indefinitely beyond coverage. Fallback is player code, and developer
+world/network diagnostics never become base knowledge.
+In the matched 40-tick trials, resilient software delivers two matter,
+recharges and reports a retained distant discovery; waiting software ends
+with two matter aboard and 11 energy but no delivery or restored contact.
+
+The 0.6 architectural concerns about resource fairness, external power,
+identity privacy, protocol migration and controller memory remain queued.
+Review of its fixed manufacturing composition adds a separate hardware-recipe
+follow-up; aggregate radio receive load and fleet heartbeat scheduling are
+also deferred. No combat, damage,
+automatic routing, remote deployment, durable persistence, server, frontend,
+multiplayer or untrusted-code isolation is established by this increment.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

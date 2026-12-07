@@ -60,15 +60,25 @@ Increment 0.6 — base, energy and resources:
 - [x] Demonstrate autonomous gathering with a return reserve and a stranded reckless expedition.
 - [x] Verify conservation, contention, allocation, filtering, replay and transactional failure.
 
-These increments establish local exploration, acquisition and expansion.
-Communication, combat and durable civilization progress remain future work.
+Increment 0.7 — communications and disconnected autonomy:
+
+- [x] Register typed finite-range Radio hardware with discoverable capability.
+- [x] Deliver bounded addressed messages through physical reach and delayed logical ticks.
+- [x] Allow one transmission alongside one physical action without weakening resource guarantees.
+- [x] Expose recipient-only protocol-v4 inboxes without topology, delivery acknowledgements or true remote state.
+- [x] Run independent base and expedition software with heartbeat loss detection and stale telemetry.
+- [x] Demonstrate onboard return fallback and a matched wait-for-contact failure.
+- [x] Preserve transport in snapshots, replay and whole-tick transactional publication.
+
+These increments establish local exploration, acquisition, expansion and
+physical communication with disconnected autonomy. Combat and durable
+civilization progress remain future work.
 
 Remaining First Contact increments (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
 | --- | --- |
-| 0.7 — Communication and disconnected autonomy | Base/unit messaging with simulated reach; local fallback continues on loss of contact; no magical telemetry or remote updates. |
 | 0.8 — Combat and component damage | A simple hostile encounter, explicit mixed-action policy, damage and capability loss; failure or retreat yields meaningful evidence. |
 | 0.9 — Persistence, replay and laboratory | Server cadence and restart recovery, durable records, filtered replay and matched-seed comparisons isolated from live state; CLI access and a minimal investigation backlog as needed for the loop. |
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
@@ -84,7 +94,8 @@ Continue Slice A with:
 - [x] Add physical bases and finite deposits to a headless world.
 - [ ] Add a simple hostile entity to the seeded terrain world.
 - [x] Extend component composition with extraction and cargo.
-- [ ] Add radio and an offensive capability.
+- [x] Add radio.
+- [ ] Add an offensive capability.
 - [x] Build on limited observations and validated actions with resource consumption.
 - [ ] Introduce component damage and capability loss.
 - [x] Ship one readable example controller that explores, gathers material and returns.
@@ -93,8 +104,8 @@ Continue Slice A with:
 ### Slice B — Persistence and autonomy
 
 - [ ] Add a server tick scheduler and durable state recovery across process restarts.
-- [ ] Deploy base and unit controllers; enforce information and radio boundaries.
-- [ ] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
+- [x] Deploy base and unit controllers; enforce information and radio boundaries.
+- [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.
 - [ ] Add repairs.
 - [ ] Record meaningful failures and expose a basic player backlog.
