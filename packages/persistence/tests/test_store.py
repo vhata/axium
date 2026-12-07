@@ -20,7 +20,7 @@ from axium_persistence import (
     advance,
 )
 from axium_persistence import store as store_module
-from axium_persistence.codec import JSON, canonical, obj, parse
+from axium_persistence.codec import JSON, canonical, decode_events, digest, hash_session, obj, parse
 from axium_rules import PreparedTick, Registry, RulesWorld
 from axium_rules.illustrative import make_registry as illustrative_registry
 from axium_rules.radio import RADIO, Radio, make_registry
@@ -407,3 +407,48 @@ def test_unsupported_controller_ruleset_fails_before_database_creation(tmp_path:
     with pytest.raises(PersistenceError, match="exact supported built-in"):
         Store.create(tmp_path / "session.sqlite", Session(simulation.snapshot(), ()), registry)
     assert not (tmp_path / "session.sqlite").exists()
+
+
+def test_rehashed_checkpoint_with_boolean_version_is_rejected(tmp_path: Path) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.advance(checkpoint=True)
+    with sqlite3.connect(path) as database:
+        payload = json.loads(
+            database.execute("SELECT payload FROM checkpoints WHERE tick=1").fetchone()[0]
+        )
+        payload["version"] = True  # Python equality would mistake this for version 1.
+        database.execute(
+            "UPDATE checkpoints SET payload=?,hash=? WHERE tick=1",
+            (canonical(payload), digest(payload)),
+        )
+    with pytest.raises(PersistenceError, match="checkpoint differs"):
+        Store.open(path, registry)
+
+
+@pytest.mark.parametrize("replacement_actor", [True, 1.0])
+def test_rehashed_events_must_equal_exact_authoritative_scalar_types(
+    tmp_path: Path, replacement_actor: JSON
+) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.advance()
+        committed = store.session
+    with sqlite3.connect(path) as database:
+        record = json.loads(
+            database.execute("SELECT payload FROM journal WHERE tick=1").fetchone()[0]
+        )
+        fields = record["events"][0]["fields"]
+        assert fields[1] == ["actor", 1]
+        fields[1][1] = replacement_actor
+        altered = replace(committed, previous_events=decode_events(record["events"], 1))
+        record["session_hash"] = hash_session(altered)
+        checksum = digest(record)
+        database.execute(
+            "UPDATE journal SET payload=?,hash=? WHERE tick=1", (canonical(record), checksum)
+        )
+        database.execute("UPDATE metadata SET head_hash=?", (checksum,))
+    with pytest.raises(PersistenceError, match="authoritative replay differs"):
+        Store.open(path, registry)

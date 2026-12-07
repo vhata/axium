@@ -357,7 +357,7 @@ class Store:
             result = simulation.step((inputs,))
             events = decode_events(record["events"], tick)
             if (
-                result.events != events
+                canonical(encode_events(result.events)) != canonical(record["events"])
                 or hash_snapshot(simulation.snapshot()) != record["snapshot_hash"]
             ):
                 raise PersistenceError("authoritative replay differs from committed history")
@@ -386,8 +386,8 @@ class Store:
                     raise PersistenceError("missing committed checkpoint")
                 text, checkpoint_hash = checkpoints[tick]
                 checkpoint = parse(text)
-                if digest(checkpoint) != checkpoint_hash or checkpoint != _checkpoint(
-                    session, pins
+                if digest(checkpoint) != checkpoint_hash or checkpoint_hash != digest(
+                    _checkpoint(session, pins)
                 ):
                     raise PersistenceError("checkpoint differs from verified history")
             prior = checksum
