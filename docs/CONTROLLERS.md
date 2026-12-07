@@ -4,8 +4,9 @@ The runtime executes trusted local software through a filtered JSON boundary.
 `axium-protocol` defines messages without importing engine or rules types.
 `axium-runtime` depends only on protocol and executes a configured command.
 The trusted rules adapter constructs observations and binds proposals; the
-[example coordinator](../examples/controller_grid.py) composes these with the
-existing kernel. There is no server, deployment endpoint or public management
+shared trusted `axium_persistence.session` coordinator composes these with
+the existing kernel. The [example](../examples/controller_grid.py) delegates
+to it, and [durable sessions](PERSISTENCE.md) add transactional storage. There is no server, deployment endpoint or public management
 API yet. Authoritative snapshots and registries remain trusted implementation
 objects.
 
@@ -60,8 +61,8 @@ controllers must agree on version 5 even for own-state-only requests.
 An incompatible response is `malformed_output`: no actions, old memory
 retained, and other instances continue. Snapshots require their original
 ruleset version (`grid-v3`, `resource-v1`, `radio-v1` or `combat-v1`
-for the current examples). Cross-version replay and durable migration are
-not implemented; compatibility policies for deployed civilizations remain
+for the current examples). Durable sessions use explicit versioned records and exact implementation
+checks. Cross-version replay and durable migration are not implemented; compatibility policies for deployed civilizations remain
 in [Docket](../TODO.md#needs-triage).
 
 The transport is UTF-8 JSON over stdin/stdout, one new subprocess per request.
@@ -266,7 +267,9 @@ cross-language state-hashing standard.
 Trusted host code creates `Software(identity, version, command)` and a
 `Deployment(entity_id, software, memory_json="null")`. Identity and version
 are explicit caller-provided provenance labels, not content hashes or verified
-builds. Commands are argv tuples, executed without a shell; use absolute paths
+builds. The durable entry point additionally pins supported standalone
+Python executable/script artifacts and refuses missing or changed software;
+see [durable software identity](PERSISTENCE.md#software-identity-and-restart). Commands are argv tuples, executed without a shell; use absolute paths
 for scripts and non-system executables. Updating software is an explicit new
 deployment value. Memory is reset unless the caller explicitly supplies the
 old memory. There is no remote deployment or ownership/authentication service.
@@ -324,8 +327,9 @@ and their approved projections, requiring an explicit conversion before
 another action can become controller-callable. Merely registering a trusted
 definition never grants protocol access. Public capabilities are selected explicitly rather than copied
 from the registry; camera views depend on operational typed hardware.
-Production orchestration still belongs to the future server; this increment
-keeps it in a small trusted executable example.
+Production scheduling and management still belong to the future server.
+The shared session module stages a single tick without storage I/O; the
+SQLite owner adds [durable publication](PERSISTENCE.md#transaction-boundary).
 
 The coordinator builds all observations from tick n, invokes deployments by
 ascending entity ID, preserves each response's action order, then prepares one
@@ -367,6 +371,8 @@ A Session contains the engine snapshot (including pending and received radio
 messages), active deployments with software versions and
 memories, and previous internal events needed to rebuild filtered outcomes.
 It supports trusted in-memory continuation with the same implementation.
+The persistence package serializes complete checkpoints and per-tick
+continuation values for recovery across processes.
 The demonstration returns prepared inputs so tests can replay world state and
 events without invoking controllers. Arbitrary software, scheduling and timeouts
 may be nondeterministic: deterministic simulation replay uses recorded accepted
@@ -374,8 +380,8 @@ inputs, never an assumption that controller reexecution reproduces them. Replay
 of later memory updates additionally needs recorded responses; a Session
 checkpoint restores memory for continuation at that point. Runtime diagnostics
 need separate host records, since responses omit crashes, timeouts and stderr.
-Durable records, cross-version compatibility, content-hash verification and
-recovery across host crashes remain undefined.
-
-The deferred [controller continuation records](../TODO.md#needs-triage) task
-captures the recovery, diagnostic and provenance questions for persistence work.
+The [persistence contract](PERSISTENCE.md) defines durable checkpoints,
+compact accepted-input records, invocation diagnostics, artifact pins and
+transactional restart behavior. It never reruns controllers to recover
+committed memory. Cross-version compatibility, broader artifact packaging
+and production lifecycle management remain deferred in [TODO](../TODO.md#needs-triage).

@@ -50,4 +50,8 @@ These are internal diagnostic structures, not a durable serialization format or 
 
 `simulation.snapshot()` captures the world, original seed, caller-supplied ruleset version and current RNG state. `Simulation.from_snapshot(snapshot, ruleset_version=..., transition=...)` resumes or forks this in-memory state; it rejects a different ruleset identifier. The caller must provide the same rule implementation: a matching string does not verify code identity. Snapshots share immutable world data by contract.
 
-Deterministic replay is scoped to the same Python runtime, rules implementation, initial state, seed and accepted input sequence. Python RNG helpers and rule code may change across versions; this increment makes no cross-version replay promise. In-memory snapshot objects are not a stable disk format. Durable journals, crash recovery, canonical state hashes and versioned storage schemas remain future work under D028.
+Deterministic replay is scoped to the same Python runtime, rules implementation, initial state, seed and accepted input sequence. Python RNG helpers and rule code may change across versions; this increment makes no cross-version replay promise. In-memory snapshot objects are not a stable disk format. The separate
+[persistence package](PERSISTENCE.md) implements versioned durable records,
+canonical hashes and transactional recovery for supported rules sessions.
+It uses this existing snapshot/transition seam without adding storage
+concerns or changing failure semantics in the kernel.

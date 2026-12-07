@@ -42,4 +42,27 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Milestone Zero, increment 0.8 adds component integrity, operational capability loss, component-directed attacks, explicit base protection, finite wreckage recovery and material-funded repair. Combat-v1 completes tick-start admitted operations before applying aggregate damage. Structural loss preserves the identity as nonblocking wreckage and retires its controller deployment; emitted messages survive sender loss, while delivery requires surviving receiver hardware. Protocol v5 exposes permitted own condition and camera-identifiable public hardware without private enemy state. Read docs/DEVELOPMENT.md, docs/KERNEL.md, docs/RULES.md, docs/SPATIAL.md, docs/SENSORS.md, docs/RESOURCES.md, docs/COMMUNICATIONS.md, docs/COMBAT.md and docs/CONTROLLERS.md for implemented contracts; run `bash scripts/check.sh` for local checks. The Python 3.12 uv workspace uses Ruff, mypy and pytest. The generic kernel remains unchanged. Controller execution is trusted local POSIX subprocesses, not a sandbox; the example coordinator commits world, transport, memory, lifecycle and outcomes together. Movement, resource contention and manufacturing retain their starting-state guarantees. Computational hardware, transferable inventories, routing, remote deployment, multiplayer ownership and durable storage remain future work. SQLite, FastAPI and Docker Compose are selected for later implementation. Keep authoritative state and registries inside trusted code. Continue with the smallest useful increment, not the full roadmap.
+Milestone Zero, increment 0.9a adds SQLite durable sessions and transactional
+restart recovery in `axium-persistence`. Shared session staging reuses the
+existing kernel and rules transitions. Versioned explicit codecs preserve
+world/RNG, allocator, integrity, wreckage, messages, active deployments,
+private memories and previous outcomes; compact accepted-input history
+replays without controllers. Durable software uses verified standalone
+Python artifacts, with missing/changed software stopping continuation.
+Read docs/PERSISTENCE.md for schema, hashes, transaction and recovery limits.
+Combat-v1 still completes tick-start admitted operations before aggregate
+damage, preserves structural remains and retires destroyed deployments.
+Protocol 5 retains filtered observations. Read docs/DEVELOPMENT.md,
+docs/KERNEL.md, docs/RULES.md, docs/SPATIAL.md, docs/SENSORS.md,
+docs/RESOURCES.md, docs/COMMUNICATIONS.md, docs/COMBAT.md and
+docs/CONTROLLERS.md for implemented contracts; run `bash scripts/check.sh`.
+The Python 3.12 uv workspace uses Ruff, mypy and pytest. The generic kernel
+remains unchanged. Controller execution is trusted local POSIX subprocesses,
+not a sandbox. Movement, resource contention and manufacturing retain their
+starting-state guarantees. Production coordination/scheduling (0.9b), player
+management (0.9c), historical projections (0.9d) and isolated laboratory
+execution (0.9e) remain proposed subsequent increments. FastAPI and Docker
+Compose are selected for later implementation. Computational hardware,
+transferable inventories, routing, remote deployment and multiplayer remain
+future work. Keep authoritative storage and registries inside trusted code.
+Continue with the smallest useful increment, not the full roadmap.

@@ -91,8 +91,9 @@ New observations and capabilities reflect the committed damage.
 Expected refusals preserve resources and RNG. Unexpected trusted failures
 discard the entire candidate tick, including damage, transport, allocation,
 outcomes and replacement controller memories. Accepted-input replay and
-in-memory snapshots use this same specialized transition; no general phase
-framework or durable record format is introduced.
+in-memory snapshots use this same specialized transition. The separate
+[persistence package](PERSISTENCE.md) stores durable sessions and accepted
+inputs without adding a general phase framework or another combat path.
 
 ## Structural loss, messages and recovery
 

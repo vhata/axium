@@ -2,7 +2,7 @@
 
 ## Setup and checks
 
-The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all four packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
+The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all five packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
 
 To select an existing Python 3.12 installation explicitly, run `bash scripts/setup.sh --python /path/to/python3.12`. Project commands then run inside `.venv` through uv.
 
@@ -25,7 +25,7 @@ uv run --no-sync ruff format .
 bash scripts/build.sh
 ```
 
-Tests import the installed packages, without a `PYTHONPATH` workaround. Pytest rejects unknown configuration/markers, treats warnings as errors and fails if no tests are collected. Ruff handles formatting and lint; mypy checks all packages, their tests, examples and workflow Python in strict mode. The test gate also runs the standard-library workflow regression suite in disposable Git repositories; use `bash scripts/test-workflow.sh` to run it alone. Engine and protocol have no runtime dependencies. Rules depends on engine and protocol; runtime depends only on protocol. Hypothesis is deferred until generated cases add value beyond the present explicit seed/trace tests.
+Tests import the installed packages, without a `PYTHONPATH` workaround. Pytest rejects unknown configuration/markers, treats warnings as errors and fails if no tests are collected. Ruff handles formatting and lint; mypy checks all packages, their tests, examples and workflow Python in strict mode. The test gate also runs the standard-library workflow regression suite in disposable Git repositories; use `bash scripts/test-workflow.sh` to run it alone. Engine and protocol have no runtime dependencies. Rules depends on engine and protocol; runtime depends only on protocol. Persistence composes all four and owns SQLite, durable codecs and the shared session staging seam. Hypothesis is deferred until generated cases add value beyond the present explicit seed/trace tests.
 
 Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <dependency>` and include the resulting `uv.lock` change. Run the full check script after changing dependencies. The build backend is separately pinned in the member's `pyproject.toml`; the workspace lock does not lock isolated build dependencies.
 
@@ -39,7 +39,7 @@ See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and
 
 ## Package responsibilities
 
-The four implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, and local subprocess execution. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
+The five implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, local subprocess execution and durable session recovery. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
 
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
@@ -47,7 +47,8 @@ The four implemented packages cover the kernel, trusted rules and their observat
 | `axium-rules` / `axium_rules` | Game state, components and trusted mechanics using engine contracts, plus explicit own-state, camera, local-contact and recipient-only radio protocol projection. Depends on engine and protocol; see [Rules](RULES.md). | Entities, movement, cameras, resources, manufacturing, radio, damage, combat, recovery, repair and trusted adapter implemented |
 | `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 5 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
-| `axium-server` / `axium_server` | Scheduling, authority, observation filtering, persistence and management transport; composes engine, rules and runtime. | Deferred |
+| `axium-persistence` / `axium_persistence` | Complete durable sessions, explicit codecs, ordered journal, checkpoint verification and transactional publication; composes engine, rules, protocol and runtime. Contains shared single-tick staging; see [Persistence](PERSISTENCE.md). | Implemented for supported built-in rules and pinned standalone Python software |
+| `axium-server` / `axium_server` | Production session ownership, scheduling and management transport; will compose existing authority, runtime and persistence. | Deferred |
 | `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
 | `axium-laboratory` / `axium_laboratory` | Isolated simulations, scenario batches and reports using engine/rules. | Deferred |
 | `axium-cli` / `axium_cli` | Command-line entry points for management and experiments. | Deferred |
@@ -56,7 +57,7 @@ The kernel's generic state/input parameters keep entity and action knowledge in 
 
 Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in [Sensors](SENSORS.md). Run
 `uv run --no-sync python -m examples.resource_grid` for the gathering,
-return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` is a trusted coordinator that composes the existing packages; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. A future server will own production orchestration; no server package is created for this example.
+return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` delegates trusted staging to `axium_persistence.session`; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. A future server will own production orchestration; no server package is created for this example.
 
 ## Current validation scope
 
@@ -78,7 +79,7 @@ pending and received snapshot continuation, accepted-input replay and
 Session rollback. Independent player tests cover heartbeat age, stale
 telemetry, remembered navigation, resource-aware fallback and reconnection.
 
-These are local synthetic contracts, not evidence of a balanced economy, durable recovery, arbitrary controller determinism, security isolation or cross-version replay. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
+These gameplay tests establish local synthetic contracts, not a balanced economy, arbitrary controller determinism, security isolation or cross-version replay. Durable recovery has separate process-boundary evidence below. Camera tests cover range, occlusion, boundaries, deterministic projection and hidden-state noninterference. Standalone exploration and integration tests cover remembered maps, absent hardware, shared sensory ticks and transactional rollback. Multiplayer permissions remain future mechanics. The separate illustrative label/counter rules remain sequential; the grid ruleset defines the documented movement policy, and resource-v1
 adds explicit tick-start admission for resource actions and spawning.
 Combat-v1 retains those guarantees while adding aggregate component damage,
 optional structural loss, explicit protection, finite recovery, repair and
@@ -86,3 +87,24 @@ receiver survival. Integration tests cover deployment retirement and continued
 autonomy after radio loss. Run `uv run --no-sync python -m examples.combat_grid`
 for the matched encounter and lethal lifecycle example; see [Combat](COMBAT.md).
 Mutable terrain, transferable hardware and computation loss remain future work.
+
+
+## Durable restart demonstration
+
+```bash
+uv run --no-sync python -m examples.persistence_grid
+```
+
+The demonstration owns temporary SQLite stores and uses the existing combat
+encounter. Separate Python processes commit, recover and continue the same
+controller deployments. It compares complete sessions with uninterrupted
+execution, verifies controller-free accepted-input replay and injects process
+termination before commit and after commit before publication. See
+[Persistence](PERSISTENCE.md) for storage, compatibility and failure semantics.
+This is developer validation, not a player CLI or historical query interface.
+
+Focused persistence tests cover strict codecs and hashes, journal ordering,
+corruption, transactions, unavailable software and recorded continuation;
+example integration tests exercise actual process restarts with pending radio,
+damage, retirement, material transfers and manufacturing allocation. The full
+gate includes this package's tests, strict typing and wheel/source builds.

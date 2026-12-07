@@ -184,6 +184,33 @@ recovered-code execution remain deferred. D068–D075 record the narrow
 implementation choices; remaining mutable-world and wider-scenario work
 remains in TODO and [Open questions](OPEN_QUESTIONS.md).
 
+## 0.9a — Durable persistence and transactional recovery
+
+[PR #9](https://github.com/vhata/axium/pull/9); D076–D080.
+
+SQLite stores complete operational checkpoints and an ordered compact
+accepted-input/event journal. Each logical tick commits world/RNG,
+controller continuation, diagnostics and deployment lifecycle before its
+session is published. Recovery verifies retained history without invoking
+controller software; exact implementation checks and pinned standalone
+Python artifacts distinguish replay from future autonomous continuation.
+
+The fresh-process demonstration reuses the guarded-deposit encounter with
+pending messages, damage, finite wreckage and retired controllers. It
+compares continued private memories and authoritative state against an
+uninterrupted run and exercises process termination before commit and after
+commit before publication. Focused tests cover malformed formats, hashes,
+ordering, rollback, software availability and manufacturing allocation.
+These are local process/SQLite tests, not disk-loss recovery, cross-version
+compatibility, hermetic software deployment or untrusted-code isolation.
+
+The proposed 0.9b–0.9e sequence separates production scheduling, player
+management, historical investigation and laboratory execution. First
+Contact's exit criteria are unchanged. The outstanding 0.8 architectural
+concerns about intact resource recovery, specialized hardware inspection,
+recoverable simulated computation and composed rulesets remain in TODO;
+none becomes a gameplay feature through operational persistence.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

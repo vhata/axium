@@ -83,9 +83,10 @@ Increment 0.8 — damage, combat and recovery:
 
 These increments establish local exploration, acquisition, expansion,
 physical communication, capability loss and recovery with autonomous
-controllers. Durable civilization progress remains future work.
+controllers. Increment 0.9a adds durable civilization progress and verified
+restart recovery using those same interactions.
 
-Remaining First Contact increments (proposed sequencing from the design
+First Contact increment sequence (proposed sequencing from the design
 reviews; adjust with evidence, not a claimable Docket queue):
 
 | Increment | Scope and acceptance target |
@@ -106,7 +107,8 @@ playable test. Implement and review one increment at a time. See
 
 Continue Slice A with:
 
-- [ ] Define durable storage formats and mutable-terrain interactions as those mechanics arrive; retain the documented combat admission policy.
+- [x] Define durable storage formats while retaining existing transition and combat admission policies.
+- [ ] Define mutable-terrain interactions as those mechanics arrive.
 - [x] Add physical bases and finite deposits to a headless world.
 - [x] Add a simple autonomous hostile encounter in a reproducible fixed world.
 - [x] Extend component composition with extraction and cargo.
@@ -119,7 +121,8 @@ Continue Slice A with:
 
 ### Slice B — Persistence and autonomy
 
-- [ ] Add a server tick scheduler and durable state recovery across process restarts.
+- [x] Recover complete authoritative sessions durably across process restarts.
+- [ ] Add production coordination, a live server and a tick scheduler (0.9b).
 - [x] Deploy base and unit controllers; enforce information and radio boundaries.
 - [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.

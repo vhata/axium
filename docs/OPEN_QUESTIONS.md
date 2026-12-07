@@ -4,7 +4,7 @@ Do not treat these as requirements. Resolve only the questions needed for the ne
 
 ## Before or during the remaining first slice
 
-- How should durable snapshot/journal schemas, canonical state hashes and cross-version replay work? In-memory snapshots and Sessions are not storage formats; retain the recorded action, transport and deployment boundaries.
+- How should future durable schema/rules/protocol migrations and cross-version replay work? [Persistence](PERSISTENCE.md) defines the current format, canonical hashes and same-implementation recovery; unsupported versions fail explicitly. Preserve recorded action, transport and deployment boundaries during any future migration.
 - What default live tick cadence should we use? World time pauses during downtime; laboratory execution is accelerated.
 - How should starting resources, power infrastructure and later upgrades evolve beyond the initial gathering, manufacturing and recovery loops? Their constants are demonstration choices, not permanent balance.
 - How should relays, radio power, interference, remote software updates and additional sensors extend current direct radio? Preserve recipient isolation and inference from messages rather than authoritative topology flags.

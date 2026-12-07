@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.8, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.9a, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -22,11 +22,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [TOOLING] `measure-world-validation-cost` — **Measure whole-world validation costs before changing its guarantees.**
   - Concern: The registry checks the entire world after successful actions.
   - Recommendation: Potential scaling bottleneck. Keep the correctness guarantees until measurements justify changing them.
-  - Source: User review of increment 0.2, 2026-12-05.
-
-- [DOCS] `design-compact-durable-action-records` — **Define durable action records without duplicating the complete starting world.**
-  - Concern: Prepared batches retain the full starting world.
-  - Recommendation: Fine for in-memory execution, but avoid duplicating complete world state in every durable journal record.
   - Source: User review of increment 0.2, 2026-12-05.
 
 - [DOCS] `consider-multiple-component-instances` — **Consider multiple instances of a component type when hardware composition needs them.**
@@ -52,12 +47,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Retain the simple representation now; reassess the state boundary when introducing gates and alternative topologies, without assuming every future world uses a square grid.
   - Source: User architectural review of increment 0.3, vhata/axium#1, 2026-12-05.
 
-- [DOCS] `define-controller-continuation-records` — **Define controller recovery and diagnostic records when durable persistence is introduced.**
-  - Concern: Accepted inputs replay authoritative state but do not reproduce instance memory or host diagnostics. In-memory Sessions retain memories and software labels, but no runtime diagnostics; retries can repeat external controller side effects.
-  - Recommendation: Specify checkpoints and response/diagnostic records, software provenance verification and retry semantics before claiming durable controller recovery. Do not rerun arbitrary controllers as a substitute for replaying recorded inputs.
-  - Related: `design-compact-durable-action-records`
-  - Source: Increment 0.4 implementation and independent review, D048–D050, 2026-12-06.
-
 - [TOOLING] `benchmark-controller-invocation-overhead` — **Benchmark the cost of launching controllers on every tick.**
   - Concern: A fresh subprocess is launched for every controller on every tick. This will become expensive, particularly in laboratory simulations.
   - Recommendation: Measure representative live and laboratory workloads before choosing an optimization.
@@ -68,10 +57,11 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Introduce concurrent execution while preserving shared tick-start observations and deterministic action resolution.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
 
-- [TOOLING] `promote-session-coordinator` — **Move session orchestration into an appropriate production package when implementing the server.**
-  - Concern: Core orchestration currently lives in `examples/controller_grid.py`.
-  - Recommendation: Promote the coordinator when the server needs it, preserving the existing authority boundary and world/memory commit semantics.
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+- [TOOLING] `build-production-session-coordinator` — **Own production sessions, live scheduling and management lifecycle.**
+  - Concern: Shared single-tick staging now lives in `axium_persistence.session`, and the SQLite owner durably commits complete sessions. Production session ownership, a live server and scheduling are still absent.
+  - Recommendation: Build the 0.9b coordinator around the existing staging and storage contracts. Preserve filtered observations, stale-owner protection, atomic world/memory/lifecycle commits and paused logical time during downtime; do not duplicate simulation transitions.
+  - Remaining from: `promote-session-coordinator`
+  - Source: User review of increment 0.4, vhata/axium#2; extraction and durable boundary implemented in increment 0.9a, vhata/axium#9, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
   - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission, attacks, recovery, repair and their permitted observations. Other future capabilities still need wire conversions and information policies.
@@ -79,11 +69,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Remaining from: `generalize-controller-action-adapters`
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064; combat portion by increment 0.8, D074, 2026-12-06.
 
-- [TOOLING] `verify-controller-artifact-identity` — **Verify the executable artifact associated with a controller deployment.**
-  - Concern: Software versions identify deployments but do not guarantee that the underlying executable has not changed.
-  - Recommendation: Eventually use immutable artifacts or content hashes to establish controller artifact identity.
-  - Related: `define-controller-continuation-records`
-  - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
+- [TOOLING] `package-controller-runtime-artifacts` — **Package complete immutable controller runtime artifacts for broader deployments.**
+  - Concern: Durable recovery pins the executable and standalone Python script bytes and fails closed when either changes. This does not capture arbitrary dependency/resource closures, a hermetic standard library, relocation or managed artifact installation.
+  - Recommendation: Extend artifact identity and availability only when richer controller packaging or deployment requires it. Preserve explicit compatibility failures and never substitute software based only on identity/version labels.
+  - Remaining from: `verify-controller-artifact-identity`
+  - Related: `handle-controller-protocol-evolution`
+  - Source: User review of increment 0.4, vhata/axium#2; supported standalone artifact pins implemented in increment 0.9a, vhata/axium#9, 2026-12-06.
 
 - [TOOLING] `profile-camera-observation-cost` — **Measure visibility projection costs before optimizing larger worlds.**
   - Concern: The simple camera implementation traces one ray per candidate cell and scans positioned entities; the coordinator also verifies next-tick projections before committing. Large maps and ranges could make trusted projection expensive.
@@ -98,7 +89,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [DOCS] `handle-controller-protocol-evolution` — **Define controller compatibility and migration policies before existing civilizations depend on stable protocols.**
   - Concern: The current protocol deliberately rejects older versions, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
   - Recommendation: Define supported-version lifetimes, upgrade or migration behavior, and treatment of controller memory and persisted records before promising compatibility across versions.
-  - Related: `define-controller-continuation-records`
+  - Related: `package-controller-runtime-artifacts`
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
 
 - [TOOLING] `evaluate-controller-memory-growth` — **Evaluate discovered-map memory growth against controller transport limits.**
@@ -141,7 +132,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
   - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
   - Recommendation: Add a focused player-software example using acknowledgements, bounded retries and message identifiers for deduplication under loss and controller failure. Keep reliability in legitimate radio messages and independent local memory rather than introducing a privileged mailbox or bypassing physical communication limits.
-  - Related: `coordinate-fleet-heartbeat-periods`, `define-controller-continuation-records`
+  - Related: `coordinate-fleet-heartbeat-periods`
   - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 
 - [TOOLING] `share-example-controller-utilities` — **Extract shared player-side navigation and mapping utilities when civilization software becomes a separate project.**

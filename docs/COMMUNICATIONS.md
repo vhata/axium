@@ -100,9 +100,10 @@ committed delivery. Empty ticks still progress and expire radio messages.
 Immutable pending and received tuples reside in authoritative world state.
 Snapshots preserve both, and accepted-input replay reproduces transport
 without rerunning controllers. A Session checkpoint additionally preserves
-each deployment's private memory for continuation. This is in-memory
-recovery under the same implementation, not durable or cross-version
-storage. The radio transition is a small ruleset-specific operation; it
+each deployment's private memory for continuation. The separate
+[persistence package](PERSISTENCE.md) commits this same state atomically
+with the tick and verifies it during process restart. Cross-version
+compatibility is not implied. The radio transition is a small ruleset-specific operation; it
 does not introduce a general scheduler or gameplay phase framework.
 
 ## Controller boundary

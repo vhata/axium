@@ -52,7 +52,7 @@ The UI is not a privileged channel into hidden state during normal play. Debug t
 
 ## Controller runtime
 
-The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. A small trusted example coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch. Rules depends on protocol for explicit conversion; the future server retains production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
+The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. The small trusted `axium_persistence.session` coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch; examples delegate to this same path. Rules depends on protocol for explicit conversion; the future server retains production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
 
 The implemented request exposes tick, own entity identity and position, explicit public capabilities, filtered previous outcomes, instance memory and optional component-granted camera observations of visible terrain and entities,
 permitted own condition and operational battery/cargo/storage, current
@@ -62,9 +62,9 @@ recipient-only radio messages. The base retains last-known reports in its
 own memory; no authority-provided remote connectivity or live telemetry
 is projected. Heartbeat loss and autonomous fallback are player software.
 Visible service labels never include remote inventory; remembered maps
-and resource-return policies remain player software. The host commits valid replacement memory even for rejected actions, retains old memory after controller failures, and publishes no world/message/memory/outcome changes after a failed trusted tick. Candidate simulation snapshots provide this transaction in the example. Destroyed compositions retire their active deployment and memory in the
+and resource-return policies remain player software. The host commits valid replacement memory even for rejected actions, retains old memory after controller failures, and publishes no world/message/memory/outcome changes after a failed trusted tick. Candidate simulation snapshots provide staging; the SQLite owner commits the complete tick before publishing it. Destroyed compositions retire their active deployment and memory in the
 same transaction. Earlier checkpoints are trusted artifacts, not player
-salvage. Software identities/versions are caller labels, not verified artifacts. Subprocess deadlines and diagnostics are host concerns outside the logical clock.
+salvage. Software identities/versions are caller labels. Durable deployments additionally pin supported executable/script bytes and fail explicitly if those artifacts are unavailable or changed. Subprocess deadlines and diagnostics are host concerns outside the logical clock.
 
 Initial interface: a versioned controller receives a bounded observation and returns one or more action intents. Explicit local memory may persist between ticks. A base controller receives only messages and observations available to the base; unit controllers retain local autonomy. A disconnected unit must continue without remote requests, unless its own software fails to handle the situation.
 
@@ -77,6 +77,19 @@ Keep civilization software logically independent from Axium implementation. The 
 ## Persistence, replay and observability
 
 Use periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics; D029 already specifies that logical time pauses during server downtime, without catch-up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
+
+The implemented [persistence package](PERSISTENCE.md) depends inward on
+engine, rules, protocol and runtime. It owns SQLite and explicit durable
+codecs; those packages do not import it. Its shared single-tick staging
+module is reused by both in-memory examples and durable sessions, keeping
+the kernel generic and using the existing rules transition. Scheduling,
+production session ownership and management transport remain 0.9b work.
+
+One tick atomically commits compact accepted inputs, ordered events,
+controller continuation and diagnostics, message state and any scheduled
+checkpoint. Recovery verifies hashes and replays accepted inputs without
+controller subprocesses. Version labels, source implementation identity,
+protocol and artifact identity are distinct compatibility checks.
 
 The Obelisk is a distinct player-facing archive, not a substitute for operational server backups or a database restore. Its snapshot contents and recovery semantics are gameplay decisions.
 
@@ -103,6 +116,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol and runtime packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite, FastAPI and Docker Compose remain selected for later increments, without dependencies or services in this foundation.
+The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime and persistence packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Docker Compose remain selected for later increments, without server dependencies or services.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.
