@@ -10,7 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import IO, cast
+from typing import IO, Never, cast
 
 type JSON = None | bool | int | float | str | list[JSON] | dict[str, JSON]
 type Object = dict[str, JSON]
@@ -50,11 +50,11 @@ def _safe_url(value: str) -> str:
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or any(ord(character) < 33 for character in value)
+        or any(not 33 <= ord(character) <= 126 for character in value)
     ):
         raise ClientError(
             "invalid_configuration",
-            "URL must be an HTTP(S) server URL without credentials or query",
+            "URL must be ASCII HTTP(S), without credentials or query; encode non-ASCII paths",
         )
     try:
         _ = parsed.port
@@ -70,6 +70,18 @@ def _safe_token(value: str | None) -> str | None:
         raise ClientError(
             "invalid_configuration", "Token must be nonempty printable ASCII without whitespace"
         )
+    return value
+
+
+def _reject_nonfinite(value: str) -> Never:
+    raise ValueError("nonfinite JSON number")
+
+
+def _read_json(stream: IO[bytes]) -> object:
+    value: object = json.load(stream, parse_constant=_reject_nonfinite)
+    # JSON escapes can represent isolated surrogates even when transport bytes
+    # are UTF-8. Reject values that cannot be rendered as Unicode JSON safely.
+    json.dumps(value, allow_nan=False, ensure_ascii=False).encode("utf-8")
     return value
 
 
@@ -106,7 +118,7 @@ class Transport:
             headers["Authorization"] = f"Bearer {self._token}"
         try:
             payload = None if body is None else json.dumps(body, allow_nan=False).encode("utf-8")
-        except (ValueError, TypeError, UnicodeError) as error:
+        except (ValueError, TypeError, UnicodeError, RecursionError) as error:
             raise ClientError(
                 "invalid_request", "Request must contain finite JSON values"
             ) from error
@@ -120,8 +132,14 @@ class Transport:
         except urllib.error.HTTPError as error:
             with error:
                 try:
-                    problem = json.load(error)
-                except (ValueError, UnicodeError, OSError, http.client.HTTPException):
+                    problem = _read_json(error)
+                except (
+                    ValueError,
+                    UnicodeError,
+                    OSError,
+                    http.client.HTTPException,
+                    RecursionError,
+                ):
                     problem = None
             code = problem.get("error") if isinstance(problem, dict) else None
             if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", code):
@@ -136,8 +154,14 @@ class Transport:
             ) from error
         try:
             with response:
-                result = json.load(response)
-        except (ValueError, UnicodeError, OSError, http.client.HTTPException) as error:
+                result = _read_json(response)
+        except (
+            ValueError,
+            UnicodeError,
+            OSError,
+            http.client.HTTPException,
+            RecursionError,
+        ) as error:
             raise ClientError(
                 "invalid_response", "Server returned an unreadable JSON response"
             ) from error

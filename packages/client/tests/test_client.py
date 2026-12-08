@@ -138,7 +138,19 @@ def test_redirects_are_not_followed_or_retried(endpoint: Endpoint) -> None:
     assert len(endpoint.requests) == 1
 
 
-@pytest.mark.parametrize("payload", [b"[]", b"not json", b'{"incomplete":'])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"[]",
+        b"not json",
+        b'{"incomplete":',
+        b'{"tick":NaN}',
+        b'{"tick":Infinity}',
+        b'{"value":"\\ud800"}',
+        b"[" * 2000 + b"]" * 2000,
+        b'{"value":"\xff"}',
+    ],
+)
 def test_malformed_success_is_an_explicit_protocol_error(
     endpoint: Endpoint, payload: bytes
 ) -> None:
@@ -202,6 +214,8 @@ def test_token_configuration_precedence_and_redaction(tmp_path: Path) -> None:
         "http://localhost?a=1",
         "http://localhost#fragment",
         "http://localhost:invalid",
+        "http://localhost/café",
+        "http://[",
     ],
 )
 def test_invalid_configuration_precedes_network(url: str) -> None:
