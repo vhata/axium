@@ -98,9 +98,9 @@ reviews; adjust with evidence, not a claimable Docket queue):
 | 0.9e — Isolated laboratory execution and matched-seed benchmarking | Compare software under equivalent controlled scenarios, isolated from live state and unavailable player knowledge. |
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
-The 0.9 sequence is proposed as independently reviewable increments. Only
-0.9a is implemented in the persistence change. These targets organize the
-remaining Slice A–C work below; they do not
+The 0.9 sequence is organized as independently reviewable increments.
+0.9a and 0.9b are implemented; 0.9c–0.9e remain proposed subsequent work.
+These targets organize the remaining Slice A–C work below; they do not
 replace the exit criteria or require all subsystems before a smaller
 playable test. Implement and review one increment at a time. See
 [Development history](DEVELOPMENT_HISTORY.md) for completed increment context.
@@ -122,7 +122,7 @@ Continue Slice A with:
 ### Slice B — Persistence and autonomy
 
 - [x] Recover complete authoritative sessions durably across process restarts.
-- [ ] Add production coordination, a live server and a tick scheduler (0.9b).
+- [x] Add production coordination, a live server and a tick scheduler (0.9b).
 - [x] Deploy base and unit controllers; enforce information and radio boundaries.
 - [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.

@@ -211,6 +211,89 @@ concerns about intact resource recovery, specialized hardware inspection,
 recoverable simulated computation and composed rulesets remain in TODO;
 none becomes a gameplay feature through operational persistence.
 
+## 0.9b — Production session coordination
+
+D081–D085; [operational contract and deployment](SERVER.md).
+
+The outer server runs one durable world independently of player presence.
+A dedicated owner thread serializes Store use, monotonic tick scheduling and
+operational commands. Pause and interval survive restart; slow ticks skip
+missed opportunities, and downtime never advances logical time. Interrupted
+ticks recover the durable head and pause for operator action. Trusted
+failures remain explicit rather than resetting or continually retrying.
+
+FastAPI exposes liveness, readiness, committed status and boundary-complete
+pause/resume/step/interval commands. It never exposes privileged history or
+controller memories. Explicit initialization copies verified standalone
+starter software into persistent data; Compose describes one non-root
+process with loopback exposure and a persistent volume. The fixed starter
+reuses gathering, charging and manufacturing with finite matter; new hardware
+is not automatically deployed.
+
+The real-process lifecycle demonstration ran the fixed `starter-v1` world,
+`combat-v1`, seed 11, protocol 5 and starter gather/manufacture software 3 on
+macOS 26.7.1 arm64 / Python 3.12.12. One 60.073-second accelerated sample
+(interval 0.1 seconds) committed 599 autonomous ticks; the complete exercise
+reached tick 611 across three server processes. It verified pause, exact
+single-step, resume, no downtime catch-up, matching complete-session hashes
+and private memories after restart, and missing-artifact failure without reset.
+Other repository validation was active on the same host.
+
+| Local starter measurement | Result |
+| --- | --- |
+| SQLite database size, initialization to final tick 611 | 28,672 to 9,863,168 bytes |
+| Final entities / active deployments | 4 / 2 |
+| Final controller memory, combined UTF-8 bytes | 2,486 |
+| Retained checkpoints, cadence five ticks | 123 |
+| Five early HTTP single-step completion samples | Median 65.911 ms; maximum 66.614 ms |
+| Final controller-free Store recovery | 1.563 seconds |
+| Process restart to ready during the exercise | 1.892 seconds |
+
+Step latency includes controller subprocesses, SQLite and HTTP; isolated SQL
+COMMIT latency was not measured. This is one small finite scenario and a
+short run, not a fleet workload or a long-lived storage bound.
+
+### Container lifecycle verification
+
+On December 8, 2026, the supplied Dockerfile built successfully and the
+Compose lifecycle passed on Colima: Docker Engine 29.5.2, Compose 5.8.1,
+Buildx 0.39.1, Ubuntu 24.04.4 Linux/arm64 and Python 3.12.12. The tested
+code revision was `385609c`; the image identifier was:
+
+```text
+sha256:85e6bf0b06e7855a32e9f92276c5a6c34d40a8c48254d47b77555c097b93ccc4
+```
+
+The disposable project `axium-09b-check-4befa2812c` used an override only
+for its unique image tag and an ephemeral loopback port. The Dockerfile,
+service command, non-root user, named-volume mount, health check and
+45-second shutdown grace were unchanged. No deployment fix was needed.
+
+| Container acceptance check | Observed result |
+| --- | --- |
+| Locked image build | All six workspace packages installed successfully. |
+| Non-root execution and fresh-volume permissions | Service and init processes ran as UID/GID 10001; `/data`, database and artifacts belonged to that user. Database mode was 0600 and copied scripts were 0400. |
+| Explicit initialization | Serving an empty volume failed without creating a database. Explicit `starter-v1`, seed 11 initialization created paused tick 0; a repeated init refused replacement. |
+| Autonomous ticking and controls | At a 0.1-second interval, pause held tick 4, single-step committed exactly tick 5, and resume progressed to tick 10. |
+| Container removal and recreation | `compose down` removed the container while retaining its volume. A new container recovered tick 10 with matching full-session, snapshot, origin and private-memory hashes, software argv and artifact bytes. |
+| Downtime | Two waits totaling at least 4.5 seconds exceeded the saved two-second interval; the committed world did not advance. The recreated service then resumed and reached tick 14. |
+| Health and failure recovery | Paused/running worlds were healthy. Removing a pinned script produced `software_unavailable`, HTTP readiness 503 and Docker unhealthy status while liveness stayed responsive. Restoring the exact bytes recovered a healthy paused world at tick 14 without reset. |
+| Graceful shutdown | Six Compose stops completed in 0.251–0.332 seconds with application-shutdown completion logs, no OOM kill and exit 143 from handled SIGTERM. |
+| Isolation and cleanup | Only the named test project, its containers/network, disposable civilization volume and unique image tag were removed; unrelated resources were preserved. |
+
+Continuity comparisons use authoritative session hashes and immutable
+artifact bytes. Operational settings are verified separately: an intentional
+pause legitimately changes SQLite file bytes without changing simulation
+state. This is real container/volume/process evidence on one local Colima
+host, not forced host-reboot, power-loss, cross-platform or unattended
+restart-policy acceptance. Service supervision, command idempotency and
+scheduler fairness remain separate TODOs.
+
+Player management, historical investigation and isolated laboratories remain
+0.9c–0.9e. The First Contact exit criteria remain unchanged. Durable-world
+upgrades, checkpoint-based fast recovery and representative storage-growth
+measurement remain queued; no compatibility check is weakened.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

@@ -6,8 +6,10 @@ The runtime executes trusted local software through a filtered JSON boundary.
 The trusted rules adapter constructs observations and binds proposals; the
 shared trusted `axium_persistence.session` coordinator composes these with
 the existing kernel. The [example](../examples/controller_grid.py) delegates
-to it, and [durable sessions](PERSISTENCE.md) add transactional storage. There is no server, deployment endpoint or public management
-API yet. Authoritative snapshots and registries remain trusted implementation
+to it, and [durable sessions](PERSISTENCE.md) add transactional storage.
+The [server](SERVER.md) provides operational controls and explicit trusted
+starter initialization; player deployment management remains deferred.
+Authoritative snapshots and registries remain trusted implementation
 objects.
 
 ## Run the demonstration
@@ -294,8 +296,9 @@ The deadline covers writing stdin, concurrently draining bounded stdout and
 stderr, and waiting for exit. A controller that never reads stdin or closes
 its pipes but continues running still times out. The runtime uses a monotonic
 host clock; this never advances simulation time. Instances currently execute
-sequentially, so a tick may take roughly the sum of their deadlines. There is
-no live scheduler or wall-clock catch-up policy.
+sequentially, so a tick may take roughly the sum of their deadlines. The live
+[server scheduler](SERVER.md#lifecycle-and-scheduler-policy) skips missed
+opportunities and never catches up world time after downtime.
 
 `request_limit`, `deadline_exceeded`, `output_limit`, `launch_failed`, `crashed`
 and `malformed_output` are invocation failures: no proposed actions, old memory
@@ -327,7 +330,8 @@ and their approved projections, requiring an explicit conversion before
 another action can become controller-callable. Merely registering a trusted
 definition never grants protocol access. Public capabilities are selected explicitly rather than copied
 from the registry; camera views depend on operational typed hardware.
-Production scheduling and management still belong to the future server.
+Production scheduling belongs to the outer [server](SERVER.md); player
+deployment management remains deferred.
 The shared session module stages a single tick without storage I/O; the
 SQLite owner adds [durable publication](PERSISTENCE.md#transaction-boundary).
 
@@ -383,5 +387,6 @@ need separate host records, since responses omit crashes, timeouts and stderr.
 The [persistence contract](PERSISTENCE.md) defines durable checkpoints,
 compact accepted-input records, invocation diagnostics, artifact pins and
 transactional restart behavior. It never reruns controllers to recover
-committed memory. Cross-version compatibility, broader artifact packaging
-and production lifecycle management remain deferred in [TODO](../TODO.md#needs-triage).
+committed memory. Cross-version compatibility and broader artifact packaging
+remain deferred in [TODO](../TODO.md#needs-triage). Production lifecycle
+management is provided by the server without changing controller semantics.

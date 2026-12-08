@@ -2,7 +2,7 @@
 
 ## Setup and checks
 
-The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all five packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
+The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all six packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
 
 To select an existing Python 3.12 installation explicitly, run `bash scripts/setup.sh --python /path/to/python3.12`. Project commands then run inside `.venv` through uv.
 
@@ -39,7 +39,7 @@ See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and
 
 ## Package responsibilities
 
-The five implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, local subprocess execution and durable session recovery. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
+The six implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, local subprocess execution, durable session recovery and operational serving. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
 
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
@@ -48,7 +48,7 @@ The five implemented packages cover the kernel, trusted rules and their observat
 | `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 5 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
 | `axium-persistence` / `axium_persistence` | Complete durable sessions, explicit codecs, ordered journal, checkpoint verification and transactional publication; composes engine, rules, protocol and runtime. Contains shared single-tick staging; see [Persistence](PERSISTENCE.md). | Implemented for supported built-in rules and pinned standalone Python software |
-| `axium-server` / `axium_server` | Production session ownership, scheduling and management transport; will compose existing authority, runtime and persistence. | Deferred |
+| `axium-server` / `axium_server` | Single owner thread, monotonic scheduling, operational FastAPI transport, explicit starter initialization and local process lifecycle; composes existing authority, runtime and persistence. See [Server](SERVER.md). | Implemented for one trusted local world/process |
 | `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
 | `axium-laboratory` / `axium_laboratory` | Isolated simulations, scenario batches and reports using engine/rules. | Deferred |
 | `axium-cli` / `axium_cli` | Command-line entry points for management and experiments. | Deferred |
@@ -57,7 +57,7 @@ The kernel's generic state/input parameters keep entity and action knowledge in 
 
 Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in [Sensors](SENSORS.md). Run
 `uv run --no-sync python -m examples.resource_grid` for the gathering,
-return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` delegates trusted staging to `axium_persistence.session`; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. A future server will own production orchestration; no server package is created for this example.
+return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` delegates trusted staging to `axium_persistence.session`; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. The server owns production orchestration around this same durable transition path.
 
 ## Current validation scope
 
@@ -108,3 +108,16 @@ corruption, transactions, unavailable software and recorded continuation;
 example integration tests exercise actual process restarts with pending radio,
 damage, retirement, material transfers and manufacturing allocation. The full
 gate includes this package's tests, strict typing and wheel/source builds.
+
+## Live service and lifecycle demonstration
+
+[Server](SERVER.md) documents explicit world initialization, local serving,
+Compose volumes, operational HTTP commands, pause and interval persistence,
+and failure recovery. Run `uv run --no-sync python -m examples.server_lifecycle`
+for a real local process demonstration and developer continuity checks.
+
+Server tests use controllable monotonic clocks and synchronization barriers
+for scheduling and races; HTTP tests check status-only schemas, responsive
+liveness, command completion and disconnect handling. The package adds
+FastAPI/Uvicorn runtime dependencies only at the outer server layer; core
+packages remain independent. `httpx2` is a development dependency for API tests.

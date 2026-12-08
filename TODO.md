@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.9a, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.9b, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -22,6 +22,22 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `define-service-restart-policy` — **Define unattended service behavior after host reboots and process failures.**
+  - Concern: Compose currently uses restart: "no". Manual restart preserves durable preferences, but service supervision after host or process failure has no unattended policy.
+  - Recommendation: Define and verify supervision behavior for host reboot, process crash, deliberate operator stop and a live but failed world. Preserve explicit pause and interrupted-tick recovery, avoid restart loops for corrupt or incompatible data, and document when operator intervention is required.
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
+- [TOOLING] `define-management-command-idempotency` — **Avoid duplicate consequential operations after uncertain HTTP responses.**
+  - Concern: Accepted commands continue after client disconnect, and repeated single-step requests each advance one tick. A lost response leaves the caller uncertain whether retrying would repeat the operation.
+  - Recommendation: Define operation identity and durable result/retry semantics for consequential management commands, including single-step, conflicting retries, server restart and result retention. Preserve serialized commit boundaries without claiming exactly-once network delivery.
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
+- [TOOLING] `evaluate-scheduler-command-fairness` — **Ensure management traffic cannot indefinitely starve autonomous world progression.**
+  - Concern: The coordinator selects queued commands before checking the tick deadline. A bounded queue limits outstanding requests but does not guarantee tick progress under sustained management traffic.
+  - Recommendation: Evaluate sustained command workloads and define a fair scheduling policy that preserves prompt pause/shutdown handling, command ordering and nonoverlapping committed ticks. Verify autonomous progress with controllable clocks and synchronization rather than relying on quiet-client demonstrations.
+  - Related: `define-management-command-idempotency`
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
 - [TOOLING] `support-checkpoint-based-fast-recovery` — **Separate routine startup from full historical verification.**
   - Concern: Opening a store replays all retained history from the origin and compares every checkpoint, so routine startup grows with civilization age despite having complete operational checkpoints.
   - Recommendation: Define recovery from a verified checkpoint and its journal tail, with full historical verification available as a separate operation. Specify the checkpoint trust and corruption-detection guarantees, preserve controller continuation and historical artifact bindings, and retain records needed for recovery or verification.
@@ -31,6 +47,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [TOOLING] `measure-persistent-world-storage-growth` — **Measure database growth, commit latency and recovery time under sustained execution.**
   - Concern: Every committed tick retains accepted inputs, events, controller continuation and diagnostics, alongside periodic complete checkpoints. Short fixed encounters do not establish storage cost or operational latency for a long-lived civilization.
   - Recommendation: Measure sustained runs with recorded tick counts, world/deployment sizes, controller-memory and message volumes, checkpoint cadence and runtime/storage environment. Report database growth, commit latency and startup/full-verification time before choosing compaction, retention or performance changes; do not discard required history to improve measurements.
+  - Evidence: Increment 0.9b adds a reproducible single-starter server lifecycle and measurement run; see docs/SERVER.md. This small local workload does not settle representative long-lived growth or retention policy.
   - Related: `support-checkpoint-based-fast-recovery`
   - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
 
@@ -76,12 +93,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Controllers currently execute sequentially. Many slow controllers could substantially delay a live tick.
   - Recommendation: Introduce concurrent execution while preserving shared tick-start observations and deterministic action resolution.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
-
-- [TOOLING] `build-production-session-coordinator` — **Own production sessions, live scheduling and management lifecycle.**
-  - Concern: Shared single-tick staging now lives in `axium_persistence.session`, and the SQLite owner durably commits complete sessions. Production session ownership, a live server and scheduling are still absent.
-  - Recommendation: Build the 0.9b coordinator around the existing staging and storage contracts. Preserve filtered observations, stale-owner protection, atomic world/memory/lifecycle commits and paused logical time during downtime; do not duplicate simulation transitions.
-  - Remaining from: `promote-session-coordinator`
-  - Source: User review of increment 0.4, vhata/axium#2; extraction and durable boundary implemented in increment 0.9a, vhata/axium#9, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
   - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission, attacks, recovery, repair and their permitted observations. Other future capabilities still need wire conversions and information policies.

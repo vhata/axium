@@ -1,0 +1,298 @@
+# Running a persistent world
+
+Increment 0.9b provides one trusted, self-hosted world in one server
+process. FastAPI serves operational controls; a dedicated owner thread
+opens SQLite, recovers the session and advances the existing persistence
+Store. Player presence has no effect on ticking. There is no player
+management API, browser UI, software upload or remote execution endpoint.
+
+## First start on macOS or Linux
+
+Install the Python 3.12 and uv prerequisites in [Development](DEVELOPMENT.md),
+then run from the checkout:
+
+```bash
+bash scripts/setup.sh
+uv run --no-sync python -m axium_server init \
+  --data-dir .local/world --scenario starter-v1 --seed 11 --interval 5
+uv run --no-sync python -m axium_server serve --data-dir .local/world
+```
+
+Initialization creates a new durable world and copies its trusted software
+into the data directory. It defaults to **paused**. Serving opens an existing
+world; it never initializes or repairs one. Repeating initialization cannot
+replace the database or an incomplete initialization. Choose a separate
+empty directory for another disposable world; preserve failed files for
+investigation before deliberately removing anything.
+
+In another terminal:
+
+```bash
+curl --fail http://127.0.0.1:8000/livez
+curl --fail http://127.0.0.1:8000/readyz
+curl --fail http://127.0.0.1:8000/status
+curl --fail -X POST http://127.0.0.1:8000/resume \
+  -H 'Content-Type: application/json' -d '{}'
+curl --fail -X POST http://127.0.0.1:8000/pause \
+  -H 'Content-Type: application/json' -d '{}'
+curl --fail -X POST http://127.0.0.1:8000/step \
+  -H 'Content-Type: application/json' -d '{}'
+curl --fail -X PUT http://127.0.0.1:8000/interval \
+  -H 'Content-Type: application/json' -d '{"seconds":5}'
+```
+
+Ctrl-C or SIGTERM stops the server gracefully. Start the same `serve`
+command to continue. Keep the data directory at its original absolute path:
+controller argv contains absolute artifact and interpreter paths. The
+application installation and interpreter must remain compatible as described
+under [Retaining a world](#retaining-a-world).
+
+## Operational API
+
+All mutations require JSON, including `{}` for commands without parameters.
+Unknown body fields, invalid types, nonfinite values and unsupported
+intervals return HTTP 422 with `{"error":"invalid_request"}`. The API schema
+is at `/openapi.json`. No interactive documentation UI is included.
+
+| Request | Completion and response |
+| --- | --- |
+| `GET /livez` | HTTP 200, `{"live":true}` while HTTP is responsive, including world failure. |
+| `GET /readyz` | The status object; HTTP 200 for safely running or paused worlds, 503 during initialization, shutdown or failure. |
+| `GET /status` | HTTP 200 with the most recently published operational status. |
+| `POST /pause` `{}` | Wait for any current tick to finish, persist pause and return the paused boundary status. |
+| `POST /resume` `{}` | Verify availability; on paused-to-running resume, persist the preference and schedule one interval later. Already running is unchanged. |
+| `POST /step` `{}` | Only while paused: wait for exactly one committed tick, remain paused, then return that boundary status. |
+| `PUT /interval` `{"seconds":5}` | Persist a changed interval at the serialized command boundary and reset the next running opportunity to now plus that interval. An unchanged value is a no-op. |
+
+The status object has exactly `state`, `committed_tick`, `tick_interval`,
+`tick_in_progress`, `error_code`, `recovery_required` and `ready`. The tick
+and interval may be null before recovery succeeds. `tick_in_progress` does
+not publish a candidate tick: `committed_tick` remains the previous durable
+head until commit succeeds. A response records its command's completion
+boundary; another queued command can subsequently change the world.
+
+Commands are synchronous acknowledgements, serialized in owner queue order.
+The bounded queue rejects excess pending work with HTTP 503.
+Concurrent steps while paused each request one tick. A step ordered after
+resume fails with HTTP 409. Requests rejected during initialization,
+shutdown or failure return HTTP 503. Operational errors have the shape
+`{"error":"stable_code"}`; host exceptions, paths and controller diagnostics
+are logged privately. An accepted command continues if the HTTP client
+disconnects. A timed-out client must inspect status before deciding whether
+to issue another step: repeated requests are distinct commands, without
+idempotency keys or exactly-once network delivery claims.
+
+Command conflicts use `world_not_paused` (409). Unavailable lifecycle states
+use `world_unavailable` (503), failures during a command use `world_failed`
+(503), and a full queue uses `command_queue_full` (503). Status failures use
+`initialization_required`, `invalid_initialization`, `world_in_use`,
+`software_unavailable`, `stale_owner`, `persistence_failure` or
+`transition_failure`. Inspect trusted process logs for the underlying cause.
+
+No route returns world snapshots, journal rows, entity rosters, controller
+memories, software paths, undelivered messages or developer diagnostics.
+These controls are operator privileges, independent of simulated radio
+connectivity. They do not grant a player remote unit observations or control.
+
+## Lifecycle and scheduler policy
+
+The explicit states are `initializing`, `running`, `paused`, `stopping`,
+`stopped` and `failed`. Readiness means the recovered world can safely
+advance when requested; paused worlds are ready. Liveness only means the
+process can respond. Initialization and retained-history verification happen
+on the owner thread, so a long recovery does not block liveness.
+
+Only that thread opens, uses and closes the Store and operational settings
+connection. HTTP handlers read an immutable status and enqueue commands;
+they never borrow a SQLite connection. All ticks and commands share one
+serialized lifecycle. The generic engine and logical simulation clock have
+no dependency on HTTP, threads or real time.
+
+Scheduling uses a monotonic clock and condition waits. The default interval
+is five seconds, a conservative development setting, not gameplay balance.
+The supported finite interval is 0.01 through 86400 seconds inclusive; the
+bounds prevent unusable timer arithmetic and accidental busy loops. Booleans
+and numeric strings are invalid. An initial running start or paused-to-running resume schedules its
+first tick one interval later. A slow tick runs to completion. Missed slots
+are skipped until the next strictly future cadence slot, with no queued
+catch-up ticks and no overlap. Changing interval resets the deadline at the
+command boundary; it does not interrupt an in-progress tick.
+
+Pause takes effect after an already executing tick commits or fails.
+On SIGTERM, Uvicorn first stops accepting new connections and drains active
+HTTP requests for up to 30 seconds. Already accepted commands and autonomous
+ticks can still finish during that drain. The ASGI lifespan then asks the
+coordinator to stop: it rejects new and queued work, finishes an admitted tick,
+and closes connections on their owning thread. The coordinator does
+not admit another tick after that stop boundary. To determine the final
+committed tick, wait until the process has exited. Forced termination can interrupt a
+controller, but recovery uses the Store's durable head and never repeats
+already committed world effects. Trusted controller filesystem/network side
+effects remain outside SQLite rollback.
+
+Operational settings live in a versioned `server_settings` table alongside
+the unchanged authoritative persistence tables. Pause and tick interval
+persist independently of wall time. Clean shutdown preserves the running
+or paused preference. A clean restart of a running world schedules from the
+new monotonic time; downtime contributes no simulation ticks.
+
+A durable in-progress marker is committed before invoking a tick and cleared
+after success. If a process dies before clearing it, startup first recovers
+the durable head and persists **paused**, even if that tick committed. This
+conservative interruption policy avoids automatic retry of uncertain work;
+inspect status and logs, then explicitly resume. Ordinary controller crashes
+retain the existing gameplay semantics: old instance memory and no proposals,
+while other controllers and the tick proceed.
+
+Trusted transition, database, artifact and stale-owner failures latch
+`failed`; the scheduler never loops over a failing tick. It closes and reopens
+the Store to establish the durable head before any further execution, retains
+failure status and attempts to persist pause. Repair the actual cause and
+restart using the original data. Startup with unresolved incompatibility or
+corruption stays failed and unready. If even recovery fails, the reported tick
+is null rather than a claim about an uncertain commit. No
+HTTP command resets a failed world or bypasses compatibility checks.
+
+## Ownership and trust
+
+The supported deployment has one process and one world on local storage.
+A lifetime advisory lock guards the canonical data directory; a competing
+owner fails before scheduling. Directory symlinks resolve to the same lease.
+The database must be a normal singly linked file: database symlinks and
+hardlinks are rejected to prevent alternate paths from bypassing ownership.
+The command launcher rejects multi-worker environment settings and starts
+one Uvicorn worker without reload. Store stale-head checks remain an
+additional guard against trusted tools that bypass the server lease. Never
+run an external mutating Store owner alongside the service. Filesystem
+replacement, network filesystems and distributed coordination are unsupported.
+Do not remove or replace a lock file while the service owns it.
+
+Only deploy trusted controllers. Subprocess limits and filtered observations
+are not a security sandbox. The operational API has no authentication and is
+intended for a trusted single-player machine; default binding is loopback.
+Do not publish the port to an untrusted network. No cloud infrastructure,
+external database, task queue or paid service is needed.
+
+## Starter world
+
+`starter-v1` uses the existing `combat-v1` registry and protocol 5 with default
+simulation seed 11. Its fixed 15 by 15 terrain has a home clearing and eastward
+corridor. A protected stationary base has a range-two camera, capacity-40
+storage, rate-six charger and fabricator. One worker starts at home with
+walking, range-two camera, capacity-24 charged battery, capacity-four cargo,
+extractor and Structure. A finite 30-matter deposit lies east of home.
+
+The standalone `starter-gather` version 3 and `starter-manufacture` version 3
+deployments use programs bundled byte-for-byte from the existing examples. The gatherer uses legitimate
+home instructions, filtered observations and private map/return-energy
+memory; the base is instructed to manufacture at most one additional unit.
+Initialization copies the packaged scripts to persistent artifacts and records
+scenario, seed and software identities. Store pins verify executable/script
+bytes before continuation. Serving never updates those files from the image.
+
+This small scenario demonstrates exploration, extraction, return, charging,
+material delivery and manufacturing. Resources are finite; it is not an
+endless economy or a balanced game. The manufactured unit has no deployment
+and remains idle. There is no automatic remote software installation, combat
+encounter, radio coordination or new gameplay policy in this starter.
+Broader deployment management belongs to 0.9c.
+
+## Docker Compose
+
+Docker with the Compose plugin is required for these commands. Run them from
+the checkout. The image installs locked Python 3.12 workspace dependencies;
+the service runs as a non-root user with one process and stable paths.
+
+```bash
+docker compose build
+docker compose run --rm axium init --data-dir /data \
+  --scenario starter-v1 --seed 11 --interval 5
+docker compose up -d
+docker compose ps
+docker compose logs --tail 100 axium
+curl --fail http://127.0.0.1:8000/status
+```
+
+Resume with the API command above. The Compose port is bound to
+`127.0.0.1:8000`. A persistent named volume mounted at `/data` holds the
+SQLite database, operational settings and copied deployment artifacts.
+Mutable data is outside the image; application and interpreter paths remain
+stable across container restarts. The health check uses readiness, so an
+operational failure leaves a running but unhealthy container for inspection.
+A paused world is healthy. The shutdown grace period permits the normal
+starter's bounded invocations to complete; larger rosters or slow storage
+may need a longer operator-configured grace period.
+
+```bash
+# Stop without deleting civilization data:
+docker compose stop
+# Start the same containers and data:
+docker compose start
+# Gracefully stop and restart against the same volume:
+docker compose restart
+# Remove containers and network, preserving the named volume:
+docker compose down
+# Destructive: remove the civilization's persistent volume too:
+docker compose down --volumes
+```
+
+Deleting the volume deletes the civilization, memories and pinned scripts.
+Initialization after deletion creates a new world; stopping and restarting
+containers does not. Back up the entire data directory/volume while stopped,
+including artifacts, using a consistent filesystem copy. Preserve the original
+application image as well; a database-only backup is insufficient for future
+controller execution.
+
+After stopping the service, obtain trusted offline tick and session-hash
+diagnostics with:
+
+```bash
+docker compose run --rm axium inspect --data-dir /data
+```
+
+This refuses to inspect through an active server ownership lease. Use the
+session hash and pinned artifact bytes to compare civilization continuity;
+changing pause or interval settings can legitimately change database file
+bytes. Keep these developer diagnostics separate from player observations.
+
+The supplied image and retained-volume lifecycle were
+[validated on local Colima Linux/arm64](DEVELOPMENT_HISTORY.md#container-lifecycle-verification),
+including non-root ownership, healthy/unhealthy transitions, container
+recreation and unchanged downtime. In that image a handled SIGTERM produces
+exit 143 after `Application shutdown complete.`; that exit code alone does
+not imply a failed graceful shutdown. Retain shutdown logs and verify the
+durable head when investigating an interrupted stop.
+
+## Retaining a world
+
+The strict 0.9a compatibility contract remains in force. Recovery verifies the
+original implementation fingerprint and replays retained history from origin.
+A new development image can be incompatible even when schema and ruleset
+labels are unchanged. Preserve the original image/interpreter, package source
+bytes, artifact bytes and absolute paths when retaining a world. Do not rebuild
+or pull a different image as an implicit world upgrade. No migration,
+compaction, history truncation or fast recovery is implemented here.
+
+An arbitrary earlier 0.9a database also lacks the server operational settings;
+serving does not invent them. Supported worlds are explicitly initialized by
+this server version. The queued `define-durable-world-upgrade-policy`,
+`support-checkpoint-based-fast-recovery` and
+`measure-persistent-world-storage-growth` concerns remain open. Small starter
+measurements do not resolve long-lived storage or upgrade policy.
+
+## Executable verification
+
+```bash
+uv run --no-sync python -m examples.server_lifecycle
+```
+
+This developer demonstration runs real server processes and HTTP commands in
+an owned temporary directory. It checks autonomous progression, paused
+stability, exact single-step, resume, shutdown, unchanged downtime and restart
+against the same data. Privileged offline Store inspection compares complete
+session hashes and private memories, then a missing artifact demonstrates
+failure without reset. Those diagnostics are never exposed over HTTP.
+Measurements identify sample duration and workload; they do not establish
+fleet-scale performance or general storage bounds. See
+[Development history](DEVELOPMENT_HISTORY.md#09b--production-session-coordination)
+for the recorded validation and its limits.

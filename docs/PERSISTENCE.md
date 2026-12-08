@@ -3,7 +3,8 @@
 `axium_persistence` is trusted implementation code. It stores a complete
 single authoritative session in SQLite and resumes its logical clock from
 the last committed tick. Server downtime does not advance world time.
-There is no live scheduler, server endpoint or player query interface.
+The outer [server](SERVER.md) supplies live scheduling and operational controls.
+Persistence exposes no player query interface.
 
 ## Dependency direction
 
@@ -121,6 +122,11 @@ permissions and refuses to replace any existing file, including an empty one.
 A failed initial creation can leave an empty/incomplete file; it is not a
 recoverable session and must be handled explicitly by the operator. No
 migration or automatic repair rewrites damaged history.
+
+The server adds its own versioned operational settings table during explicit
+world initialization. That table persists pause, interval and an in-progress
+marker; it does not change the authoritative three-table schema or journal.
+The server serializes those settings and Store use on one owner thread.
 
 ## Canonical encoding and compatibility
 

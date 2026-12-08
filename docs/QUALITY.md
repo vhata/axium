@@ -87,8 +87,9 @@ Hook timing and scratch-commit evidence belong in the change's review record.
 
 Toolchain inputs are `.python-version`, `pyproject.toml`, `uv.lock` and the
 pinned build backends. CI pins uv to the supported version and reads the
-project's Python selection. All five packages have no third-party runtime
-dependencies; workspace dependencies follow the documented boundaries.
+project's Python selection. The five core packages have no third-party runtime dependencies. The server
+adds FastAPI/Uvicorn at the outer boundary; HTTP tests use httpx2. Workspace
+dependencies follow the documented boundaries.
 
 ## Test policy
 
@@ -144,6 +145,18 @@ The review ledger is enabled but empty; the first full codebase review is a
 separate task. `review-due.sh` may therefore report that a full review is due.
 A failing main run is investigated and fixed/reverted or recorded as P1 the
 same day (P0 if release-blocking); a green local run is not hosted recovery.
+
+## Server validation
+
+The server gate includes deterministic clock/barrier tests for cadence,
+skipped opportunities, serialized commands and shutdown, plus real Store
+failures, artifact availability, ownership and restart continuity. Operational
+HTTP tests enforce response allowlists, request validation, liveness/readiness
+and asynchronous waiting. Run `uv run --no-sync python -m examples.server_lifecycle`
+for actual subprocess serving and restart evidence. For container changes,
+validate the Docker build and Compose initialization/restart where Docker is
+available; a local process demonstration does not establish container runtime
+behavior. Record unavailable tooling explicitly.
 
 ## GitHub settings
 
