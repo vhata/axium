@@ -50,6 +50,31 @@ flowchart TD
 
 The UI is not a privileged channel into hidden state during normal play. Debug tooling for game developers is distinct from the player interface. Enforce observation permissions on the server, not merely by hiding fields in the client. Controller-to-base messaging is subject to simulated communication constraints. Distinguish simulation execution location from logical location: a unit controller can run on a server while receiving only onboard observations.
 
+### Implemented package boundaries (0.9c)
+
+The arrows below mean imports/dependencies, not separate services.
+The independent client communicates with the server only over HTTP.
+
+```mermaid
+flowchart TD
+  Client[axium_client] -. HTTP .-> Server[axium_server]
+  Server --> Persistence[axium_persistence]
+  Server --> Rules[axium_rules]
+  Server --> Protocol[axium_protocol]
+  Server --> Runtime[axium_runtime]
+  Persistence --> Engine[axium_engine]
+  Persistence --> Rules
+  Persistence --> Runtime
+  Persistence --> Protocol
+  Rules --> Engine
+  Rules --> Protocol
+  Runtime --> Protocol
+```
+
+The planned laboratory and spectator are not implemented packages.
+A civilization source repository is distinct from these implementation
+packages; it uses legitimate client and controller interfaces.
+
 ## Controller runtime
 
 The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. The small trusted `axium_persistence.session` coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch; examples delegate to this same path. Rules depends on protocol for explicit conversion; the server owns production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.

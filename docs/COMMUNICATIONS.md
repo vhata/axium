@@ -106,6 +106,38 @@ with the tick and verifies it during process restart. Cross-version
 compatibility is not implied. The radio transition is a small ruleset-specific operation; it
 does not introduce a general scheduler or gameplay phase framework.
 
+### Message lifetime at a glance
+
+```mermaid
+flowchart LR
+  A["Observation n: propose send"] --> B["Commit n+1: pending"]
+  B --> C["Commit n+2: recipient inbox"]
+  C --> D["Commit n+3: expired"]
+```
+
+Eligibility uses send-start geometry; combat adds the surviving receiver
+check at delivery. A locally accepted send is not a delivery acknowledgement.
+See [Combat](COMBAT.md) for damage semantics.
+
+### Why disconnected autonomy matters
+
+```mermaid
+flowchart TD
+  A[Base exchanges reports with expedition] --> B[Expedition leaves physical radio reach]
+  B --> C[Base ages last known report]
+  B --> D[Onboard software misses heartbeats]
+  D --> E[Wait for contact]
+  D --> F[Return using remembered terrain]
+  E --> G[Operational deadlock if moving is needed to reconnect]
+  F --> H[Physical reach restored]
+  H --> I[Delayed messages restore knowledge]
+```
+
+This is a conceptual rendering of the matched experiment below, not
+authoritative connectivity supplied to controllers. The waiting unit is
+still powered and able to move. Its failure is a software policy failure,
+not an engine-imposed defeat.
+
 ## Controller boundary
 
 [Protocol version 5](CONTROLLERS.md) exposes own radio range and only that

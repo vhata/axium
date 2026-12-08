@@ -160,6 +160,24 @@ corruption stays failed and unready. If even recovery fails, the reported tick
 is null rather than a claim about an uncertain commit. No
 HTTP command resets a failed world or bypasses compatibility checks.
 
+### Owner thread and HTTP boundary
+
+```mermaid
+flowchart TD
+  H[HTTP event loop] -->|Read immutable status| S[Published status]
+  H -->|Enqueue commands| Q[Bounded FIFO queue]
+  Q --> O[Dedicated owner thread]
+  O --> T[Scheduler and shared transition]
+  T --> P[Persistence Store and SQLite]
+  P -->|Committed head| O
+  O --> S
+```
+
+Only the owner touches storage and executes controllers. Slow operations
+do not block the HTTP event loop. A missed monotonic deadline is skipped,
+not accumulated as catch-up work. Management traffic gets a bounded burst
+before an overdue tick; a front-of-queue pause and shutdown retain priority.
+
 ## Ownership and trust
 
 The supported deployment has one process and one world on local storage.
