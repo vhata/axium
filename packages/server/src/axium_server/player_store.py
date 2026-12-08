@@ -266,7 +266,9 @@ class PlayerStore:
             finally:
                 if os.path.lexists(temporary):
                     os.unlink(temporary)
-            _sync_directory(self._artifacts)
+        # A verified orphan may come from a crash after rename but before
+        # directory sync. Retry must establish name durability before catalog.
+        _sync_directory(self._artifacts)
         row = (info.identity, info.version, info.sha256, info.memory_schema, path.name)
         with self._connection:
             self._connection.execute(

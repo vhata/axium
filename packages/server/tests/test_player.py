@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from axium_persistence import OperationReceipt, Store, hash_session, hash_snapshot
 from axium_rules.combat import make_registry
+from axium_server import player_store as metadata_module
 from axium_server.app import create_app
 from axium_server.coordinator import Coordinator
 from axium_server.models import OperationError
@@ -495,5 +496,33 @@ os._exit(72)
         path = tmp_path / "artifacts" / (result.sha256 + ".py")
         assert path.read_bytes() == COUNTER and path.stat().st_nlink == 1
         assert metadata.publish(publication()) == result
+    finally:
+        metadata.close()
+
+
+def test_retained_orphan_directory_is_synced_before_catalog_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize(tmp_path)
+    digest = hashlib.sha256(COUNTER).hexdigest()
+    (tmp_path / "artifacts" / (digest + ".py")).write_bytes(COUNTER)
+    order: list[str] = []
+    original = metadata_module._sync_directory
+
+    def sync(path: Path) -> None:
+        original(path)
+        order.append("sync")
+
+    monkeypatch.setattr(metadata_module, "_sync_directory", sync)
+    metadata = PlayerStore(tmp_path)
+    try:
+        metadata._connection.set_trace_callback(lambda statement: order.append(statement))
+        metadata.publish(publication())
+        insertion = next(
+            index
+            for index, item in enumerate(order)
+            if item.startswith("INSERT INTO player_software")
+        )
+        assert order.index("sync") < insertion < order.index("COMMIT")
     finally:
         metadata.close()
