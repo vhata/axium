@@ -14,6 +14,7 @@ observations available to your units.
 
 *Conceptual illustration, not a live map. Local observations and delivered
 reports establish knowledge; they do not reveal the complete world.*
+[Open the illustration at full size](assets/civilization-loop.svg).
 
 ## Start with a small civilization
 

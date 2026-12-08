@@ -83,7 +83,7 @@ Install Python 3.12 and uv 0.12.17 as described in
 # Prepare canonical sources and build a strict static site:
 bash scripts/docs-build.sh
 
-# Preview on this machine at http://127.0.0.1:8001:
+# Preview on this machine at http://127.0.0.1:8001/axium/:
 bash scripts/docs-serve.sh
 
 # Run the standalone documentation validation:
@@ -132,6 +132,15 @@ Search and interactive diagram rendering need JavaScript; the prose, code
 and ordinary navigation are static HTML. Repository links do not fetch live
 GitHub statistics.
 
+Mermaid 12.4.1 and its MIT license are pinned by URL, byte length and SHA-256
+in `scripts/docs-assets.json`. An uncached build downloads and verifies them
+into `.cache/docs-vendor/`, then includes those unchanged assets in the site.
+Later builds reverify the cache. A mismatch fails with a diagnostic rather
+than accepting changed bytes. Diagram pages load the local renderer; the home page avoids that large
+script. A missing local asset cannot silently fall
+back to Zensical's floating CDN version. Fonts, search and diagram rendering
+need no external requests when browsing the built site over HTTP.
+
 ### Generator choice
 
 | Candidate | Fit for this repository |
@@ -140,11 +149,11 @@ GitHub statistics.
 | [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/changelog/) | Not selected for a new site: upstream has announced maintenance ending May 5, 2027. |
 | [Sphinx with MyST](https://www.sphinx-doc.org/en/master/usage/markdown.html) | A credible alternative if generated API references, cross-project references or PDF publishing become central; those needs do not justify its additional authoring configuration here. |
 
-Zensical is still developing. Its current search is English-only, and
-arbitrary MkDocs plugins are not supported. Its `docs_dir` cannot be the
-repository root; include processing does not rewrite relative links.
-The small generated source projection makes those constraints explicit
-without maintaining duplicate documents. See upstream
+Zensical is still developing. Its search interface currently uses English;
+searching multilingual content is supported. Arbitrary MkDocs plugins are
+not supported, and include processing does not rewrite relative links.
+The generated source projection explicitly selects published content and
+maps repository paths to site paths without maintaining duplicate documents. See upstream
 [search](https://zensical.org/docs/setup/search/),
 [configuration](https://zensical.org/docs/setup/basics/#docs_dir) and
 [plugin compatibility](https://zensical.org/docs/compatibility/mkdocs/plugins/).

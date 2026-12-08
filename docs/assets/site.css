@@ -9,6 +9,7 @@
 }
 [data-md-color-scheme="slate"] {
   --md-primary-fg-color: #6ed7c2;
+  --md-primary-bg-color: #10212b;
   --md-accent-fg-color: #a0eddf;
 }
 .md-typeset h1 { font-weight: 650; letter-spacing: -0.035em; }
@@ -17,13 +18,13 @@
 .md-typeset .md-button { margin: 0.25rem 0.4rem 0.25rem 0; }
 .md-typeset a:focus-visible,
 .md-header a:focus-visible,
-.md-header button:focus-visible {
+.md-header button:focus-visible,
+.md-typeset .mermaid:focus-visible {
   outline: 3px solid var(--md-accent-fg-color);
   outline-offset: 3px;
 }
 /* Wide diagrams scroll instead of shrinking text below legibility. */
 .md-typeset .mermaid { overflow-x: auto; }
-.md-typeset .mermaid svg { min-width: 36rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
