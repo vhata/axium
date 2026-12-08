@@ -242,9 +242,11 @@ Retain carries forward the factory's private counter without disclosing it.
 Both versions declare the same memory-schema label because this edit did
 not change their memory format. That label is your compatibility assertion,
 not an automatic migration. Version 2 counts its successful manufacture
-on the next tick and stops at one unit. The new unit has no controller yet;
-installing the supplied patrol is a separate next step in the
-[extended civilization workflow](../civilization-starter/README.md).
+on the next tick and stops at one unit. The new unit has no controller yet.
+To explore patrol installation, run the
+[extended civilization workflow](../civilization-starter/README.md) with
+its own fresh paused world and a fresh, unedited source copy. That
+demonstration requires tick zero.
 
 ## Run continuously, pause and restart
 
