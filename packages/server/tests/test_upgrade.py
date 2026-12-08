@@ -670,7 +670,9 @@ def test_private_invalid_metadata_is_redacted_from_cli_diagnostics(
     assert not destination.exists() and tree_hashes(bundle) == before
 
 
-@pytest.mark.parametrize("change", ["receipts", "historical-pin", "memory", "owned", "initial"])
+@pytest.mark.parametrize(
+    "change", ["receipts", "historical-pin", "memory", "owned", "initial", "source-lineage"]
+)
 def test_rehashed_target_origin_cannot_drop_source_continuity(
     bundle: Path, tmp_path: Path, change: str
 ) -> None:
@@ -695,6 +697,8 @@ def test_rehashed_target_origin_cannot_drop_source_continuity(
             initial["session"]["deployments"][-1]["memory_json"] = "null"
         elif change == "owned":
             player["owned"].remove(4)
+        elif change == "source-lineage":
+            config["migration"]["source"]["origin_hash"] = "a" * 64
         else:
             player["initial"].pop()
         checksum = digest(initial)
@@ -702,7 +706,10 @@ def test_rehashed_target_origin_cannot_drop_source_continuity(
         connection.execute(
             "UPDATE checkpoints SET payload=?,hash=?", (canonical(initial), checksum)
         )
-        connection.execute("UPDATE metadata SET origin_hash=?,head_hash=?", (origin, origin))
+        connection.execute(
+            "UPDATE metadata SET config=?,origin_hash=?,head_hash=?",
+            (canonical(config), origin, origin),
+        )
         player["origin_hash"] = origin
         connection.execute(
             "UPDATE player_config SET payload=?,hash=?",
