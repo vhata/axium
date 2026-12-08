@@ -8,6 +8,30 @@
     if (typeof window.mermaid === "undefined" || window.mermaid instanceof Element) {
       const unavailable = () => { throw new Error("Pinned Mermaid asset unavailable"); };
       window.mermaid = { initialize: unavailable, render: unavailable };
+    } else {
+      // Preserve the theme's options while keeping labels at their natural size.
+      const initialize = window.mermaid.initialize.bind(window.mermaid);
+      window.mermaid.initialize = (options = {}) => initialize({
+        ...options,
+        flowchart: { ...options.flowchart, useMaxWidth: false },
+        sequence: { ...options.sequence, useMaxWidth: false },
+      });
+      const render = window.mermaid.render.bind(window.mermaid);
+      window.mermaid.render = async (...args) => {
+        const result = await render(...args);
+        return {
+          ...result,
+          bindFunctions: (root) => {
+            // Zensical replaces the source with a closed shadow host before this.
+            if (root instanceof ShadowRoot) {
+              root.host.setAttribute("tabindex", "0");
+              root.host.setAttribute("role", "region");
+              root.host.setAttribute("aria-label", "Diagram; scroll horizontally when needed");
+            }
+            return result.bindFunctions?.(root);
+          },
+        };
+      };
     }
   </script>
   {{ super() }}
