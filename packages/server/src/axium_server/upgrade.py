@@ -331,6 +331,9 @@ def verify_retained_upgrade(directory: Path, store: Store) -> None:
         "retained archive",
     )
     bundle = read_bundle(history)
+    declared_source = cast(dict[str, JSON], bundle.payload["source"])
+    for name in source.keys() - {"archive_sha256", "handoff_hash"}:
+        equal(source[name], declared_source[name], "retained source provenance " + name)
     expected_session, expected_pins = _relocate(bundle, directory)
     connection = sqlite3.connect((directory / "world.sqlite3").as_uri() + "?mode=ro", uri=True)
     try:
