@@ -353,6 +353,15 @@ def verify_retained_upgrade(directory: Path, store: Store) -> None:
         source_config = cast(dict[str, JSON], original["config"])
         for field in ("home_entity_id", "initial"):
             equal(current[field], source_config[field], "migrated " + field)
+        catalog = {
+            (row[0], row[1]): list(row)
+            for row in connection.execute(
+                "SELECT identity,version,sha256,memory_schema,filename,hash FROM player_software"
+            )
+        }
+        for value in array(original["catalog"]):
+            row = array(value)
+            equal(cast(JSON, catalog.get((row[0], row[1]))), row, "retained immutable catalog")
     finally:
         connection.close()
 
