@@ -6,10 +6,11 @@ import argparse
 import hashlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from scripts.docs_prepare import (
     STAGING,
@@ -19,6 +20,7 @@ from scripts.docs_prepare import (
     preview_address,
     rewrite_markdown,
     rewrite_url,
+    serve,
     snapshot,
     source_map,
     vendor_content,
@@ -360,6 +362,43 @@ class DocumentationProjectionTests(unittest.TestCase):
         original = snapshot(self.root)
         self.asset_manifest()
         self.assertNotEqual(snapshot(self.root), original)
+
+    def test_preview_restarts_and_reaps_child_after_theme_or_config_changes(self) -> None:
+        for changed_path in ("docs/theme/main.html", "zensical.toml"):
+            with self.subTest(changed_path=changed_path):
+                first = MagicMock(spec=subprocess.Popen)
+                first.wait.side_effect = [subprocess.TimeoutExpired("zensical", 1), 0]
+                first.poll.return_value = None
+                second = MagicMock(spec=subprocess.Popen)
+                second.wait.return_value = 0
+                second.poll.return_value = 0
+                before = ((changed_path, b"before"),)
+                after = ((changed_path, b"after"),)
+                with (
+                    patch("scripts.docs_prepare.snapshot", side_effect=[before, after]),
+                    patch(
+                        "scripts.docs_prepare.start_preview", side_effect=[first, second]
+                    ) as start,
+                ):
+                    self.assertEqual(serve(self.root, "127.0.0.1:8001"), 0)
+                self.assertEqual(start.call_count, 2)
+                first.terminate.assert_called_once_with()
+                second.terminate.assert_not_called()
+
+    def test_preview_keeps_child_for_ordinary_markdown_refresh(self) -> None:
+        process = MagicMock(spec=subprocess.Popen)
+        process.wait.side_effect = [subprocess.TimeoutExpired("zensical", 1), 0, 0]
+        process.poll.return_value = 0
+        with (
+            patch(
+                "scripts.docs_prepare.snapshot",
+                side_effect=[(("docs/RULES.md", b"old"),), (("docs/RULES.md", b"new"),)],
+            ),
+            patch("scripts.docs_prepare.start_preview", return_value=process) as start,
+        ):
+            self.assertEqual(serve(self.root, "127.0.0.1:8001"), 0)
+        start.assert_called_once()
+        process.terminate.assert_not_called()
 
 
 if __name__ == "__main__":

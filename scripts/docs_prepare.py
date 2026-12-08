@@ -387,12 +387,8 @@ def preview_address(value: str) -> str:
     return value
 
 
-def serve(root: Path, address: str) -> int:
-    """Refresh the projection while Zensical serves it on loopback only."""
-    prepare(root)
-    configuration = prepare_configuration(root)
-    previous = snapshot(root)
-    process = subprocess.Popen(
+def start_preview(root: Path, configuration: Path, address: str) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
         [
             sys.executable,
             "-m",
@@ -405,6 +401,24 @@ def serve(root: Path, address: str) -> int:
         ],
         cwd=root,
     )
+
+
+def stop_preview(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def serve(root: Path, address: str) -> int:
+    """Refresh the projection while Zensical serves it on loopback only."""
+    prepare(root)
+    configuration = prepare_configuration(root)
+    previous = snapshot(root)
+    process = start_preview(root, configuration, address)
     try:
         while True:
             try:
@@ -414,17 +428,26 @@ def serve(root: Path, address: str) -> int:
                 if current != previous:
                     prepare(root)
                     prepare_configuration(root)
+                    # The generator does not reliably watch themes outside its
+                    # config directory. Restart after template/config changes.
+                    settings_before = {
+                        name: data
+                        for name, data in previous
+                        if name.startswith("docs/theme/") or name == "zensical.toml"
+                    }
+                    settings_after = {
+                        name: data
+                        for name, data in current
+                        if name.startswith("docs/theme/") or name == "zensical.toml"
+                    }
+                    if settings_before != settings_after:
+                        stop_preview(process)
+                        process = start_preview(root, configuration, address)
                     previous = current
     except KeyboardInterrupt:
         return 0
     finally:
-        if process.poll() is None:
-            process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop_preview(process)
 
 
 def main() -> int:
