@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import signal
 import socket
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -234,6 +236,11 @@ def demonstrate(*, duration: float = 60.0) -> dict[str, object]:
         finally:
             server.stop()
         final = diagnostics(database)
+        with Store.open(database, make_registry()) as store:
+            entity_count = len(store.session.snapshot.world.data.entities)
+            deployment_count = len(store.session.deployments)
+        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as connection:
+            checkpoint_count = connection.execute("SELECT count(*) FROM checkpoints").fetchone()[0]
         artifact = data / "artifacts" / "gather.py"
         saved_artifact = artifact.with_suffix(".missing")
         artifact.rename(saved_artifact)
@@ -250,11 +257,20 @@ def demonstrate(*, duration: float = 60.0) -> dict[str, object]:
         finally:
             server.stop()
         return {
+            "python": sys.version,
+            "platform": platform.platform(),
             "scenario": "starter-v1",
             "ruleset": "combat-v1",
             "seed": 11,
             "controller_versions": {"starter-gather": "3", "starter-manufacture": "3"},
             "initial_deployments": 2,
+            "final_deployments": deployment_count,
+            "final_entities": entity_count,
+            "final_controller_memory_utf8_bytes": sum(
+                len(value.encode("utf-8")) for value in final[2]
+            ),
+            "checkpoint_interval": 5,
+            "retained_checkpoints": checkpoint_count,
             "process_ids": process_ids,
             "last_committed_tick": final[0],
             "run_seconds": round(measured_seconds, 3),

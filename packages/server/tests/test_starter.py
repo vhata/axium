@@ -48,7 +48,7 @@ def test_existing_world_and_incomplete_initialization_are_never_replaced(tmp_pat
         initialize(tmp_path, seed=123)
     assert database.read_bytes() == before
     for name in ("world.sqlite3", "artifacts", "initialization.json"):
-        data = tmp_path / name.replace(".", "-")
+        data = tmp_path / ("incomplete-" + name.replace(".", "-"))
         data.mkdir()
         target = data / name
         if name == "artifacts":
