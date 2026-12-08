@@ -4,6 +4,8 @@ import base64
 import hashlib
 import json
 import sqlite3
+import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -424,3 +426,74 @@ def test_manufactured_unit_is_discovered_and_serviced_after_restart(tmp_path: Pa
     with Store.open(tmp_path / "world.sqlite3", make_registry()) as store:
         deployment = next(d for d in store.session.deployments if d.entity_id == newborn)
         assert json.loads(deployment.memory_json) == {"count": 1}
+
+
+@pytest.mark.parametrize("depth", [62, 63, 64, 80])
+def test_memory_depth_boundary_never_latches_invalid_input_as_failure(
+    tmp_path: Path, depth: int
+) -> None:
+    initialize(tmp_path)
+    owner = Coordinator(tmp_path)
+    token = (tmp_path / "management.token").read_text().strip()
+    memory: object = None
+    for _ in range(depth):
+        memory = [memory]
+    with TestClient(
+        create_app(tmp_path, coordinator=owner), headers={"Authorization": "Bearer " + token}
+    ) as client:
+        with owner._condition:
+            assert owner._condition.wait_for(lambda: owner.status().ready, 5)
+        body = {
+            "operation_id": "deep",
+            "action": "replace",
+            "entity_id": 1,
+            "identity": "starter-manufacture",
+            "version": "3",
+            "memory_mode": "reset",
+            "memory": memory,
+        }
+        response = client.post("/player/deployments", json=body)
+        assert response.status_code == (200 if depth <= 63 else 422)
+        assert owner.status().state == "paused"
+        assert owner.status().committed_tick == 0
+        if depth <= 63:
+            assert client.post("/player/deployments", json=body).json() == response.json()
+            assert client.post("/step", json={}).status_code == 200
+        else:
+            assert response.json() == {"error": "invalid_memory"}
+    with Store.open(tmp_path / "world.sqlite3", make_registry()) as store:
+        if depth > 63:
+            assert store.revision == 0 and not store.operations
+
+
+@pytest.mark.parametrize("stage", ["after_rename", "after_catalog"])
+def test_publication_process_crash_has_safe_matching_retry(tmp_path: Path, stage: str) -> None:
+    initialize(tmp_path)
+    program = """import os, sys
+from pathlib import Path
+from axium_server.player_store import PlayerStore
+from axium_server.player_models import PublishRequest
+original = os.rename
+def interrupt(source, target):
+    original(source, target)
+    os._exit(71)
+if sys.argv[2] == "after_rename":
+    os.rename = interrupt
+store = PlayerStore(Path(sys.argv[1]))
+store.publish(PublishRequest.model_validate_json(sys.argv[3]))
+os._exit(72)
+"""
+    child = subprocess.run(
+        [sys.executable, "-c", program, str(tmp_path), stage, publication().model_dump_json()],
+        capture_output=True,
+        timeout=10,
+    )
+    assert child.returncode == (71 if stage == "after_rename" else 72), child.stderr.decode()
+    metadata = PlayerStore(tmp_path)
+    try:
+        result = metadata.publish(publication())
+        path = tmp_path / "artifacts" / (result.sha256 + ".py")
+        assert path.read_bytes() == COUNTER and path.stat().st_nlink == 1
+        assert metadata.publish(publication()) == result
+    finally:
+        metadata.close()

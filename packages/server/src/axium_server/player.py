@@ -7,7 +7,7 @@ from typing import cast
 from axium_engine import TickEvent
 from axium_persistence import OperationConflict, Store
 from axium_persistence.codec import canonical
-from axium_protocol import JsonValue, decode_response
+from axium_protocol import JsonValue, decode_response, encode_json
 from axium_rules.combat import STRUCTURE, WRECKAGE
 from axium_rules.controller import controller_capabilities, observe
 from axium_rules.spatial import POSITION
@@ -141,7 +141,21 @@ class Player:
     def deploy(self, request: DeploymentRequest) -> DeploymentReceipt:
         # Canonicalize the whole intent, including supplied initial memory.
         # The immutable catalog fixes content/schema for each identity/version.
-        request_json = canonical(cast(JsonValue, request.model_dump()))
+        try:
+            response = decode_response(
+                json.dumps(
+                    {"protocol_version": 5, "actions": [], "memory": request.memory},
+                    allow_nan=False,
+                )
+            )
+            initial_memory = encode_json(response["memory"])
+            intent = request.model_dump(exclude={"memory"})
+            # Retain exact normalized memory as JSON text, as Deployment does.
+            # Wrapping it in journal metadata must not consume its depth budget.
+            intent["memory_json"] = initial_memory
+            request_json = canonical(cast(JsonValue, intent))
+        except (ValueError, RecursionError) as error:
+            raise OperationError("invalid_memory", 422) from error
         try:
             previous = self.store.operation(request.operation_id, request_json)
         except OperationConflict as error:
@@ -170,16 +184,7 @@ class Player:
                     raise OperationError("incompatible_memory")
                 memory = old.memory_json
             else:
-                try:
-                    response = decode_response(
-                        json.dumps(
-                            {"protocol_version": 5, "actions": [], "memory": request.memory},
-                            allow_nan=False,
-                        )
-                    )
-                    memory = json.dumps(response["memory"], sort_keys=True, separators=(",", ":"))
-                except (ValueError, RecursionError) as error:
-                    raise OperationError("invalid_memory", 422) from error
+                memory = initial_memory
             replacement = Deployment(request.entity_id, software, memory)
             software_ref = SoftwareRef(identity=info.identity, version=info.version)
         roster = tuple(d for d in deployments if d.entity_id != request.entity_id)

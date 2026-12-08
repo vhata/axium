@@ -251,8 +251,10 @@ class PlayerStore:
         if os.path.lexists(path):
             self._verify_file(info, path.name)
         else:
-            # Link a fully synced temporary file without replacing an existing
-            # content address. A crash may leave an unreferenced blob; retain it.
+            # The world lease and owner queue serialize the absence check and
+            # rename. No other supported writer can create this address here.
+            # Rename the synced inode atomically, with no temporary hardlink
+            # alias after a crash. An unreferenced complete blob is safe to retry.
             fd, temporary = tempfile.mkstemp(prefix=".publish-", dir=self._artifacts)
             try:
                 with os.fdopen(fd, "wb") as stream:
@@ -260,9 +262,10 @@ class PlayerStore:
                     stream.flush()
                     os.fchmod(stream.fileno(), 0o400)
                     os.fsync(stream.fileno())
-                os.link(temporary, path)
+                os.rename(temporary, path)
             finally:
-                os.unlink(temporary)
+                if os.path.lexists(temporary):
+                    os.unlink(temporary)
             _sync_directory(self._artifacts)
         row = (info.identity, info.version, info.sha256, info.memory_schema, path.name)
         with self._connection:
