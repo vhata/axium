@@ -1,0 +1,103 @@
+"""Local operator entry point; never accepts uploaded or arbitrary controller code."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from axium_persistence import PersistenceError, Store, hash_session, hash_snapshot
+from axium_rules.combat import make_registry
+from axium_server.ownership import WorldInUse, WorldLease
+from axium_server.starter import DEFAULT_SEED, SCENARIO, initialize
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="axium-server")
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("init", help="explicitly create a new durable civilization")
+    create.add_argument("--data-dir", required=True, type=Path)
+    create.add_argument("--scenario", choices=(SCENARIO,), default=SCENARIO)
+    create.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    create.add_argument("--interval", type=float, default=5.0)
+    create.add_argument("--running", action="store_true", help="start ticking when served")
+    serve = commands.add_parser("serve", help="serve an existing world with one owner process")
+    serve.add_argument("--data-dir", required=True, type=Path)
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    inspect = commands.add_parser(
+        "inspect", help="offline trusted diagnostics; refuses a running world's ownership lease"
+    )
+    inspect.add_argument("--data-dir", required=True, type=Path)
+    return parser
+
+
+def _single_worker() -> None:
+    for key in ("WEB_CONCURRENCY", "UVICORN_WORKERS"):
+        if key in os.environ and os.environ[key] != "1":
+            raise ValueError(f"{key} must be 1; Axium supports exactly one server process")
+    if os.environ.get("UVICORN_RELOAD", "").lower() not in ("", "0", "false"):
+        raise ValueError("UVICORN_RELOAD is unsupported for authoritative sessions")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "init":
+            path = initialize(
+                args.data_dir,
+                scenario=args.scenario,
+                seed=args.seed,
+                interval=args.interval,
+                paused=not args.running,
+            )
+            print(
+                json.dumps(
+                    {"database": str(path), "state": "running" if args.running else "paused"}
+                )
+            )
+        elif args.command == "serve":
+            _single_worker()
+            if not 1 <= args.port <= 65535:
+                raise ValueError("port must be in [1, 65535]")
+            # Imported only here: offline initialization/diagnostics never need
+            # an ASGI lifecycle or spawn a production coordinator.
+            import uvicorn
+
+            from axium_server.app import create_app
+
+            uvicorn.run(
+                create_app(args.data_dir),
+                host=args.host,
+                port=args.port,
+                workers=1,
+                reload=False,
+                timeout_graceful_shutdown=30,
+                access_log=False,
+            )
+        else:
+            data_dir = args.data_dir.resolve()
+            with (
+                WorldLease(data_dir),
+                Store.open(data_dir / "world.sqlite3", make_registry()) as store,
+            ):
+                print(
+                    json.dumps(
+                        {
+                            "developer_diagnostics": True,
+                            "committed_tick": store.session.snapshot.world.tick,
+                            "session_hash": hash_session(store.session),
+                            "snapshot_hash": hash_snapshot(store.session.snapshot),
+                            "deployments": len(store.session.deployments),
+                        },
+                        sort_keys=True,
+                    )
+                )
+    except (OSError, ValueError, PersistenceError, sqlite3.Error, WorldInUse) as error:
+        print(f"axium-server: {error}", file=sys.stderr)
+        return 1
+    return 0

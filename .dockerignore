@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!.python-version
+!packages/
+!packages/**
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.pytest_cache
+**/dist
+**/*.egg-info
