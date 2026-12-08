@@ -1,0 +1,7 @@
+{# Canonical source metadata is supplied by scripts/docs_prepare.py. #}
+{% if "content.action.edit" in features and page.meta.edit_url %}
+  <a class="md-content__button md-icon" href="{{ page.meta.edit_url | e }}"
+     rel="edit" title="{{ lang.t('action.edit') }}" aria-label="{{ lang.t('action.edit') }}">
+    <span aria-hidden="true">{% include ".icons/lucide/pencil.svg" %}</span>
+  </a>
+{% endif %}

@@ -13,6 +13,10 @@ restart preserve committed progress without downtime catch-up. Historical
 investigation and laboratory execution remain future work. Trusted
 subprocess execution is not a sandbox.
 
+Start with the [Axium guide](docs/index.md) and
+[Your first controller](docs/GETTING_STARTED.md) for a complete local
+installation and independent software deployment walkthrough.
+
 See [Developing civilization software](docs/PLAYER.md) for the player API,
 CLI, SDK, artifact lifecycle and independent source workflow.
 

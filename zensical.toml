@@ -1,0 +1,92 @@
+[project]
+site_name = "Axium"
+site_description = "Build an autonomous civilization through software, observation and iteration."
+# Proposed Pages address; setting a canonical URL does not publish a site.
+site_url = "https://vhata.github.io/axium/"
+repo_url = "https://github.com/vhata/axium"
+repo_name = "vhata/axium"
+edit_uri = "edit/main/"
+docs_dir = ".cache/docs-source"
+site_dir = ".cache/site"
+extra_css = ["docs/assets/site.css"]
+nav = [
+  { "Start here" = "index.md" },
+  { "Players" = [
+    { "Your first controller" = "docs/GETTING_STARTED.md" },
+    { "Player workflow and API" = "docs/PLAYER.md" },
+    { "CLI and Python SDK" = "packages/client/README.md" },
+    { "Independent civilization example" = "civilization-starter/README.md" },
+    { "Controller protocol" = "docs/CONTROLLERS.md" },
+  ] },
+  { "Operators" = [
+    { "Install and run a world" = "docs/SERVER.md" },
+    { "Persistence and recovery" = "docs/PERSISTENCE.md" },
+  ] },
+  { "World mechanics" = [
+    { "Movement and geography" = "docs/SPATIAL.md" },
+    { "Cameras and fog of war" = "docs/SENSORS.md" },
+    { "Resources and manufacturing" = "docs/RESOURCES.md" },
+    { "Radio and autonomy" = "docs/COMMUNICATIONS.md" },
+    { "Damage and recovery" = "docs/COMBAT.md" },
+  ] },
+  { "Contributors" = [
+    { "Development setup" = "docs/DEVELOPMENT.md" },
+    { "Architecture" = "docs/ARCHITECTURE.md" },
+    { "Simulation kernel" = "docs/KERNEL.md" },
+    { "Trusted rules" = "docs/RULES.md" },
+    { "Quality and review" = "docs/QUALITY.md" },
+    { "Documentation" = "docs/DOCUMENTATION.md" },
+    { "Decisions" = "docs/DECISIONS.md" },
+    { "Development history" = "docs/DEVELOPMENT_HISTORY.md" },
+    { "Combat design record" = "docs/specs/2026-12-06-combat-increment.md" },
+  ] },
+  { "Vision and future work" = [
+    { "Vision" = "docs/VISION.md" },
+    { "Game design" = "docs/DESIGN.md" },
+    { "Illustrative gameplay scenarios" = "docs/GAMEPLAY_SCENARIOS.md" },
+    { "Roadmap" = "docs/ROADMAP.md" },
+    { "Open questions" = "docs/OPEN_QUESTIONS.md" },
+  ] },
+]
+
+[project.theme]
+custom_dir = "docs/theme"
+variant = "modern"
+language = "en"
+font = false
+features = [
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.path",
+  "navigation.top",
+  "navigation.footer",
+  "content.code.copy",
+  "content.action.edit",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc = { permalink = true }
+pymdownx.highlight = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

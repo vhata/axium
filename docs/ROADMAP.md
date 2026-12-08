@@ -165,11 +165,12 @@ Contact work still includes 0.9d, 0.9e and 0.10. Prioritize an explicit
 durable-world upgrade policy before investing in irreplaceable progress;
 do not bypass compatibility checks to preserve a world.
 
-Build a searchable documentation site as a parallel workstream now,
-using the repository's canonical Markdown and versioned diagrams rather
-than a second copy of the implementation contracts. See
-[Documentation strategy](DOCUMENTATION.md). Keep the site and examples
-current as mechanics change.
+The searchable documentation build now uses the repository's canonical
+Markdown and versioned diagrams, with a first-controller tutorial and
+player, operator and contributor paths. See
+[Documentation strategy](DOCUMENTATION.md) for local build and preview.
+Automated documentation CI and public hosting remain approval-dependent
+proposals. Keep the site and examples current as mechanics change.
 
 Before Through the Gate, schedule a deliberate consolidation pass:
 triage the Docket TODO queue, consider a separately requested full

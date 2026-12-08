@@ -29,6 +29,13 @@ Tests import the installed packages, without a `PYTHONPATH` workaround. Pytest r
 
 Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <dependency>` and include the resulting `uv.lock` change. Run the full check script after changing dependencies. The build backend is separately pinned in the member's `pyproject.toml`; the workspace lock does not lock isolated build dependencies.
 
+## Documentation preview
+
+The optional static site uses the pinned `docs` dependency group. See
+[Documentation](DOCUMENTATION.md#build-and-preview-the-documentation) for
+local build, preview, source mapping and validation commands. These commands
+do not alter the product gates or publish a site.
+
 ## Hooks and workflow checks
 
 Setup sets repository-local `core.hooksPath` to `.githooks`. This relative path lets each linked worktree use its own tracked hooks, although the Git setting is shared by the repository. Setup refuses to replace a different effective hook path or shadow active default hooks. Resolve any reported conflict explicitly before rerunning it. For dependency synchronization alone, use `uv sync --locked --all-packages`.
