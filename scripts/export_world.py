@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import cast
 
 from axium_persistence import PersistenceError, Store, hash_session, hash_snapshot
-from axium_persistence.codec import JSON, canonical, encode_session, obj, parse
+from axium_persistence.codec import JSON, canonical, encode_session, integer, obj, parse
 from axium_persistence.identity import implementation_identity, pins_value
 from axium_protocol import encode_json
 from axium_rules.combat import make_registry
@@ -141,9 +141,19 @@ def _validate_bindings(
                 "version": software["version"],
             }
         )
-    if [item.model_dump() for item in metadata.initial] != expected_initial or metadata.owned != {
-        cast(int, item["entity_id"]) for item in expected_initial
-    }:
+    config_text = store._connection.execute("SELECT payload FROM player_config").fetchone()[0]
+    config = obj(
+        parse(config_text),
+        "version origin_hash implementation home_entity_id owned initial",
+    )
+    expected_owned: JSON = [item["entity_id"] for item in expected_initial]
+    if (
+        integer(config["version"]) != 1
+        or integer(config["home_entity_id"], 1) not in metadata.owned
+        or canonical(config["owned"]) != canonical(expected_owned)
+        or [item.model_dump() for item in metadata.initial] != expected_initial
+        or metadata.owned != {cast(int, item["entity_id"]) for item in expected_initial}
+    ):
         raise PersistenceError("initial installation or ownership provenance disagrees with origin")
     for value in operations:
         entry = cast(dict[str, JSON], value)

@@ -19,7 +19,7 @@ from typing import cast
 from unittest.mock import patch
 
 from axium_persistence import PersistenceError, Store
-from axium_persistence.codec import JSON
+from axium_persistence.codec import JSON, canonical
 from axium_rules.combat import make_registry
 from axium_server.ownership import WorldInUse, WorldLease
 from axium_server.player import Player
@@ -193,6 +193,21 @@ class ManagedBindingTests(unittest.TestCase):
         self.metadata.owned.remove(2)
         with self.assertRaisesRegex(PersistenceError, "ownership provenance"):
             _validate_bindings(self.source, self.store, self.metadata, _operations(self.store))
+
+    def test_ambiguous_genesis_owned_identifiers_are_rejected(self) -> None:
+        row = self.store._connection.execute("SELECT payload FROM player_config").fetchone()
+        config = json.loads(row[0])
+        for owned in ([True, 2], [1, 2, 2]):
+            config["owned"] = owned
+            self.store._connection.execute(
+                "UPDATE player_config SET payload=?", (canonical(config),)
+            )
+            self.store._connection.commit()
+            with (
+                self.subTest(owned=owned),
+                self.assertRaisesRegex(PersistenceError, "ownership provenance"),
+            ):
+                _validate_bindings(self.source, self.store, self.metadata, _operations(self.store))
 
     def test_receipt_intent_and_revision_disagreement_are_rejected(self) -> None:
         for field, replacement in (("revision", 99), ("entity_id", 2)):
