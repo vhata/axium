@@ -7,9 +7,10 @@ alternatives and open questions without reading private conversations.
 
 ## Reading paths
 
-- **Player:** [Vision](VISION.md), [Gameplay scenarios](GAMEPLAY_SCENARIOS.md),
+- **Player:** [Introduction](index.md), [Your first controller](GETTING_STARTED.md),
   [Player workflow](PLAYER.md), [Controllers](CONTROLLERS.md), then the
-  relevant mechanic contracts.
+  relevant mechanic contracts. [Vision](VISION.md) and
+  [Gameplay scenarios](GAMEPLAY_SCENARIOS.md) explain the longer-term direction.
 - **Operator:** [Server](SERVER.md), [Persistence](PERSISTENCE.md), then
   [Quality](QUALITY.md) and [Development](DEVELOPMENT.md).
 - **Contributor:** [Design](DESIGN.md), [Architecture](ARCHITECTURE.md),
@@ -92,8 +93,17 @@ bash scripts/docs-check.sh
 The wrappers use the locked optional documentation environment. The first
 installation needs network access. Generated inputs live in
 `.cache/docs-source/` and the static output in `.cache/site/`; both are
-ignored. Edit repository files, never the generated copies. Stop preview
-with Ctrl-C. Axium's game server is separate and normally uses port 8000.
+ignored. Edit repository files, never the generated copies. Preview refreshes
+canonical Markdown, assets and configuration as they change. Stop it with
+Ctrl-C. To choose another loopback port, use
+`bash scripts/docs-serve.sh --dev-addr 127.0.0.1:8002`. Axium's game server
+is separate and normally uses port 8000.
+
+The wrapper derives `.cache/zensical.yml` from `zensical.toml` so Zensical's
+clean operation cannot delete the prepared sources. It selects polling
+file watching to avoid empty builds observed with the native watcher on
+macOS. The build also verifies every expected page, asset, canonical edit
+link and search index; a successful generator exit alone is insufficient.
 
 ### Canonical sources and links
 
@@ -118,6 +128,9 @@ diagrams may scroll within the page on small screens. Search indexes the
 published English documentation locally in the browser; it needs no
 external search service. Light/dark selection follows system preference
 initially and can be changed in the header. Fonts use the system stack.
+Search and interactive diagram rendering need JavaScript; the prose, code
+and ordinary navigation are static HTML. Repository links do not fetch live
+GitHub statistics.
 
 ### Generator choice
 

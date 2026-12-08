@@ -109,6 +109,8 @@ Status: Accepted = agreed design direction; Proposed = recommended but not yet e
 | D091 | Accepted | Persist a small player engineering backlog independently of simulation progression | Titles, descriptions, open/closed state and unverified player-authored references support quick check-ins without hidden-state lookups. Keep this data separate from Axium's Docket queue; historical observations and laboratory execution remain separate. |
 | D092 | Accepted | Bound management bursts to sixteen queued commands before servicing an overdue tick | Count reads, no-ops and mutations, preserve FIFO command order, give a front-of-queue pause priority and always honor shutdown. This prevents ordinary sustained management traffic from starving progression without overlapping ticks or catch-up work. |
 
+| D093 | Accepted | Build the documentation site with pinned Zensical tooling from a generated projection of canonical repository Markdown | Keep player, operator and contributor entry points alongside detailed contracts. Rewrite source-relative links during preparation, preserve canonical edit links and keep generated output ignored. Local build/preview does not authorize CI policy changes or public hosting; GitHub Pages remains a separate approval-dependent proposal. |
+
 D018, D020 and D021 remain proposed in their detailed form. The accepted
 world, progression and Obelisk directions do not settle the precise economy,
 First Contact mechanics or archive contents. Implementation decisions D035–D065 and D068–D092

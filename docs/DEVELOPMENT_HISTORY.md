@@ -215,6 +215,8 @@ concerns about intact resource recovery, specialized hardware inspection,
 recoverable simulated computation and composed rulesets remain in TODO;
 none becomes a gameplay feature through operational persistence.
 
+<a id="09b--production-session-coordination"></a>
+
 ## 0.9b — Production session coordination
 
 D081–D085; [operational contract and deployment](SERVER.md).

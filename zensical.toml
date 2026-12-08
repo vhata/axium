@@ -8,7 +8,6 @@ repo_name = "vhata/axium"
 edit_uri = "edit/main/"
 docs_dir = ".cache/docs-source"
 site_dir = ".cache/site"
-cache_dir = ".cache/zensical"
 extra_css = ["docs/assets/site.css"]
 nav = [
   { "Start here" = "index.md" },
@@ -51,6 +50,7 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "docs/theme"
 variant = "modern"
 language = "en"
 font = false
@@ -86,7 +86,7 @@ attr_list = {}
 md_in_html = {}
 tables = {}
 toc = { permalink = true }
-pymdownx.highlight = { anchor_linenums = true }
+pymdownx.highlight = {}
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]
