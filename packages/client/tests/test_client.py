@@ -1,0 +1,216 @@
+"""SDK requests through real stdlib HTTP, without importing server authority."""
+
+from __future__ import annotations
+
+import base64
+import json
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import cast
+
+import pytest
+from axium_client import Client, ClientError, load_config
+from axium_client.transport import Object
+
+
+@dataclass
+class Endpoint:
+    url: str = ""
+    response: bytes = b'{"ok":true}'
+    status: int = 200
+    headers: dict[str, str] = field(default_factory=dict)
+    requests: list[tuple[str, str, Object | None, str | None]] = field(default_factory=list)
+
+
+@pytest.fixture
+def endpoint() -> Iterator[Endpoint]:
+    state = Endpoint()
+
+    class Handler(BaseHTTPRequestHandler):
+        def handle_request(self) -> None:
+            payload = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = cast(Object, json.loads(payload)) if payload else None
+            state.requests.append(
+                (self.command, self.path, body, self.headers.get("Authorization"))
+            )
+            self.send_response(state.status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(state.response)))
+            for key, value in state.headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(state.response)
+
+        do_GET = do_POST = do_PUT = handle_request
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        state.url = f"http://127.0.0.1:{server.server_port}"
+        worker = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01))
+        worker.start()
+        try:
+            yield state
+        finally:
+            server.shutdown()
+            worker.join(timeout=5)
+            assert not worker.is_alive()
+
+
+def test_home_only_and_catalog_requests(endpoint: Endpoint) -> None:
+    client = Client(endpoint.url, "secret-token")
+    assert client.observation() == {"ok": True}
+    client.targets()
+    client.software()
+    client.deployments()
+    client.backlog()
+    assert [request[1] for request in endpoint.requests] == [
+        "/player/observation",
+        "/player/targets",
+        "/player/software",
+        "/player/deployments",
+        "/player/backlog",
+    ]
+    assert all(request[3] == "Bearer secret-token" for request in endpoint.requests)
+
+
+def test_publishing_preserves_exact_bytes(endpoint: Endpoint) -> None:
+    source = '# café\r\nprint("hello")\n'.encode()
+    Client(endpoint.url).publish("test", "1", source, memory_schema="memory-v1")
+    method, path, body, _ = endpoint.requests[-1]
+    assert (method, path) == ("POST", "/player/software")
+    assert body is not None
+    assert body["identity"] == "test" and body["memory_schema"] == "memory-v1"
+    encoded = body["source_base64"]
+    assert isinstance(encoded, str) and base64.b64decode(encoded) == source
+
+
+def test_explicit_memory_and_operation_identity(endpoint: Endpoint) -> None:
+    client = Client(endpoint.url)
+    client.deploy(
+        "install",
+        3,
+        identity="test",
+        version="1",
+        memory_mode="reset",
+        memory={"home": 1},
+        operation_id="stable",
+    )
+    body = endpoint.requests[-1][2]
+    assert body is not None and body["memory"] == {"home": 1} and body["operation_id"] == "stable"
+    client.deploy("replace", 3, identity="test", version="2", memory_mode="retain")
+    body = endpoint.requests[-1][2]
+    assert body is not None and "memory" not in body and len(str(body["operation_id"])) == 32
+    client.deploy("remove", 3, memory_mode="reset")
+    body = endpoint.requests[-1][2]
+    assert body is not None and set(body) == {"operation_id", "action", "entity_id", "memory_mode"}
+    with pytest.raises(ClientError, match="Retain"):
+        client.deploy("replace", 3, memory_mode="retain", memory={})
+    with pytest.raises(ClientError, match="Remove"):
+        client.deploy("remove", 3, memory_mode="retain")
+    assert len(endpoint.requests) == 3
+
+
+def test_deployment_error_retains_retry_id_without_sensitive_error_body(endpoint: Endpoint) -> None:
+    endpoint.status = 409
+    endpoint.response = b'{"error":"target_unavailable","trace":"private-state","token":"secret"}'
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url).deploy("remove", 32, memory_mode="reset", operation_id="retry-this")
+    error = failure.value
+    assert error.code == "target_unavailable" and error.status == 409
+    assert error.operation_id == "retry-this"
+    assert "private-state" not in json.dumps(error.as_dict())
+    assert "secret" not in json.dumps(error.as_dict())
+    assert len(endpoint.requests) == 1
+
+
+def test_redirects_are_not_followed_or_retried(endpoint: Endpoint) -> None:
+    endpoint.status = 307
+    endpoint.headers["Location"] = "http://example.invalid/steal-token"
+    endpoint.response = b"redirect"
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url, "secret-token").step()
+    assert failure.value.status == 307 and failure.value.code == "http_error"
+    assert len(endpoint.requests) == 1
+
+
+@pytest.mark.parametrize("payload", [b"[]", b"not json", b'{"incomplete":'])
+def test_malformed_success_is_an_explicit_protocol_error(
+    endpoint: Endpoint, payload: bytes
+) -> None:
+    endpoint.response = payload
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url).status()
+    assert failure.value.code == "invalid_response"
+
+
+def test_notes_and_operator_controls(endpoint: Endpoint) -> None:
+    client = Client(endpoint.url)
+    client.put_backlog(
+        title="Return policy",
+        description="Observed failure",
+        references=("software:mine@1",),
+        entry_id="note-1",
+    )
+    assert endpoint.requests[-1][:2] == ("PUT", "/player/backlog/note-1")
+    endpoint.response = (
+        b'{"entry_id":"note-1","title":"Return policy","description":"Observed failure",'
+        b'"references":["software:mine@1"],"status":"open"}'
+    )
+    client.close_backlog("note-1")
+    body = endpoint.requests[-1][2]
+    assert (
+        body is not None
+        and body["status"] == "closed"
+        and body["references"] == ["software:mine@1"]
+    )
+    for command in (client.status, client.pause, client.resume, client.step):
+        command()
+    client.set_interval(5)
+    assert endpoint.requests[-1][:3] == ("PUT", "/interval", {"seconds": 5})
+    assert endpoint.requests[-2][:3] == ("POST", "/step", {})
+
+
+def test_token_configuration_precedence_and_redaction(tmp_path: Path) -> None:
+    token_file = tmp_path / "credential"
+    token_file.write_text("from-file\n")
+    config = load_config(
+        environment={
+            "AXIUM_TOKEN": "from-env",
+            "AXIUM_TOKEN_FILE": str(token_file),
+            "AXIUM_URL": "http://localhost:1234",
+        }
+    )
+    assert config.token == "from-file" and config.url == "http://localhost:1234"
+    assert "from-file" not in repr(config)
+    assert load_config(environment={"AXIUM_TOKEN": "from-env"}).token == "from-env"
+    with pytest.raises(ClientError, match="Cannot read"):
+        load_config(token_file=tmp_path / "missing")
+    with pytest.raises(ClientError, match="Token"):
+        load_config(environment={"AXIUM_TOKEN": "bad\ntoken"})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "file:///tmp/db",
+        "http://user:secret@localhost",
+        "http://localhost?a=1",
+        "http://localhost#fragment",
+        "http://localhost:invalid",
+    ],
+)
+def test_invalid_configuration_precedes_network(url: str) -> None:
+    with pytest.raises(ClientError) as failure:
+        Client(url)
+    assert failure.value.code == "invalid_configuration"
+
+
+def test_nonfinite_request_does_not_send(endpoint: Endpoint) -> None:
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url).set_interval(float("nan"))
+    assert failure.value.code == "invalid_request" and not endpoint.requests

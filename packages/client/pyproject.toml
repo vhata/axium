@@ -1,0 +1,13 @@
+[project]
+name = "axium-client"
+version = "0.1.0"
+description = "Independent player HTTP SDK and command line for Axium"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.scripts]
+axium = "axium_client.cli:main"
+
+[build-system]
+requires = ["uv_build==0.12.17"]
+build-backend = "uv_build"
