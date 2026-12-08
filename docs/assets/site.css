@@ -1,0 +1,29 @@
+/* Keep the reference pages close to the upstream accessible layout. */
+:root {
+  --md-text-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #006b61;
+  --md-accent-fg-color: #00584f;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #6ed7c2;
+  --md-accent-fg-color: #a0eddf;
+}
+.md-typeset h1 { font-weight: 650; letter-spacing: -0.035em; }
+.md-typeset h2 { font-weight: 600; }
+.md-typeset img { border-radius: 0.55rem; }
+.md-typeset .md-button { margin: 0.25rem 0.4rem 0.25rem 0; }
+.md-typeset a:focus-visible,
+.md-header a:focus-visible,
+.md-header button:focus-visible {
+  outline: 3px solid var(--md-accent-fg-color);
+  outline-offset: 3px;
+}
+/* Wide diagrams scroll instead of shrinking text below legibility. */
+.md-typeset .mermaid { overflow-x: auto; }
+.md-typeset .mermaid svg { min-width: min(36rem, 100%); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
