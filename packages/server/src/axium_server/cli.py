@@ -10,6 +10,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from axium_persistence import PersistenceError, Store, hash_session, hash_snapshot
 from axium_rules.combat import make_registry
 from axium_server.ownership import WorldInUse, WorldLease
@@ -114,6 +116,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                         sort_keys=True,
                     )
                 )
+    except ValidationError:
+        print("axium-server: invalid civilization metadata", file=sys.stderr)
+        return 1
     except (OSError, ValueError, PersistenceError, sqlite3.Error, WorldInUse) as error:
         print(f"axium-server: {error}", file=sys.stderr)
         return 1

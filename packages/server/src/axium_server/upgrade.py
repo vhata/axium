@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
-from axium_persistence import Store
+from axium_persistence import Session, Store
 from axium_persistence.codec import (
     JSON,
     PersistenceError,
@@ -21,6 +21,7 @@ from axium_persistence.codec import (
     decode_session,
     decode_software,
     digest,
+    encode_software,
     hash_session,
     hash_snapshot,
     integer,
@@ -28,7 +29,13 @@ from axium_persistence.codec import (
     parse,
     string,
 )
-from axium_persistence.identity import decode_pins, implementation_identity
+from axium_persistence.identity import (
+    decode_pins,
+    implementation_identity,
+    pins_value,
+    select_pins,
+    software_key,
+)
 from axium_rules.combat import make_registry
 from axium_runtime import Software
 from axium_server.auth import read_token
@@ -133,6 +140,16 @@ def _catalog(player: dict[str, JSON]) -> dict[tuple[str, str], tuple[SoftwareInf
 
 def read_bundle(directory: Path) -> Bundle:
     """Validate files, source contract, state and archived provenance without replay."""
+    try:
+        return _read_bundle(directory)
+    except PersistenceError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError, sqlite3.Error) as error:
+        # Validation errors can contain private controller memory or notes.
+        raise PersistenceError(f"invalid upgrade data ({type(error).__name__})") from error
+
+
+def _read_bundle(directory: Path) -> Bundle:
     directory = directory.resolve(strict=True)
     envelope = obj(parse(_regular(directory / "handoff.json").decode("utf-8")), "payload hash")
     payload = obj(
@@ -203,8 +220,6 @@ def read_bundle(directory: Path) -> Bundle:
             raise PersistenceError("upgrade supports only managed standalone Python artifacts")
         equal(pin["script_sha256"], info.sha256, "historical catalog binding")
         equal(pin["executable_sha256"], executable_hash, "exact Python executable")
-    from axium_persistence.identity import select_pins
-
     select_pins(session.deployments, pins)
     for value in array(payload["operations"]):
         wrapper = obj(value, "revision tick operation")
@@ -275,6 +290,31 @@ def _import_player(directory: Path, payload: dict[str, JSON]) -> None:
         connection.close()
 
 
+def _relocate(bundle: Bundle, directory: Path) -> tuple[Session, JSON]:
+    """Add new path bindings for every historical version, retaining old pins."""
+    catalog = _catalog(cast(dict[str, JSON], bundle.payload["player"]))
+    pins = decode_pins(bundle.payload["pins"])
+    relocated: dict[tuple[str, str], Software] = {}
+    for raw in tuple(pins.values()):
+        original = cast(dict[str, JSON], raw)
+        software = decode_software(original["software"])
+        key = (software.identity, software.version)
+        target = Software(
+            *key, (sys.executable, "-I", "-S", str(directory / "artifacts" / catalog[key][1]))
+        )
+        relocated[key] = target
+        value = {**original, "software": encode_software(target)}
+        if software_key(target) in pins:
+            equal(pins[software_key(target)], value, "relocated historical binding")
+        pins[software_key(target)] = value
+    session = decode_session(bundle.payload["session"], make_registry())
+    roster = tuple(
+        replace(item, software=relocated[(item.software.identity, item.software.version)])
+        for item in session.deployments
+    )
+    return replace(session, deployments=roster), pins_value(pins)
+
+
 def verify_retained_upgrade(directory: Path, store: Store) -> None:
     """Require retained source evidence for a migrated production world."""
     provenance = store.provenance
@@ -290,6 +330,31 @@ def verify_retained_upgrade(directory: Path, store: Store) -> None:
         source["archive_sha256"],
         "retained archive",
     )
+    bundle = read_bundle(history)
+    expected_session, expected_pins = _relocate(bundle, directory)
+    connection = sqlite3.connect((directory / "world.sqlite3").as_uri() + "?mode=ro", uri=True)
+    try:
+        row = connection.execute(
+            "SELECT payload FROM checkpoints ORDER BY revision LIMIT 1"
+        ).fetchone()
+        initial = cast(dict[str, JSON], parse(row[0]))
+        equal(digest(initial["session"]), hash_session(expected_session), "migrated origin session")
+        continuity = obj(initial["continuity"], "artifacts operations")
+        equal(continuity["artifacts"], expected_pins, "migrated historical bindings")
+        equal(
+            continuity["operations"], bundle.payload["operations"], "migrated historical receipts"
+        )
+        current = cast(
+            dict[str, JSON],
+            parse(connection.execute("SELECT payload FROM player_config").fetchone()[0]),
+        )
+        original = cast(dict[str, JSON], bundle.payload["player"])
+        equal(current["owned"], original["owned"], "migrated ownership seed")
+        source_config = cast(dict[str, JSON], original["config"])
+        for field in ("home_entity_id", "initial"):
+            equal(current[field], source_config[field], "migrated " + field)
+    finally:
+        connection.close()
 
 
 def validate_world(directory: Path, *, _allow_incomplete: bool = False) -> dict[str, JSON]:
@@ -323,8 +388,8 @@ def migrate(
 ) -> dict[str, JSON]:
     """Create a separate destination. Any interrupted destination stays incomplete."""
     bundle_dir = bundle_dir.resolve(strict=True)
-    destination = destination.absolute()
-    if destination.is_relative_to(bundle_dir) or bundle_dir.is_relative_to(destination.resolve()):
+    destination = destination.parent.resolve(strict=True) / destination.name
+    if destination.is_relative_to(bundle_dir) or bundle_dir.is_relative_to(destination):
         raise PersistenceError("upgrade destination and handoff must be separate directories")
     bundle = read_bundle(bundle_dir)
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
@@ -354,31 +419,7 @@ def migrate(
         retained = read_bundle(history)
         equal(retained.checksum, bundle.checksum, "handoff changed during copy")
         source = cast(dict[str, JSON], bundle.payload["source"])
-        session = decode_session(bundle.payload["session"], make_registry())
-        catalog = _catalog(cast(dict[str, JSON], bundle.payload["player"]))
-        roster = tuple(
-            replace(
-                deployment,
-                software=Software(
-                    deployment.software.identity,
-                    deployment.software.version,
-                    (
-                        sys.executable,
-                        "-I",
-                        "-S",
-                        str(
-                            destination
-                            / "artifacts"
-                            / catalog[(deployment.software.identity, deployment.software.version)][
-                                1
-                            ]
-                        ),
-                    ),
-                ),
-            )
-            for deployment in session.deployments
-        )
-        migrated = replace(session, deployments=roster)
+        migrated, historical_pins = _relocate(bundle, destination)
         provenance: JSON = {
             "version": 1,
             "migration": MIGRATION,
@@ -404,7 +445,7 @@ def migrate(
             migrated,
             make_registry(),
             provenance=provenance,
-            historical_pins=bundle.payload["pins"],
+            historical_pins=historical_pins,
             operations=bundle.payload["operations"],
             checkpoint_interval=integer(source["checkpoint_interval"], 1),
         ):
