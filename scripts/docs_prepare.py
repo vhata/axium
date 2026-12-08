@@ -8,6 +8,7 @@ attributes; fenced, indented and inline code remains literal.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import ipaddress
 import json
@@ -20,9 +21,11 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Iterator
+from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.request import urlopen
 
 REPOSITORY = "https://github.com/vhata/axium"
 SOURCE_REF = "main"
@@ -34,6 +37,60 @@ ASSET_SUFFIXES = {".css", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ic
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 REFERENCE = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*", re.MULTILINE)
 HTML_LINK = re.compile(r"\b(?:href|src)\s*=\s*([\"'])(.*?)\1", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class VendorAsset:
+    url: str
+    sha256: str
+    size: int
+    destination: str
+
+
+def vendor_manifest(root: Path) -> tuple[VendorAsset, ...]:
+    entries = json.loads(checked_path(root, "scripts/docs-assets.json").read_text())["assets"]
+    assets = []
+    for entry in entries:
+        asset = VendorAsset(**entry)
+        if (
+            not asset.url.startswith("https://")
+            or re.fullmatch(r"[a-f0-9]{64}", asset.sha256) is None
+            or type(asset.size) is not int
+            or asset.size <= 0
+            or not asset.destination.startswith("docs/assets/vendor/")
+        ):
+            raise ValueError("invalid pinned documentation asset")
+        checked_path(root, asset.destination)
+        assets.append(asset)
+    if len({asset.destination for asset in assets}) != len(assets):
+        raise ValueError("duplicate pinned documentation asset destination")
+    return tuple(assets)
+
+
+def verify_asset(data: bytes, asset: VendorAsset, path: Path) -> None:
+    if len(data) != asset.size or hashlib.sha256(data).hexdigest() != asset.sha256:
+        raise ValueError(
+            f"pinned documentation asset mismatch: {path}; remove this cache file to retry"
+        )
+
+
+def vendor_content(root: Path) -> dict[str, bytes]:
+    content = {}
+    for asset in vendor_manifest(root):
+        cache = checked_path(root, Path(".cache/docs-vendor") / Path(asset.destination).name)
+        if cache.exists():
+            data = cache.read_bytes()
+            verify_asset(data, asset, cache)
+        else:
+            with urlopen(asset.url, timeout=30) as response:
+                data = response.read(asset.size + 1)
+            verify_asset(data, asset, cache)
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=cache.parent, delete=False) as temporary:
+                temporary.write(data)
+            os.replace(temporary.name, cache)
+        content[asset.destination] = data
+    return content
 
 
 def checked_path(root: Path, relative: str | Path) -> Path:
@@ -187,6 +244,10 @@ def prepare(root: Path) -> dict[str, str]:
             if path.suffix == ".md"
             else path.read_bytes()
         )
+    vendor = vendor_content(root)
+    if vendor.keys() & content.keys():
+        raise ValueError("pinned vendor assets must not replace canonical source files")
+    content.update(vendor)
     # Validate and render every source before changing the last usable projection.
     output = checked_path(root, STAGING)
     marker = checked_path(output, MARKER)
@@ -221,8 +282,14 @@ def prepare(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> tuple[tuple[str, bytes], ...]:
+    theme = tuple(
+        path.relative_to(root).as_posix()
+        for path in sorted(checked_path(root, "docs/theme").rglob("*"))
+        if path.is_file()
+    )
     return tuple(
-        (source, (root / source).read_bytes()) for source in (*source_map(root), "zensical.toml")
+        (source, checked_path(root, source).read_bytes())
+        for source in (*source_map(root), *theme, "zensical.toml", "scripts/docs-assets.json")
     )
 
 
@@ -302,6 +369,9 @@ def check_output(root: Path) -> None:
     search = checked_path(root, ".cache/site/search.json")
     if not search.is_file() or not search.stat().st_size:
         raise ValueError("documentation build omitted its search index")
+    for asset in vendor_manifest(root):
+        path = checked_path(root, Path(".cache/site") / asset.destination)
+        verify_asset(path.read_bytes(), asset, path)
 
 
 def preview_address(value: str) -> str:

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.docs_prepare import (
     STAGING,
@@ -16,7 +19,10 @@ from scripts.docs_prepare import (
     preview_address,
     rewrite_markdown,
     rewrite_url,
+    snapshot,
     source_map,
+    vendor_content,
+    vendor_manifest,
 )
 
 
@@ -33,6 +39,7 @@ class DocumentationProjectionTests(unittest.TestCase):
             "zensical.toml",
             '[project]\nsite_name="Test"\ndocs_dir=".cache/docs-source"\nsite_dir=".cache/site"\n',
         )
+        self.write("scripts/docs-assets.json", '{"assets": []}')
 
     def write(self, path: str, content: str) -> None:
         destination = self.root / path
@@ -253,6 +260,13 @@ class DocumentationProjectionTests(unittest.TestCase):
             check_output(self.root)
         self.write(".cache/site/search.json", "{}")
         check_output(self.root)
+        data = b"verified test artifact"
+        destination = self.asset_manifest(data)
+        self.write(f".cache/site/{destination}", data.decode())
+        check_output(self.root)
+        self.write(f".cache/site/{destination}", "changed published artifact")
+        with self.assertRaisesRegex(ValueError, "asset mismatch"):
+            check_output(self.root)
 
     def test_preview_only_accepts_loopback_with_a_valid_port(self) -> None:
         for address in ("127.0.0.1:8001", "localhost:8010", "[::1]:8001"):
@@ -267,6 +281,85 @@ class DocumentationProjectionTests(unittest.TestCase):
         ):
             with self.subTest(address=address), self.assertRaises(argparse.ArgumentTypeError):
                 preview_address(address)
+
+    def asset_manifest(self, data: bytes = b"verified test artifact") -> str:
+        destination = "docs/assets/vendor/example.js"
+        self.write(
+            "scripts/docs-assets.json",
+            json.dumps(
+                {
+                    "assets": [
+                        {
+                            "url": "https://example.test/pinned.js",
+                            "destination": destination,
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                            "size": len(data),
+                        }
+                    ]
+                }
+            ),
+        )
+        return destination
+
+    def test_pinned_download_is_verified_and_reused_without_network(self) -> None:
+        data = b"verified test artifact"
+        destination = self.asset_manifest(data)
+        with patch("scripts.docs_prepare.urlopen", return_value=io.BytesIO(data)) as download:
+            self.assertEqual(vendor_content(self.root), {destination: data})
+            download.assert_called_once_with("https://example.test/pinned.js", timeout=30)
+        with patch("scripts.docs_prepare.urlopen", side_effect=AssertionError("network forbidden")):
+            self.assertEqual(vendor_content(self.root), {destination: data})
+
+    def test_changed_cached_asset_fails_without_download_or_overwrite(self) -> None:
+        self.asset_manifest()
+        self.write(".cache/docs-vendor/example.js", "changed cache")
+        with patch("scripts.docs_prepare.urlopen", side_effect=AssertionError("network forbidden")):
+            with self.assertRaisesRegex(ValueError, "asset mismatch"):
+                vendor_content(self.root)
+        self.assertEqual((self.root / ".cache/docs-vendor/example.js").read_text(), "changed cache")
+
+    def test_bad_download_and_timeout_do_not_publish_partial_assets(self) -> None:
+        prepare(self.root)
+        original = (self.root / STAGING / "index.md").read_bytes()
+        self.asset_manifest()
+        with patch("scripts.docs_prepare.urlopen", return_value=io.BytesIO(b"truncated")):
+            with self.assertRaisesRegex(ValueError, "asset mismatch"):
+                prepare(self.root)
+        with patch("scripts.docs_prepare.urlopen", side_effect=TimeoutError("download timed out")):
+            with self.assertRaises(TimeoutError):
+                vendor_content(self.root)
+        self.assertFalse((self.root / ".cache/docs-vendor/example.js").exists())
+        self.assertEqual((self.root / STAGING / "index.md").read_bytes(), original)
+
+    def test_pinned_asset_paths_cannot_escape_or_follow_symlinks(self) -> None:
+        self.asset_manifest()
+        manifest = json.loads((self.root / "scripts/docs-assets.json").read_text())
+        manifest["assets"][0]["destination"] = "docs/assets/vendor/../../escape.js"
+        self.write("scripts/docs-assets.json", json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "escapes"):
+            vendor_manifest(self.root)
+        self.asset_manifest()
+        (self.root / ".cache").mkdir()
+        (self.root / ".cache/docs-vendor").symlink_to(self.root / "docs", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            vendor_content(self.root)
+
+    def test_pinned_assets_reach_staging_byte_exactly_and_join_output_manifest(self) -> None:
+        data = b"verified test artifact"
+        destination = self.asset_manifest(data)
+        with patch("scripts.docs_prepare.urlopen", return_value=io.BytesIO(data)):
+            prepare(self.root)
+        self.assertEqual((self.root / STAGING / destination).read_bytes(), data)
+        self.assertIn(destination, (self.root / STAGING / ".axium-docs-generated.json").read_text())
+
+    def test_snapshot_includes_template_and_pinned_manifest_changes(self) -> None:
+        self.write("docs/theme/main.html", "first template")
+        original = snapshot(self.root)
+        self.write("docs/theme/main.html", "second template")
+        self.assertNotEqual(snapshot(self.root), original)
+        original = snapshot(self.root)
+        self.asset_manifest()
+        self.assertNotEqual(snapshot(self.root), original)
 
 
 if __name__ == "__main__":

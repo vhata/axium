@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block scripts %}
+  {% if 'class="mermaid"' in page.content %}
+    <script src="{{ 'docs/assets/vendor/mermaid-12.4.1.min.js' | url }}"></script>
+    <script>
+      // Never fall back to an unpinned CDN when the local asset is unavailable.
+      if (typeof window.mermaid === "undefined" || window.mermaid instanceof Element) {
+        const unavailable = () => { throw new Error("Pinned Mermaid asset unavailable"); };
+        window.mermaid = { initialize: unavailable, render: unavailable };
+      }
+    </script>
+  {% endif %}
+  {{ super() }}
+{% endblock %}
