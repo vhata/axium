@@ -376,6 +376,15 @@ class DocumentationProjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "custom social layouts"):
                 prepare_configuration(self.root)
 
+    def test_named_social_instances_cannot_bypass_pinned_renderer(self) -> None:
+        with (self.root / "zensical.toml").open("a") as stream:
+            stream.write(
+                "[project.plugins.social]\nenabled=false\n"
+                '[project.plugins."social/unpinned".cards_layout_options]\nfont_family="Inter"\n'
+            )
+        with self.assertRaisesRegex(ValueError, "additional social renderer"):
+            prepare_configuration(self.root)
+
     def test_social_font_cache_requires_exact_pinned_files(self) -> None:
         assets = []
         for name in sorted(SOCIAL_FONTS):

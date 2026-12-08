@@ -344,7 +344,10 @@ def prepare_configuration(root: Path) -> Path:
         for path in directory.rglob("*"):
             checked_path(root, path.relative_to(root))
         theme["custom_dir"] = "../docs/theme"
-    social = project.get("plugins", {}).get("social")
+    plugins = project.get("plugins", {})
+    if any(name.startswith("social/") for name in plugins):
+        raise ValueError("additional social renderer instances bypass pinned rendering inputs")
+    social = plugins.get("social")
     if social is not None:
         if (
             social.get("cache_dir") != SOCIAL_CACHE.as_posix()
@@ -355,6 +358,8 @@ def prepare_configuration(root: Path) -> Path:
             - {"font_family", "color", "background_color"}
             or social.get("cache") is not False
             or social.get("log") is not False
+            or social.get("enabled", True) is not True
+            or social.get("cards", True) is not True
         ):
             raise ValueError("social cards require the pinned Roboto cache and fatal render errors")
         prepare_social_fonts(root)
