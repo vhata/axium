@@ -19,6 +19,7 @@ nav = [
   ] },
   { "Operators" = [
     { "Install and run a world" = "docs/SERVER.md" },
+    { "Upgrade a civilization" = "docs/UPGRADING.md" },
     { "Persistence and recovery" = "docs/PERSISTENCE.md" },
   ] },
   { "World mechanics" = [

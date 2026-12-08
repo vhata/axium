@@ -32,7 +32,7 @@ Axium.
 | You want to… | Start here | Keep nearby |
 | --- | --- | --- |
 | Write civilization software | [Your first controller](GETTING_STARTED.md) | [CLI and SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
-| Operate a world | [Server installation and controls](SERVER.md) | [Persistence and recovery](PERSISTENCE.md) |
+| Operate a world | [Server installation and controls](SERVER.md) | [Upgrading a civilization](UPGRADING.md), [persistence and recovery](PERSISTENCE.md) |
 | Understand the mechanics | [Movement](SPATIAL.md) and [sensing](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [combat](COMBAT.md) |
 | Work on Axium | [Development](DEVELOPMENT.md) | [Architecture](ARCHITECTURE.md), [quality](QUALITY.md), [decisions](DECISIONS.md) |
 
@@ -42,7 +42,9 @@ Milestone Zero has reached **increment 0.9c**. A single local server advances
 one durable world, supports pause and single-step controls, and resumes
 committed progress after restart. Players can publish immutable standalone
 Python controllers, service eligible units near home, read current permitted
-observations and keep engineering notes.
+observations and keep engineering notes. Operators can deliberately
+[upgrade a supported civilization](UPGRADING.md) into a separate paused world
+while retaining its committed progress and original history.
 
 The detailed mechanic references describe implemented rules and their
 limits. The starter exercises gathering and manufacturing; it does not

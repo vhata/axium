@@ -301,20 +301,34 @@ durable head when investigating an interrupted stop.
 
 ## Retaining a world
 
-The strict 0.9a compatibility contract remains in force. Recovery verifies the
-original implementation fingerprint and replays retained history from origin.
-A new development image can be incompatible even when schema and ruleset
-labels are unchanged. Preserve the original image/interpreter, package source
-bytes, artifact bytes and absolute paths when retaining a world. Do not rebuild
-or pull a different image as an implicit world upgrade. The server also verifies its original player-policy implementation identity.
-No migration, compaction, history truncation or fast recovery is implemented here.
+Ordinary recovery continues to require the world's exact implementation and
+player-policy fingerprints. Preserve the original image/interpreter, package
+source, artifact bytes and absolute paths. Installing or rebuilding a different
+image against the same volume is not an implicit upgrade.
 
-Earlier development databases may use a different durable schema or lack
-server/player initialization. Serving does not invent or migrate that data. Supported worlds are explicitly initialized by
-this server version. The queued `define-durable-world-upgrade-policy`,
-`support-checkpoint-based-fast-recovery` and
-`measure-persistent-world-storage-growth` concerns remain open. Small starter
-measurements do not resolve long-lived storage or upgrade policy.
+The explicit [civilization upgrade procedure](UPGRADING.md) supports the
+pinned schema-2 implementation from `6505202` to this schema-3 implementation.
+The original runtime verifies the source without controller execution; the
+target creates a separate complete destination, initially paused at the same
+tick. Historical records remain bound to their originating implementation.
+Unsupported versions and incomplete destinations fail explicitly.
+
+Use the complete offline validator before activating an upgraded world:
+
+```bash
+uv run --no-sync python -m axium_server validate --data-dir .local/upgraded-world
+```
+
+Unlike the smaller `inspect` diagnostic, `validate` checks the authoritative
+session, available software, player metadata/settings and retained migration
+evidence. Both refuse an active ownership lease. Keep their diagnostics
+private. The upgrade walkthrough covers new destination paths, Docker volumes,
+backup/runtime retention, credentials and failure handling.
+
+Earlier databases that lack supported server/player initialization are not
+invented into complete civilizations. No compaction, history truncation, fast
+checkpoint recovery or general migration framework is supplied. Long-lived
+storage growth and broader protocol compatibility remain separate work.
 
 ## Executable verification
 
