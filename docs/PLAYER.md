@@ -94,6 +94,8 @@ even when a distant entity is destroyed, disappears or changes position.
 They do not assert present existence, operational status, connectivity or
 current memory. Only currently eligible targets show their current local
 installation. There is no global entity roster or connected-to-base flag.
+Initial records use the reserved `initial:ENTITY_ID` namespace, outside
+the syntax accepted for player operation IDs.
 
 ## Immutable software
 

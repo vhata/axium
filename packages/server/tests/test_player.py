@@ -526,3 +526,17 @@ def test_retained_orphan_directory_is_synced_before_catalog_commit(
         assert order.index("sync") < insertion < order.index("COMMIT")
     finally:
         metadata.close()
+
+
+def test_player_operation_identity_cannot_collide_with_initial_knowledge(tmp_path: Path) -> None:
+    initialize(tmp_path)
+    owner = start(tmp_path)
+    try:
+        send(owner, "publish", publication().model_dump_json())
+        install(owner, "initial-1")
+        records = send(owner, "deployments")["records"]
+        assert isinstance(records, list)
+        identities = [record["operation_id"] for record in records]
+        assert len(identities) == len(set(identities)) == 3
+    finally:
+        owner.stop()

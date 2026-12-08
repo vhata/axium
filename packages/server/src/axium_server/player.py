@@ -116,7 +116,9 @@ class Player:
         # Never filter these records by current remote existence or retirement.
         records = [
             DeploymentReceipt(
-                operation_id=f"initial-{item.entity_id}",
+                # ':' is outside caller operation-ID syntax, so genesis
+                # knowledge cannot collide with a player's retry receipt.
+                operation_id=f"initial:{item.entity_id}",
                 revision=0,
                 committed_tick=0,
                 entity_id=item.entity_id,
