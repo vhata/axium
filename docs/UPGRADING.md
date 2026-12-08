@@ -63,11 +63,20 @@ AXIUM_HANDOFF=/srv/upgrades/civilization-handoff
 AXIUM_DESTINATION=/srv/upgrades/civilization-upgraded
 ```
 
-The target environment is installed using the documented
-[development setup](DEVELOPMENT.md#setup-and-checks) or the built image. Do not
-run setup over the preserved source installation. Absolute interpreter and
-artifact paths are part of original deployment identities; preserve the source
-at those paths while using it for verification or recovery.
+Install the target checkout's environment with the exact source interpreter;
+`setup.sh` passes the Python selection through to uv:
+
+```bash
+(cd "$AXIUM_TARGET_CHECKOUT" && \
+  bash scripts/setup.sh --python "$AXIUM_SOURCE_PYTHON")
+```
+
+See [development setup](DEVELOPMENT.md#setup-and-checks) for prerequisites.
+Run this only in the separate target checkout, never over the preserved source
+installation. Absolute interpreter and artifact paths are part of original
+deployment identities; preserve the source at those paths while using it for
+verification or recovery. Container users instead retain the compatible images
+as described below.
 
 ## Stop, back up and export with the source
 
@@ -79,6 +88,7 @@ at those paths while using it for verification or recovery.
    image, interpreter, standard library and dependency environment as well.
    A copied database alone is insufficient. A backup restored elsewhere still
    needs the original artifact paths when run under the source implementation.
+
 For a local filesystem backup, choose an absent path whose parent exists:
 
 ```bash
@@ -242,9 +252,80 @@ axium ops resume
 ```
 
 The token copy refuses an existing file; select a new private filename if
-needed. See [Docker operation](SERVER.md#docker-compose) for ongoing lifecycle
-commands. Keep the source image/volume and handoff after activation;
-changing the old Compose image against the old volume is not this procedure.
+needed. The named target container has its own lifecycle:
+
+```bash
+docker stop axium-upgraded
+docker start axium-upgraded
+docker logs --tail 100 axium-upgraded
+```
+
+Keep the original source Compose project stopped. Its `docker compose start`
+or `restart` commands still control the preserved source, not this target.
+Keep the source image/volume and handoff after activation; changing the old
+Compose image against the old volume is not this procedure.
+
+### Optional target Compose project
+
+Choose either the named container above or this separate Compose project for
+continued operation. Export, import and offline validation are the same. If
+choosing Compose initially, skip the manual `docker run -d` serve command.
+If switching after that command, first run `docker stop axium-upgraded` and
+wait for it to exit. Running both would contend for the same world lease and
+listener port.
+
+Save this file as `compose.upgraded.yaml` in an operator directory:
+
+```yaml
+services:
+  axium:
+    image: ${AXIUM_TARGET_IMAGE}
+    command: ["serve", "--data-dir", "/data/world", "--host", "0.0.0.0", "--port", "8000"]
+    init: true
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - upgraded:/data
+    stop_grace_period: 45s
+    restart: "no"
+
+volumes:
+  upgraded:
+    external: true
+    name: axium-upgrade-destination
+```
+
+The external volume is the destination already created and validated above;
+Compose must not initialize a replacement world. Export the retained target
+image ID for Compose interpolation, and use the explicit file and project
+name for every target lifecycle command:
+
+```bash
+export AXIUM_TARGET_IMAGE
+docker compose -f compose.upgraded.yaml -p axium-upgraded up -d
+docker compose -f compose.upgraded.yaml -p axium-upgraded ps
+docker compose -f compose.upgraded.yaml -p axium-upgraded logs --tail 100 axium
+
+# Stop and restart this target while retaining the same volume and paths:
+docker compose -f compose.upgraded.yaml -p axium-upgraded stop
+docker compose -f compose.upgraded.yaml -p axium-upgraded start
+```
+
+For a first Compose start, obtain its token using the target service name:
+
+```bash
+mkdir -p .local
+(umask 077; set -o noclobber
+ docker compose -f compose.upgraded.yaml -p axium-upgraded exec -T axium \
+   cat /data/world/management.token > .local/upgraded-compose-management.token)
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$PWD/.local/upgraded-compose-management.token"
+axium ops status
+axium ops resume
+```
+
+The source's original Compose file and volume remain separate and stopped.
+
 
 ## Failures and returning to the source
 
