@@ -5,7 +5,7 @@ import sqlite3
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -558,3 +558,69 @@ def test_connection_open_tick_and_close_stay_on_owner_thread(
         owner.submit("step").result(5)
     assert len(threads) == 3
     assert len(set(threads)) == 1 and threads[0] != threading.get_ident()
+
+
+def test_cancellation_at_pending_rejection_boundary_cannot_interrupt_shutdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize(tmp_path)
+    entered, release = threading.Event(), threading.Event()
+    errors: list[BaseException] = []
+    advance = Store.advance
+
+    def blocked(self: Store, *args: Any, **kwargs: Any) -> Turn:
+        entered.set()
+        assert release.wait(5)
+        return advance(self, *args, **kwargs)
+
+    monkeypatch.setattr(Store, "advance", blocked)
+    with running(tmp_path) as owner:
+        first = owner.submit("step")
+        assert entered.wait(5)
+        pending = owner.submit("step")
+        claim = pending.set_running_or_notify_cancel
+
+        def cancel_after_check() -> bool:
+            # Model cancellation immediately after a non-atomic done check.
+            pending.cancel()
+            return False
+
+        def cancel_before_claim() -> bool:
+            pending.cancel()
+            return claim()
+
+        monkeypatch.setattr(pending, "done", cancel_after_check)
+        monkeypatch.setattr(pending, "set_running_or_notify_cancel", cancel_before_claim)
+
+        def shutdown() -> None:
+            try:
+                owner.stop()
+            except BaseException as error:
+                errors.append(error)
+
+        stopping = threading.Thread(target=shutdown)
+        stopping.start()
+        wait(owner, lambda status: status.state == "stopping")
+        release.set()
+        stopping.join(5)
+        assert not stopping.is_alive() and not errors
+        assert first.result(5).committed_tick == 1
+        with pytest.raises(CancelledError):
+            pending.result(5)
+        assert owner.status().state == "stopped"
+
+
+def test_trusted_system_exit_fails_world_and_completes_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize(tmp_path)
+
+    def fail(*args: Any, **kwargs: Any) -> Turn:
+        raise SystemExit("trusted code exited")
+
+    monkeypatch.setattr(store_module, "advance", fail)
+    with running(tmp_path) as owner:
+        with pytest.raises(OperationError, match="world_failed"):
+            owner.submit("step").result(5)
+        assert owner.status().state == "failed" and not owner.status().ready
+        assert owner.status().committed_tick == 0

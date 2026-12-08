@@ -128,12 +128,12 @@ class Coordinator:
                 try:
                     try:
                         self._open()
-                    except Exception as error:
+                    except BaseException as error:
                         self._fail(error)
                     self._loop()
                 finally:
                     self._close()
-        except Exception as error:
+        except BaseException as error:
             # In particular, never touch settings after losing ownership.
             _LOG.exception("World ownership or initialization failed")
             self._publish(state="failed", error_code=_error_code(error), recovery_required=True)
@@ -181,7 +181,7 @@ class Coordinator:
                     result = self._command(request.command, request.interval)
                 except OperationError as error:
                     request.future.set_exception(error)
-                except Exception as error:
+                except BaseException as error:
                     self._fail(error)
                     request.future.set_exception(OperationError("world_failed", 503))
                 else:
@@ -245,11 +245,11 @@ class Coordinator:
             self._publish(committed_tick=tick, tick_in_progress=False)
             if self._deadline is not None:
                 self._deadline = next_deadline(self._deadline, self._clock(), settings.interval)
-        except Exception as error:
+        except BaseException as error:
             self._fail(error)
         return True
 
-    def _fail(self, error: Exception) -> None:
+    def _fail(self, error: BaseException) -> None:
         _LOG.error("World operation failed", exc_info=(type(error), error, error.__traceback__))
         self._deadline = None
         self._publish(
@@ -269,7 +269,7 @@ class Coordinator:
             value = replace(self._settings.value, paused=True, tick_active=False)
             self._settings.save(value)
             self._publish(tick_interval=value.interval)
-        except Exception:
+        except BaseException:
             _LOG.exception("Durable head or pause latch could not be recovered")
             # The previous value was committed but may no longer be the head.
             self._publish(committed_tick=None)
@@ -281,13 +281,13 @@ class Coordinator:
             if resource is not None:
                 try:
                     resource.close()
-                except Exception:
+                except BaseException:
                     _LOG.exception("World resource close failed")
         self._store = None
         self._settings = None
 
 
-def _error_code(error: Exception) -> str:
+def _error_code(error: BaseException) -> str:
     if isinstance(error, WorldInUse):
         return "world_in_use"
     if isinstance(error, SoftwareUnavailable):

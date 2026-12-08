@@ -452,3 +452,17 @@ def test_rehashed_events_must_equal_exact_authoritative_scalar_types(
         database.execute("UPDATE metadata SET head_hash=?", (checksum,))
     with pytest.raises(PersistenceError, match="authoritative replay differs"):
         Store.open(path, registry)
+
+
+def test_verify_software_checks_active_pins_without_invocation(tmp_path: Path) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.verify_software()
+        assert store.session == session
+        (tmp_path / "inhabitant.py").unlink()
+        with pytest.raises(SoftwareUnavailable):
+            store.verify_software()
+        assert store.session == session
+    with pytest.raises(PersistenceError, match="closed"):
+        store.verify_software()
