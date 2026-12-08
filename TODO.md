@@ -22,6 +22,33 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `define-player-knowledge-retention` — **Retain legitimately received player knowledge for later check-ins in increment 0.9d.**
+  - Concern: The current home observation exposes delivered radio messages for only one committed tick. Players who are absent can miss reports entirely even though the home base received them.
+  - Recommendation: Define durable player-visible retention, retrieval and provenance for already delivered reports and permitted observations as part of 0.9d. Preserve sender/send/receipt ticks and distinguish last-known claims from current state. Do not expose undelivered messages, remote private memory or authoritative history, and keep controller inbox expiry and application-level radio reliability separate.
+  - Starting point: docs/PLAYER.md current-knowledge contract and docs/ROADMAP.md increment 0.9d.
+  - Related: `support-application-message-reliability`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `verify-catalog-to-deployment-consistency` — **Verify agreement between software catalog metadata, installation records and durable deployment pins at startup.**
+  - Concern: Managed catalog verification and Store artifact verification protect their own storage boundaries; an explicit cross-check could detect inconsistent metadata or bindings between the catalog, historical installation records and active deployments.
+  - Recommendation: Define and test the cross-store invariants for identity/version, content hash, memory schema, managed artifact path and deployment pin. Include initial installations, replacements, removals, retirement and interrupted operations; historical installation intent must not be mistaken for evidence of a currently live entity. Report inconsistency as an operational failure without silently rewriting records or weakening recovery checks.
+  - Starting point: packages/server/src/axium_server/player_store.py, packages/server/src/axium_server/player.py and packages/persistence/src/axium_persistence/store.py.
+  - Related: `capture-controller-dependency-closures`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `manage-artifact-retention-and-storage` — **Define safe storage accounting and retention for published controller artifacts and publication orphans.**
+  - Concern: Every published version is retained indefinitely, including unused versions, and interrupted publication can leave unreferenced files. There is no artifact deletion or cleanup policy.
+  - Recommendation: Measure artifact storage separately from journal growth, then define operator-visible accounting and any explicit cleanup policy. Preserve artifacts referenced by active deployments, retained history and retry receipts, shared content hashes, immutable identity/version bindings and crash-safe publication retries. Distinguish unused catalog versions from unreferenced files before reclaiming either; do not silently delete files merely because they are not currently deployed.
+  - Starting point: docs/PLAYER.md immutable-software contract and packages/server/src/axium_server/player_store.py publication lifecycle.
+  - Related: `measure-persistent-world-storage-growth`, `verify-catalog-to-deployment-consistency`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `support-civilization-client-configuration` — **Support convenient named client profiles for separate worlds and disposable instances.**
+  - Concern: The CLI and SDK currently select connection settings through explicit arguments and environment variables. Repeatedly switching worlds or test instances is cumbersome and risks sending management commands to the wrong world.
+  - Recommendation: Evaluate a small optional profile format with named URLs and token-file references, explicit selection and documented precedence relative to arguments and environment variables. Keep secrets out of normal output, make the selected target clear, reject missing or ambiguous profiles predictably and preserve independent client packaging. This is client connection configuration, not a multi-world server or mandatory civilization repository layout.
+  - Starting point: packages/client/src/axium_client/config.py and docs/PLAYER.md client configuration.
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
 - [TOOLING] `define-service-restart-policy` — **Define unattended service behavior after host reboots and process failures.**
   - Concern: Compose currently uses restart: "no". Manual restart preserves durable preferences, but service supervision after host or process failure has no unattended policy.
   - Recommendation: Define and verify supervision behavior for host reboot, process crash, deliberate operator stop and a live but failed world. Preserve explicit pause and interrupted-tick recovery, avoid restart loops for corrupt or incompatible data, and document when operator intervention is required.
