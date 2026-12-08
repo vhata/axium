@@ -94,8 +94,9 @@ The wrappers use the locked optional documentation environment. The first
 installation needs network access. Generated inputs live in
 `.cache/docs-source/` and the static output in `.cache/site/`; both are
 ignored. Edit repository files, never the generated copies. Preview refreshes
-canonical Markdown, assets and configuration as they change. Stop it with
-Ctrl-C. To choose another loopback port, use
+canonical Markdown and assets as they change. Theme or configuration edits
+automatically restart the local preview worker on the same port. Stop it
+with Ctrl-C. To choose another loopback port, use
 `bash scripts/docs-serve.sh --dev-addr 127.0.0.1:8002`. Axium's game server
 is separate and normally uses port 8000.
 
