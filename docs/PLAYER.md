@@ -135,6 +135,22 @@ artifact bytes and managed paths when retaining a civilization. Strict
 compatibility remains enforced; installing a newer Axium image is not a
 world migration.
 
+### From editable source to deployed software
+
+```mermaid
+flowchart TD
+  S[Independent civilization source repository] -->|Publish exact bytes| A[Immutable version 1]
+  S -->|Edit and publish new version| B[Immutable version 2]
+  A -->|Local servicing| U[Unit A with private memory]
+  B -->|Local servicing| V[Unit B with private memory]
+  B -->|Local replacement| U
+```
+
+The two arrows into Unit A represent alternatives over time, not concurrent
+deployments. Publishing is not installing: an expedition outside physical
+servicing reach cannot receive magical software updates. A rollback selects
+an earlier software artifact, not an earlier world state.
+
 ## Local servicing and memory
 
 Eligible entities are the initial home and its initial worker, plus units

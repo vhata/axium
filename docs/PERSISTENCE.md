@@ -261,6 +261,37 @@ effects. The existing runtime executes trusted local software, not sandboxed
 untrusted code. OS/storage durability assumptions still apply; this is not
 a replicated service or a guarantee against disk loss.
 
+### Transaction and publication
+
+```mermaid
+flowchart TD
+  A[Acquire writer lock and check durable head] --> B[Verify controller artifact pins]
+  B --> C[Stage candidate tick using shared transition]
+  C --> D[Write journal and checkpoint if due]
+  D --> E{Commit outcome}
+  E -->|Success| F[Publish new in-memory session]
+  E -->|Failure before commit| G[Retain previous committed session]
+  E -->|Uncertain commit| H[Reopen and verify durable head before execution]
+```
+
+A retry can rerun uncommitted controller code; host side effects are not
+rolled back. The persistence guarantee concerns committed simulation
+state, not arbitrary external actions.
+
+### Logical ticks versus durable revisions
+
+```mermaid
+flowchart LR
+  A["Revision 100 / tick 100"] --> B["101 / tick 101: tick"]
+  B --> C["102 / tick 101: install"]
+  C --> D["103 / tick 101: replace"]
+  D --> E["104 / tick 102: tick"]
+```
+
+Illustrative numbers, not an actual experiment trace. Management revisions
+preserve logical time, world/RNG, messages and previous outcomes; ordinary
+ticks advance time. An operation receipt identifies its committed revision.
+
 ## Deployment commits and retry receipts
 
 `Store.manage(operation_id, request_json, deployments, result_json)` is a

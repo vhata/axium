@@ -157,6 +157,29 @@ matched-seed benchmarking remain 0.9e.
 
 The seventh criterion is subjective and essential; the others do not guarantee a fun game.
 
+## Consolidation and documentation (proposed sequencing)
+
+After 0.9c, begin experimental play with an independent civilization
+repository and a disposable self-hosted world. The remaining First
+Contact work still includes 0.9d, 0.9e and 0.10. Prioritize an explicit
+durable-world upgrade policy before investing in irreplaceable progress;
+do not bypass compatibility checks to preserve a world.
+
+Build a searchable documentation site as a parallel workstream now,
+using the repository's canonical Markdown and versioned diagrams rather
+than a second copy of the implementation contracts. See
+[Documentation strategy](DOCUMENTATION.md). Keep the site and examples
+current as mechanics change.
+
+Before Through the Gate, schedule a deliberate consolidation pass:
+triage the Docket TODO queue, consider a separately requested full
+codebase review, prioritize findings using actual play and operational
+measurements, and retire obsolete concerns with reasons. Pull forward
+blocking reliability or correctness issues earlier. This is not a
+commitment to exhaust every future gameplay idea. Repeat consolidation
+between major gameplay slices rather than allowing the queue to grow
+indefinitely. The seven First Contact exit criteria remain unchanged.
+
 ## Next vertical slice — Through the Gate (proposed)
 
 Introduce a physical gate and one transient seeded realm. Define entry, extraction, closure, communication and missing-unit semantics. Bring back a new capability or blueprint, and demonstrate a simple Obelisk archive/recovery flow. Validate the roguelite loop against the persistent home-world loop.

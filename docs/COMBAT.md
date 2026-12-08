@@ -95,6 +95,36 @@ in-memory snapshots use this same specialized transition. The separate
 [persistence package](PERSISTENCE.md) stores durable sessions and accepted
 inputs without adding a general phase framework or another combat path.
 
+### Mixed-action resolution
+
+```mermaid
+flowchart TD
+  A[Shared tick-start filtered observations] --> B[Prepare intents and reservations]
+  B --> C[Complete admitted physical operations and radio sends]
+  C --> D[Apply accumulated damage]
+  D --> E[Convert failed structures to wreckage]
+  E --> F[Filter delivery by surviving receiver hardware]
+  F --> G[Publish committed world and surviving controller memory]
+```
+
+This is the specialized combat-v1 contract, not a universal engine phase
+framework. Mutually lethal admitted attacks both take effect. Losing
+locomotion or a weapon alone does not cause structural loss.
+
+```mermaid
+flowchart LR
+  A[Installed hardware] --> B{Integrity positive?}
+  B -->|Yes| C[Operational]
+  B -->|No| D[Installed but nonfunctional]
+  D -->|Repair where eligible| C
+  A -->|Trusted removal| E[Detached]
+  D -->|Failed Structure only| F[Composition becomes wreckage]
+```
+
+The diagram is conceptual: transferable detached hardware, physical
+computation and richer salvage are future directions. Current combat
+does not expose a general component-removal action.
+
 ## Structural loss, messages and recovery
 
 When Structure reaches zero, the active composition becomes nonblocking

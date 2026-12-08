@@ -36,6 +36,11 @@ Use [Quality](docs/QUALITY.md) for the current checks, hooks and review inputs. 
 
 For gameplay experiments: record controller versions, scenario/ruleset versions, seed sets, sample size, metrics and known limitations. Compare candidates under equivalent conditions; do not cherry-pick seeds or equate a simulation win with live-world certainty.
 
+For explanatory documentation and diagrams, follow [Documentation
+strategy](docs/DOCUMENTATION.md). Preserve consequential design reasoning
+and evidence in the repository, not just in review chats. Update affected
+visual explanations, examples and implementation contracts together.
+
 ## Important separation
 
 There are two kinds of code: the game implementation and the player's controller software. The latter must use only legitimate gameplay interfaces. A strategy that succeeds by reading authoritative state, changing engine internals or bypassing game constraints is not a valid demonstration of player success.
