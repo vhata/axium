@@ -36,6 +36,7 @@ from axium_persistence.codec import (
     validate_session,
     version,
 )
+from axium_persistence.epochs import continuity, detached, migration_source
 from axium_persistence.identity import (
     check_registry,
     decode_pins,
@@ -60,7 +61,7 @@ from axium_rules import ActionIntent, PreparedTick, Registry, RulesWorld
 from axium_rules.controller import bind_actions
 from axium_runtime import Deployment, ExecutionLimits
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DEFAULT_LIMITS = ExecutionLimits()
 
 
@@ -84,7 +85,7 @@ def _connection(path: Path, *, create: bool = False) -> sqlite3.Connection:
     return connection
 
 
-def _checkpoint(session: Session, pins: dict[str, JSON], revision: int) -> JSON:
+def _checkpoint(session: Session, pins: dict[str, JSON], revision: int) -> dict[str, JSON]:
     return {
         "version": FORMAT_VERSION,
         "revision": revision,
@@ -221,6 +222,15 @@ class Store:
         return self._revision
 
     @property
+    def provenance(self) -> JSON:
+        """Privileged migration boundary, or None for an unmigrated origin.
+
+        This records source verification by the migration adapter, not replay
+        of the source implementation by this Store.
+        """
+        return detached(self._config["migration"])
+
+    @property
     def operations(self) -> tuple[OperationReceipt, ...]:
         """Committed public-result receipts in revision order; no journal data."""
         self._available()
@@ -231,13 +241,79 @@ class Store:
     def create(
         cls, path: str | Path, session: Session, registry: Registry, *, checkpoint_interval: int = 5
     ) -> Store:
+        return cls._create(
+            path,
+            session,
+            registry,
+            checkpoint_interval=checkpoint_interval,
+            provenance=None,
+            historical_pins=[],
+            operations=[],
+        )
+
+    @classmethod
+    def create_migrated(
+        cls,
+        path: str | Path,
+        session: Session,
+        registry: Registry,
+        *,
+        provenance: JSON,
+        historical_pins: JSON,
+        operations: JSON,
+        checkpoint_interval: int = 5,
+    ) -> Store:
+        """Create a new strict segment from an explicitly verified handoff.
+
+        The trusted migration adapter must approve the source implementation,
+        verify its archive and complete civilization, and validate the exact
+        conversion. This method preserves and binds the resulting authority
+        and inherited continuity without executing historical rules or software.
+        """
+        if provenance is None:
+            raise PersistenceError("migration provenance is required")
+        return cls._create(
+            path,
+            session,
+            registry,
+            checkpoint_interval=checkpoint_interval,
+            provenance=provenance,
+            historical_pins=historical_pins,
+            operations=operations,
+        )
+
+    @classmethod
+    def _create(
+        cls,
+        path: str | Path,
+        session: Session,
+        registry: Registry,
+        *,
+        checkpoint_interval: int,
+        provenance: JSON,
+        historical_pins: JSON,
+        operations: JSON,
+    ) -> Store:
         check_registry(registry)
         integer(checkpoint_interval, 1)
         validate_session(session, registry)
-        pins = {
+        provenance = detached(provenance)
+        origin_revision = (
+            0
+            if provenance is None
+            else integer(migration_source(provenance, session)["revision"]) + 1
+        )
+        pins = decode_pins(detached(historical_pins))
+        active_pins = {
             software_key(deployment.software): pin(deployment.software)
             for deployment in session.deployments
         }
+        for key in pins.keys() & active_pins.keys():
+            if pins[key] != active_pins[key]:
+                raise PersistenceError("migration changed historical controller artifact bytes")
+        pins.update(active_pins)
+        inherited: JSON = {"artifacts": pins_value(pins), "operations": detached(operations)}
+        pins, receipts = continuity(inherited, provenance, session, origin_revision)
         config: dict[str, JSON] = {
             "version": FORMAT_VERSION,
             "schema_version": SCHEMA_VERSION,
@@ -245,9 +321,12 @@ class Store:
             "protocol_version": PROTOCOL_VERSION,
             "implementation": implementation_identity(),
             "origin_tick": session.snapshot.world.tick,
+            "origin_revision": origin_revision,
+            "migration": provenance,
             "checkpoint_interval": checkpoint_interval,
         }
-        initial = _checkpoint(session, pins, 0)
+        initial = _checkpoint(session, pins, origin_revision)
+        initial["continuity"] = inherited
         initial_hash = digest(initial)
         origin_hash = _origin_hash(config, initial_hash)
         target = Path(path)
@@ -271,25 +350,39 @@ class Store:
                 "CREATE TABLE journal (revision INTEGER PRIMARY KEY, tick INTEGER NOT NULL, "
                 "payload TEXT NOT NULL, hash TEXT NOT NULL) STRICT"
             )
-            connection.execute("PRAGMA user_version=2")
+            connection.execute("PRAGMA user_version=3")
             connection.execute(
-                "INSERT INTO metadata VALUES (1,?,?,?,?,0)",
-                (canonical(config), origin_hash, session.snapshot.world.tick, origin_hash),
+                "INSERT INTO metadata VALUES (1,?,?,?,?,?)",
+                (
+                    canonical(config),
+                    origin_hash,
+                    session.snapshot.world.tick,
+                    origin_hash,
+                    origin_revision,
+                ),
             )
             connection.execute(
-                "INSERT INTO checkpoints VALUES (0,?,?,?)",
-                (session.snapshot.world.tick, canonical(initial), initial_hash),
+                "INSERT INTO checkpoints VALUES (?,?,?,?)",
+                (origin_revision, session.snapshot.world.tick, canonical(initial), initial_hash),
             )
             connection.commit()
         except BaseException:
             connection.rollback()
             connection.close()
             raise
-        return cls(connection, registry, config, session, pins, origin_hash, 0, {})
+        return cls(
+            connection, registry, config, session, pins, origin_hash, origin_revision, receipts
+        )
 
     @classmethod
-    def open(cls, path: str | Path, registry: Registry) -> Store:
+    def open(
+        cls, path: str | Path, registry: Registry, *, _allow_incomplete: bool = False
+    ) -> Store:
         check_registry(registry)
+        if not _allow_incomplete and os.path.lexists(
+            Path(path).resolve().parent / ".upgrade-incomplete"
+        ):
+            raise PersistenceError("incomplete migration destination; activation is forbidden")
         connection = _connection(Path(path))
         try:
             connection.execute("BEGIN")
@@ -321,7 +414,7 @@ class Store:
         config = obj(
             parse(config_text),
             "version schema_version ruleset_version protocol_version "
-            "implementation origin_tick checkpoint_interval",
+            "implementation origin_tick origin_revision migration checkpoint_interval",
         )
         version(config["version"])
         if (
@@ -335,22 +428,23 @@ class Store:
                 "implementation identity changed; migration or original installation required"
             )
         origin = integer(config["origin_tick"], 0)
+        origin_revision = integer(config["origin_revision"], 0)
         cadence = integer(config["checkpoint_interval"], 1)
         integer(head_tick, origin)
-        integer(head_revision, 0)
+        integer(head_revision, origin_revision)
         checkpoints = {
             revision: (tick, payload, checksum)
             for revision, tick, payload, checksum in connection.execute(
                 "SELECT revision,tick,payload,hash FROM checkpoints ORDER BY revision"
             )
         }
-        if 0 not in checkpoints:
+        if origin_revision not in checkpoints:
             raise PersistenceError("missing initial checkpoint")
-        initial_tick, initial_text, checksum = checkpoints[0]
-        initial = obj(parse(initial_text), "version revision session artifacts")
+        initial_tick, initial_text, checksum = checkpoints[origin_revision]
+        initial = obj(parse(initial_text), "version revision session artifacts continuity")
         version(initial["version"])
-        if integer(initial["revision"], 0) != 0:
-            raise PersistenceError("initial revision must be zero")
+        if integer(initial["revision"], 0) != origin_revision:
+            raise PersistenceError("initial revision differs from origin revision")
         if digest(initial) != checksum or _origin_hash(config, checksum) != origin_hash:
             raise PersistenceError("initial checkpoint hash mismatch")
         session = decode_session(initial["session"], registry)
@@ -359,11 +453,14 @@ class Store:
         pins = decode_pins(initial["artifacts"])
         if select_pins(session.deployments, pins) != pins:
             raise PersistenceError("initial artifacts differ from active roster")
-        known_pins = dict(pins)
-        operations: dict[str, OperationReceipt] = {}
-        expected_checkpoints = {0}
+        known_pins, operations = continuity(
+            initial["continuity"], config["migration"], session, origin_revision
+        )
+        if select_pins(session.deployments, known_pins) != pins:
+            raise PersistenceError("origin artifact pins differ from inherited bindings")
+        expected_checkpoints = {origin_revision}
         prior = origin_hash
-        revision = 0
+        revision = origin_revision
         for row_revision, tick, text, checksum in connection.execute(
             "SELECT revision,tick,payload,hash FROM journal ORDER BY revision"
         ):
@@ -704,10 +801,12 @@ class Store:
         return receipt
 
     def committed_events(self) -> tuple[TickEvent, ...]:
-        """Trusted provenance only: verify retained history and return its events.
+        """Trusted provenance only: verify this segment and return its events.
 
         This deliberately reuses origin-to-head recovery and can be expensive.
         A server may call it on startup, then track newly committed Turn events.
+        An upgraded segment does not replay source events; its migration adapter
+        must carry any derived authority, such as manufactured ownership.
         Never forward this authoritative history as a player observation.
         """
         self._available()

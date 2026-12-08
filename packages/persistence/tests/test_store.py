@@ -213,7 +213,7 @@ def test_metadata_changes_are_not_silently_accepted(
         config = obj(
             parse(database.execute("SELECT config FROM metadata").fetchone()[0]),
             "version schema_version ruleset_version protocol_version "
-            "implementation origin_tick checkpoint_interval",
+            "implementation origin_tick origin_revision migration checkpoint_interval",
         )
         config[field] = value
         database.execute("UPDATE metadata SET config=?", (canonical(config),))
