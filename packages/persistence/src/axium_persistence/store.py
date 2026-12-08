@@ -407,6 +407,11 @@ class Store:
         if self._needs_recovery:
             raise RecoveryRequired("close and reopen after uncertain commit publication")
 
+    def verify_software(self) -> None:
+        """Verify active artifact pins without invocation or world mutation."""
+        self._available()
+        verify_pins(self.session.deployments, self._pins)
+
     def advance(
         self,
         limits: ExecutionLimits = DEFAULT_LIMITS,
