@@ -169,8 +169,8 @@ The searchable documentation build now uses the repository's canonical
 Markdown and versioned diagrams, with a first-controller tutorial and
 player, operator and contributor paths. See
 [Documentation strategy](DOCUMENTATION.md) for local build and preview.
-Automated documentation CI and public hosting remain approval-dependent
-proposals. Keep the site and examples current as mechanics change.
+Documentation CI validates pull requests and main; GitHub Pages publishes
+validated main builds at `https://axium.vhata.net/`. Keep the site and examples current as mechanics change.
 
 Before Through the Gate, schedule a deliberate consolidation pass:
 triage the Docket TODO queue, consider a separately requested full

@@ -1,8 +1,7 @@
 [project]
 site_name = "Axium"
 site_description = "Build an autonomous civilization through software, observation and iteration."
-# Proposed Pages address; setting a canonical URL does not publish a site.
-site_url = "https://vhata.github.io/axium/"
+site_url = "https://axium.vhata.net/"
 repo_url = "https://github.com/vhata/axium"
 repo_name = "vhata/axium"
 edit_uri = "edit/main/"

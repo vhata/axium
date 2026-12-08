@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional documentation gate; existing repository gates are unchanged.
+# Documentation gate shared by local validation and documentation CI.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 bash scripts/docs-build.sh

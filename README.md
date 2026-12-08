@@ -47,6 +47,9 @@ See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/K
 
 ## Start here
 
+[Public documentation](https://axium.vhata.net/) provides player, operator
+and contributor navigation.
+
 - [Vision](docs/VISION.md): the experience we want to create.
 - [Design](docs/DESIGN.md): agreed mechanics and proposed refinements.
 - [Gameplay scenarios](docs/GAMEPLAY_SCENARIOS.md): illustrative player experiences and design tests.

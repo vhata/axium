@@ -73,6 +73,7 @@ See [Development](DEVELOPMENT.md) for environment selection.
 | `bash scripts/test.sh` | Product tests and workflow regression tests | Pre-push, full check and CI |
 | `bash scripts/test-workflow.sh` | Isolated workflow regressions | Included by the test gate; also runnable alone |
 | `bash scripts/build.sh` | Wheels and source distributions for all packages | Full check and CI |
+| `bash scripts/docs-check.sh` | Canonical site, pinned assets and documentation regressions | Local documentation review and Documentation CI |
 | `bash scripts/check.sh` | Locked sync, formatting, lint, typing, tests and builds | Before review and CI |
 | `bash scripts/check-staged.sh` | Staged Python formatting/lint and staged queue/link validation | Pre-commit |
 | `bash docket/scripts/ci.sh` | Queue/link validation; PR descriptions on PR events | CI hygiene job |
@@ -138,6 +139,13 @@ description edits. Its `check` job runs the full check; `Queue and PR hygiene`
 runs the vendored hygiene entry point with read-only permissions. PR checks
 may cancel superseded runs; main runs are never cancelled for that reason.
 Jobs have explicit timeouts.
+
+The `Documentation` workflow separately validates every PR and main push.
+A successful main build supplies the exact artifact to a Pages deployment
+job with narrowly scoped write/OIDC permissions. The `github-pages`
+environment permits only the main branch. See
+[publication and operation](DOCUMENTATION.md#publication-and-operation)
+for domain settings, retry and live-site checks.
 
 There is no scheduled extended-validation workflow yet. Introduce one when
 larger simulation batches or recovery experiments justify a separate cadence.
