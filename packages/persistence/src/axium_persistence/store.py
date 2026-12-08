@@ -11,7 +11,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import cast
 
-from axium_engine import Simulation, Snapshot
+from axium_engine import Simulation, Snapshot, TickEvent
 from axium_persistence.codec import (
     FORMAT_VERSION,
     JSON,
@@ -46,13 +46,21 @@ from axium_persistence.identity import (
     software_key,
     verify_pins,
 )
+from axium_persistence.operations import (
+    OperationConflict,
+    OperationReceipt,
+    decode_operation,
+)
+from axium_persistence.operations import (
+    operation_id as validate_operation_id,
+)
 from axium_persistence.session import Session, Turn, advance
 from axium_protocol import PROTOCOL_VERSION, decode_response
 from axium_rules import ActionIntent, PreparedTick, Registry, RulesWorld
 from axium_rules.controller import bind_actions
 from axium_runtime import Deployment, ExecutionLimits
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_LIMITS = ExecutionLimits()
 
 
@@ -76,9 +84,10 @@ def _connection(path: Path, *, create: bool = False) -> sqlite3.Connection:
     return connection
 
 
-def _checkpoint(session: Session, pins: dict[str, JSON]) -> JSON:
+def _checkpoint(session: Session, pins: dict[str, JSON], revision: int) -> JSON:
     return {
         "version": FORMAT_VERSION,
+        "revision": revision,
         "session": encode_session(session),
         "artifacts": pins_value(select_pins(session.deployments, pins)),
     }
@@ -188,6 +197,8 @@ class Store:
         session: Session,
         pins: dict[str, JSON],
         head_hash: str,
+        revision: int,
+        operations: dict[str, OperationReceipt],
     ) -> None:
         self._connection = connection
         self._registry = registry
@@ -195,12 +206,26 @@ class Store:
         self._session = session
         self._pins = pins
         self._head_hash = head_hash
+        self._revision = revision
+        self._operations = operations
         self._closed = False
         self._needs_recovery = False
 
     @property
     def session(self) -> Session:
         return self._session
+
+    @property
+    def revision(self) -> int:
+        """Monotonic committed position, including non-ticking management."""
+        return self._revision
+
+    @property
+    def operations(self) -> tuple[OperationReceipt, ...]:
+        """Committed public-result receipts in revision order; no journal data."""
+        self._available()
+        self._check_head()
+        return tuple(self._operations.values())
 
     @classmethod
     def create(
@@ -222,7 +247,7 @@ class Store:
             "origin_tick": session.snapshot.world.tick,
             "checkpoint_interval": checkpoint_interval,
         }
-        initial = _checkpoint(session, pins)
+        initial = _checkpoint(session, pins, 0)
         initial_hash = digest(initial)
         origin_hash = _origin_hash(config, initial_hash)
         target = Path(path)
@@ -235,23 +260,24 @@ class Store:
             connection.execute(
                 "CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK(id=1), "
                 "config TEXT NOT NULL, origin_hash TEXT NOT NULL, "
-                "head_tick INTEGER NOT NULL, head_hash TEXT NOT NULL) STRICT"
+                "head_tick INTEGER NOT NULL, head_hash TEXT NOT NULL, "
+                "head_revision INTEGER NOT NULL) STRICT"
             )
             connection.execute(
-                "CREATE TABLE checkpoints (tick INTEGER PRIMARY KEY, "
+                "CREATE TABLE checkpoints (revision INTEGER PRIMARY KEY, tick INTEGER NOT NULL, "
                 "payload TEXT NOT NULL, hash TEXT NOT NULL) STRICT"
             )
             connection.execute(
-                "CREATE TABLE journal (tick INTEGER PRIMARY KEY, "
+                "CREATE TABLE journal (revision INTEGER PRIMARY KEY, tick INTEGER NOT NULL, "
                 "payload TEXT NOT NULL, hash TEXT NOT NULL) STRICT"
             )
-            connection.execute("PRAGMA user_version=1")
+            connection.execute("PRAGMA user_version=2")
             connection.execute(
-                "INSERT INTO metadata VALUES (1,?,?,?,?)",
+                "INSERT INTO metadata VALUES (1,?,?,?,?,0)",
                 (canonical(config), origin_hash, session.snapshot.world.tick, origin_hash),
             )
             connection.execute(
-                "INSERT INTO checkpoints VALUES (?,?,?)",
+                "INSERT INTO checkpoints VALUES (0,?,?,?)",
                 (session.snapshot.world.tick, canonical(initial), initial_hash),
             )
             connection.commit()
@@ -259,7 +285,7 @@ class Store:
             connection.rollback()
             connection.close()
             raise
-        return cls(connection, registry, config, session, pins, origin_hash)
+        return cls(connection, registry, config, session, pins, origin_hash, 0, {})
 
     @classmethod
     def open(cls, path: str | Path, registry: Registry) -> Store:
@@ -267,25 +293,31 @@ class Store:
         connection = _connection(Path(path))
         try:
             connection.execute("BEGIN")
-            config, session, pins, head_hash = cls._recover(connection, registry)
+            config, session, pins, head_hash, revision, operations = cls._recover(
+                connection, registry
+            )
             connection.commit()
         except BaseException:
             connection.close()
             raise
-        return cls(connection, registry, config, session, pins, head_hash)
+        return cls(connection, registry, config, session, pins, head_hash, revision, operations)
 
     @staticmethod
     def _recover(
-        connection: sqlite3.Connection, registry: Registry
-    ) -> tuple[dict[str, JSON], Session, dict[str, JSON], str]:
+        connection: sqlite3.Connection,
+        registry: Registry,
+        *,
+        collect_events: list[TickEvent] | None = None,
+    ) -> tuple[dict[str, JSON], Session, dict[str, JSON], str, int, dict[str, OperationReceipt]]:
         if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
             raise PersistenceError("unsupported SQLite schema version; explicit migration required")
         rows = connection.execute(
-            "SELECT config, origin_hash, head_tick, head_hash FROM metadata WHERE id=1"
+            "SELECT config, origin_hash, head_tick, head_hash, head_revision "
+            "FROM metadata WHERE id=1"
         ).fetchall()
         if len(rows) != 1:
             raise PersistenceError("missing session metadata")
-        config_text, origin_hash, head_tick, head_hash = rows[0]
+        config_text, origin_hash, head_tick, head_hash, head_revision = rows[0]
         config = obj(
             parse(config_text),
             "version schema_version ruleset_version protocol_version "
@@ -305,73 +337,115 @@ class Store:
         origin = integer(config["origin_tick"], 0)
         cadence = integer(config["checkpoint_interval"], 1)
         integer(head_tick, origin)
+        integer(head_revision, 0)
         checkpoints = {
-            tick: (payload, checksum)
-            for tick, payload, checksum in connection.execute(
-                "SELECT tick,payload,hash FROM checkpoints ORDER BY tick"
+            revision: (tick, payload, checksum)
+            for revision, tick, payload, checksum in connection.execute(
+                "SELECT revision,tick,payload,hash FROM checkpoints ORDER BY revision"
             )
         }
-        if origin not in checkpoints:
+        if 0 not in checkpoints:
             raise PersistenceError("missing initial checkpoint")
-        initial_text, checksum = checkpoints[origin]
-        initial = obj(parse(initial_text), "version session artifacts")
+        initial_tick, initial_text, checksum = checkpoints[0]
+        initial = obj(parse(initial_text), "version revision session artifacts")
         version(initial["version"])
+        if integer(initial["revision"], 0) != 0:
+            raise PersistenceError("initial revision must be zero")
         if digest(initial) != checksum or _origin_hash(config, checksum) != origin_hash:
             raise PersistenceError("initial checkpoint hash mismatch")
         session = decode_session(initial["session"], registry)
-        if session.snapshot.world.tick != origin:
+        if initial_tick != origin or session.snapshot.world.tick != origin:
             raise PersistenceError("initial checkpoint tick mismatch")
         pins = decode_pins(initial["artifacts"])
         if select_pins(session.deployments, pins) != pins:
             raise PersistenceError("initial artifacts differ from active roster")
         known_pins = dict(pins)
-        expected_checkpoints = {origin}
+        operations: dict[str, OperationReceipt] = {}
+        expected_checkpoints = {0}
         prior = origin_hash
-        for tick, text, checksum in connection.execute(
-            "SELECT tick,payload,hash FROM journal ORDER BY tick"
+        revision = 0
+        for row_revision, tick, text, checksum in connection.execute(
+            "SELECT revision,tick,payload,hash FROM journal ORDER BY revision"
         ):
-            if type(tick) is not int or tick != session.snapshot.world.tick + 1:
-                raise PersistenceError("journal ticks are not contiguous")
-            record = obj(
-                parse(text),
-                "version tick previous_hash inputs events snapshot_hash session_hash "
-                "starting_deployments deployments invocations artifacts checkpoint",
-            )
+            if integer(row_revision, 1) != revision + 1:
+                raise PersistenceError("journal revisions are not contiguous")
+            record = parse(text)
+            if not isinstance(record, dict):
+                raise PersistenceError("journal record must be an object")
+            kind = record.get("kind")
+            if kind == "tick":
+                record = obj(
+                    record,
+                    "version kind revision tick previous_hash inputs events snapshot_hash "
+                    "session_hash starting_deployments deployments invocations "
+                    "artifacts checkpoint",
+                )
+            elif kind == "management":
+                record = obj(
+                    record,
+                    "version kind revision tick previous_hash prior_session_hash session_hash "
+                    "deployments artifacts operation",
+                )
+            else:
+                raise PersistenceError("unsupported journal operation kind")
             version(record["version"])
             if (
-                integer(record["tick"], 0) != tick
+                integer(record["revision"], 1) != row_revision
+                or integer(record["tick"], 0) != tick
                 or record["previous_hash"] != prior
                 or digest(record) != checksum
             ):
                 raise PersistenceError("journal hash chain mismatch")
-            if (
-                type(record["checkpoint"]) is not bool
-                or (tick - origin) % cadence == 0
-                and not record["checkpoint"]
-            ):
-                raise PersistenceError("required checkpoint cadence violated")
-            inputs = decode_inputs(record["inputs"], session.snapshot, registry)
-            simulation = Simulation.from_snapshot(
-                session.snapshot, ruleset_version=registry.version, transition=registry.transition
-            )
-            result = simulation.step((inputs,))
-            events = decode_events(record["events"], tick)
-            if (
-                canonical(encode_events(result.events)) != canonical(record["events"])
-                or hash_snapshot(simulation.snapshot()) != record["snapshot_hash"]
-            ):
-                raise PersistenceError("authoritative replay differs from committed history")
-            after = Session(
-                simulation.snapshot(), decode_deployments(record["deployments"]), events
-            )
-            validate_session(after, registry)
+            revision = row_revision
+            if kind == "tick":
+                if tick != session.snapshot.world.tick + 1:
+                    raise PersistenceError("journal ticks are not contiguous")
+                if (
+                    type(record["checkpoint"]) is not bool
+                    or (tick - origin) % cadence == 0
+                    and not record["checkpoint"]
+                ):
+                    raise PersistenceError("required checkpoint cadence violated")
+                inputs = decode_inputs(record["inputs"], session.snapshot, registry)
+                simulation = Simulation.from_snapshot(
+                    session.snapshot,
+                    ruleset_version=registry.version,
+                    transition=registry.transition,
+                )
+                result = simulation.step((inputs,))
+                events = decode_events(record["events"], tick)
+                if (
+                    canonical(encode_events(result.events)) != canonical(record["events"])
+                    or hash_snapshot(simulation.snapshot()) != record["snapshot_hash"]
+                ):
+                    raise PersistenceError("authoritative replay differs from committed history")
+                after = Session(
+                    simulation.snapshot(), decode_deployments(record["deployments"]), events
+                )
+                validate_session(after, registry)
+                _check_continuation(record, session, after, registry, inputs)
+                starting = decode_deployments(record["starting_deployments"])
+                if collect_events is not None:
+                    collect_events.extend(events)
+            else:
+                if tick != session.snapshot.world.tick or record[
+                    "prior_session_hash"
+                ] != hash_session(session):
+                    raise PersistenceError(
+                        "management commit changed logical time or starting session"
+                    )
+                after = replace(session, deployments=decode_deployments(record["deployments"]))
+                validate_session(after, registry)
+                starting = after.deployments
+                receipt = decode_operation(record["operation"], revision, tick)
+                if receipt.operation_id in operations:
+                    raise PersistenceError("operation ID committed more than once")
+                operations[receipt.operation_id] = receipt
             if hash_session(after) != record["session_hash"]:
                 raise PersistenceError("controller continuation hash mismatch")
-            _check_continuation(record, session, after, registry, inputs)
             record_pins = decode_pins(record["artifacts"])
-            starting = decode_deployments(record["starting_deployments"])
             if select_pins(starting, record_pins) != record_pins:
-                raise PersistenceError("invoked deployments differ from artifact roster")
+                raise PersistenceError("deployment roster differs from artifact roster")
             for key in known_pins.keys() & record_pins.keys():
                 if known_pins[key] != record_pins[key]:
                     raise PersistenceError(
@@ -380,26 +454,46 @@ class Store:
             known_pins.update(record_pins)
             pins = select_pins(after.deployments, record_pins)
             session = after
-            if record["checkpoint"]:
-                expected_checkpoints.add(tick)
-                if tick not in checkpoints:
+            if kind == "tick" and record["checkpoint"]:
+                expected_checkpoints.add(revision)
+                if revision not in checkpoints:
                     raise PersistenceError("missing committed checkpoint")
-                text, checkpoint_hash = checkpoints[tick]
+                checkpoint_tick, text, checkpoint_hash = checkpoints[revision]
                 checkpoint = parse(text)
-                if digest(checkpoint) != checkpoint_hash or checkpoint_hash != digest(
-                    _checkpoint(session, pins)
+                if (
+                    checkpoint_tick != tick
+                    or digest(checkpoint) != checkpoint_hash
+                    or checkpoint_hash != digest(_checkpoint(session, pins, revision))
                 ):
                     raise PersistenceError("checkpoint differs from verified history")
             prior = checksum
         if (
             set(checkpoints) != expected_checkpoints
             or session.snapshot.world.tick != head_tick
+            or revision != head_revision
             or prior != head_hash
         ):
             raise PersistenceError(
                 "database head, checkpoint set or retained journal is incomplete"
             )
-        return config, session, known_pins, prior
+        return config, session, known_pins, prior, revision, operations
+
+    def _check_head(self) -> None:
+        current = self._connection.execute(
+            "SELECT head_tick,head_hash,head_revision FROM metadata WHERE id=1"
+        ).fetchone()
+        if current != (self.session.snapshot.world.tick, self._head_hash, self._revision):
+            raise StaleSession("session head advanced; reopen before continuing")
+
+    def _deployment_pins(self, deployments: tuple[Deployment, ...]) -> dict[str, JSON]:
+        pins = dict(self._pins)
+        for deployment in deployments:
+            key = software_key(deployment.software)
+            if key not in pins:
+                pins[key] = pin(deployment.software)
+        pins = select_pins(deployments, pins)
+        verify_pins(deployments, pins)
+        return pins
 
     def _available(self) -> None:
         if self._closed:
@@ -433,11 +527,7 @@ class Store:
         commit_attempted = False
         connection.execute("BEGIN IMMEDIATE")
         try:
-            current = connection.execute(
-                "SELECT head_tick,head_hash FROM metadata WHERE id=1"
-            ).fetchone()
-            if current != (self.session.snapshot.world.tick, self._head_hash):
-                raise StaleSession("session head advanced; reopen before continuing")
+            self._check_head()
             starting = (
                 self.session
                 if deployments is None
@@ -447,22 +537,19 @@ class Store:
                 )
             )
             validate_session(starting, self._registry)
-            pins = dict(self._pins)
-            for deployment in starting.deployments:
-                key = software_key(deployment.software)
-                if key not in pins:
-                    pins[key] = pin(deployment.software)
-            pins = select_pins(starting.deployments, pins)
-            verify_pins(starting.deployments, pins)
+            pins = self._deployment_pins(starting.deployments)
             turn = advance(starting, self._registry, limits)
             validate_session(turn.session, self._registry)
             tick = turn.session.snapshot.world.tick
+            revision = self._revision + 1
             cadence = integer(self._config["checkpoint_interval"], 1)
             checkpoint = (
                 checkpoint or (tick - integer(self._config["origin_tick"], 0)) % cadence == 0
             )
             record: dict[str, JSON] = {
                 "version": FORMAT_VERSION,
+                "kind": "tick",
+                "revision": revision,
                 "tick": tick,
                 "previous_hash": self._head_hash,
                 "inputs": encode_inputs(turn.inputs, self.session.snapshot),
@@ -478,20 +565,10 @@ class Store:
             # Validate the exact journal representation before any durable write.
             inputs = decode_inputs(record["inputs"], self.session.snapshot, self._registry)
             _check_continuation(record, self.session, turn.session, self._registry, inputs)
-            record_hash = digest(record)
-            connection.execute(
-                "INSERT INTO journal VALUES (?,?,?)", (tick, canonical(record), record_hash)
-            )
             next_pins = dict(self._pins)
             next_pins.update(pins)
-            if checkpoint:
-                payload = _checkpoint(turn.session, next_pins)
-                connection.execute(
-                    "INSERT INTO checkpoints VALUES (?,?,?)",
-                    (tick, canonical(payload), digest(payload)),
-                )
-            connection.execute(
-                "UPDATE metadata SET head_tick=?, head_hash=? WHERE id=1", (tick, record_hash)
+            record_hash = self._write_record(
+                record, turn.session if checkpoint else None, next_pins
             )
             if fault is not None:
                 fault("before_commit")
@@ -510,14 +587,145 @@ class Store:
         self._session = turn.session
         self._pins = next_pins
         self._head_hash = record_hash
+        self._revision = revision
         return turn
+
+    def _write_record(
+        self, record: dict[str, JSON], checkpoint: Session | None, pins: dict[str, JSON]
+    ) -> str:
+        """Shared SQL boundary for tick and non-ticking management records."""
+        revision, tick = integer(record["revision"], 1), integer(record["tick"], 0)
+        record_hash = digest(record)
+        self._connection.execute(
+            "INSERT INTO journal VALUES (?,?,?,?)", (revision, tick, canonical(record), record_hash)
+        )
+        if checkpoint is not None:
+            payload = _checkpoint(checkpoint, pins, revision)
+            self._connection.execute(
+                "INSERT INTO checkpoints VALUES (?,?,?,?)",
+                (revision, tick, canonical(payload), digest(payload)),
+            )
+        self._connection.execute(
+            "UPDATE metadata SET head_tick=?, head_hash=?, head_revision=? WHERE id=1",
+            (tick, record_hash, revision),
+        )
+        return record_hash
+
+    def operation(self, operation_id: str, request_json: str) -> OperationReceipt | None:
+        """Look up a committed result before checking current deployment eligibility."""
+        self._available()
+        self._check_head()
+        return self._operation(operation_id, request_json)
+
+    def _operation(self, identity: str, request_json: str) -> OperationReceipt | None:
+        identity = validate_operation_id(identity)
+        request_hash = digest(parse(request_json))
+        previous = self._operations.get(identity)
+        if previous is not None and previous.request_hash != request_hash:
+            raise OperationConflict("operation ID already names a different request")
+        return previous
+
+    def manage(
+        self,
+        operation_id: str,
+        request_json: str,
+        deployments: tuple[Deployment, ...],
+        result_json: str,
+        *,
+        fault: Callable[[str], None] | None = None,
+    ) -> OperationReceipt:
+        """Durably replace deployments/memories without advancing logical time.
+
+        Trusted callers authorize the replacement and provide canonical public
+        request/result JSON. Duplicate requests return the original receipt,
+        before examining the supplied roster or current artifact availability.
+        A reused ID with a different request fails. As with advance, uncertain
+        commits require reopening; lookup then determines whether it committed.
+        """
+        self._available()
+        connection = self._connection
+        commit_attempted = False
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            self._check_head()
+            previous = self._operation(operation_id, request_json)
+            if previous is not None:
+                connection.rollback()
+                return previous
+            after = replace(
+                self.session,
+                deployments=tuple(sorted(deployments, key=lambda item: item.entity_id)),
+            )
+            validate_session(after, self._registry)
+            pins = self._deployment_pins(after.deployments)
+            revision = self._revision + 1
+            tick = self.session.snapshot.world.tick
+            operation: JSON = {
+                "id": operation_id,
+                "request": parse(request_json),
+                "request_hash": digest(parse(request_json)),
+                "result": parse(result_json),
+            }
+            receipt = decode_operation(operation, revision, tick)
+            record: dict[str, JSON] = {
+                "version": FORMAT_VERSION,
+                "kind": "management",
+                "revision": revision,
+                "tick": tick,
+                "previous_hash": self._head_hash,
+                "prior_session_hash": hash_session(self.session),
+                "session_hash": hash_session(after),
+                "deployments": encode_deployments(after.deployments),
+                "artifacts": pins_value(pins),
+                "operation": operation,
+            }
+            next_pins = dict(self._pins)
+            next_pins.update(pins)
+            record_hash = self._write_record(record, None, next_pins)
+            if fault is not None:
+                fault("before_commit")
+            commit_attempted = True
+            connection.commit()
+            if fault is not None:
+                fault("after_commit")
+        except BaseException:
+            if commit_attempted:
+                self._needs_recovery = True
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                self._needs_recovery = True
+            raise
+        self._session = after
+        self._pins = next_pins
+        self._head_hash = record_hash
+        self._revision = revision
+        self._operations[operation_id] = receipt
+        return receipt
+
+    def committed_events(self) -> tuple[TickEvent, ...]:
+        """Trusted provenance only: verify retained history and return its events.
+
+        This deliberately reuses origin-to-head recovery and can be expensive.
+        A server may call it on startup, then track newly committed Turn events.
+        Never forward this authoritative history as a player observation.
+        """
+        self._available()
+        events: list[TickEvent] = []
+        self._connection.execute("BEGIN")
+        try:
+            self._check_head()
+            self._recover(self._connection, self._registry, collect_events=events)
+            return tuple(events)
+        finally:
+            self._connection.rollback()
 
     def replay(self) -> Snapshot[RulesWorld]:
         """Verify all retained authoritative and continuation records, no software."""
         self._available()
         self._connection.execute("BEGIN")
         try:
-            _, session, _, _ = self._recover(self._connection, self._registry)
+            _, session, _, _, _, _ = self._recover(self._connection, self._registry)
             return session.snapshot
         finally:
             self._connection.rollback()
