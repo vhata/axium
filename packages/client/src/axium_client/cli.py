@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if error.status is not None:
             return 4
         return 3 if error.code in ("connection_failed", "invalid_response") else 2
-    except (OSError, ValueError, UnicodeError):
+    except (OSError, ValueError, UnicodeError, RecursionError):
         # Local file errors can contain private paths/source; keep stderr structured.
         print(
             json.dumps(

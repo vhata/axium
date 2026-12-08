@@ -138,3 +138,37 @@ def test_help_and_explicit_memory_policy(capsys: pytest.CaptureFixture[str]) -> 
     with pytest.raises(SystemExit) as result:
         main(["deployments", "replace", "2", "--identity", "mine", "--version", "1"])
     assert result.value.code == 2
+
+
+def test_deep_memory_file_is_structured_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    memory = tmp_path / "deep.json"
+    memory.write_text("[" * 20000 + "]" * 20000)
+
+    def forbidden(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        raise AssertionError("invalid local memory must not make a request")
+
+    monkeypatch.setattr(Transport, "request", forbidden)
+    assert (
+        main(
+            [
+                "deployments",
+                "replace",
+                "1",
+                "--identity",
+                "mine",
+                "--version",
+                "1",
+                "--memory-mode",
+                "reset",
+                "--memory-file",
+                str(memory),
+            ]
+        )
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert json.loads(captured.err)["error"] == "invalid_input"
+    assert str(memory) not in captured.err
