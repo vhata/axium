@@ -140,12 +140,14 @@ validation contract.
   --data-dir "$AXIUM_DESTINATION"
 ```
 
-In another terminal, point the installed client at this server and its retained
-credential, then inspect it before resuming:
+In another terminal, activate the installed client environment and point it at
+this server and its retained credential. Repeat your actual paths here; shell
+variables from the first terminal are not automatically available:
 
 ```bash
+source /srv/axium-target/.venv/bin/activate
 export AXIUM_URL=http://127.0.0.1:8000
-export AXIUM_TOKEN_FILE="$AXIUM_DESTINATION/management.token"
+export AXIUM_TOKEN_FILE=/srv/upgrades/civilization-upgraded/management.token
 axium ops status
 axium observe
 axium targets
@@ -178,8 +180,8 @@ private backup can retain both the exact image and stopped volume:
 ```bash
 # Choose a new directory; mkdir refuses an existing one.
 AXIUM_BACKUP_DIR=/private/backups/axium-before-upgrade
-mkdir -m 700 "$AXIUM_BACKUP_DIR"
-(umask 077; set -o noclobber
+mkdir -m 700 "$AXIUM_BACKUP_DIR" && (
+ umask 077; set -e -o noclobber
  docker image save "$AXIUM_SOURCE_IMAGE" > "$AXIUM_BACKUP_DIR/source-image.tar"
  docker run --rm --network none \
    --mount "type=volume,src=$AXIUM_SOURCE_VOLUME,dst=/data,readonly" \
@@ -224,10 +226,24 @@ docker run -d --name axium-upgraded --init --stop-timeout 45 \
 
 The mounted volume root already exists, so `/data/world` is the new destination
 subdirectory. Keep that path stable for future restarts. The target mounts the
-handoff read-only and runs as the image's non-root user. Retrieve
-`/data/world/management.token` privately as described in
-[Docker operation](SERVER.md#docker-compose), then use the normal status and
-resume commands. Keep the source image/volume and handoff after activation;
+handoff read-only and runs as the image's non-root user. With the client
+installed in your host shell, save the retained token privately and inspect
+before resuming:
+
+```bash
+mkdir -p .local
+(umask 077; set -o noclobber
+ docker exec axium-upgraded cat /data/world/management.token \
+   > .local/upgraded-management.token)
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$PWD/.local/upgraded-management.token"
+axium ops status
+axium ops resume
+```
+
+The token copy refuses an existing file; select a new private filename if
+needed. See [Docker operation](SERVER.md#docker-compose) for ongoing lifecycle
+commands. Keep the source image/volume and handoff after activation;
 changing the old Compose image against the old volume is not this procedure.
 
 ## Failures and returning to the source
