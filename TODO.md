@@ -22,6 +22,29 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `verify-container-deployment-lifecycle` — **Validate the actual container build, permissions, volume retention and restart lifecycle.**
+  - Concern: Increment 0.9b verifies local processes and installed wheels, but Docker was unavailable; image construction, non-root volume access and Compose restart behavior remain unverified.
+  - Recommendation: Run the documented initialization, autonomous ticking, pause/step, shutdown and restart workflow with Docker Compose. Verify persistent database/artifact ownership, unchanged committed state and memories across container replacement, health checks, and the distinction between stopping containers and deleting the civilization volume. Record the tested image and environment.
+  - Related: `define-service-restart-policy`
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
+- [TOOLING] `define-service-restart-policy` — **Define unattended service behavior after host reboots and process failures.**
+  - Concern: Compose currently uses restart: "no". Manual restart preserves durable preferences, but service supervision after host or process failure has no unattended policy.
+  - Recommendation: Define and verify supervision behavior for host reboot, process crash, deliberate operator stop and a live but failed world. Preserve explicit pause and interrupted-tick recovery, avoid restart loops for corrupt or incompatible data, and document when operator intervention is required.
+  - Related: `verify-container-deployment-lifecycle`
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
+- [TOOLING] `define-management-command-idempotency` — **Avoid duplicate consequential operations after uncertain HTTP responses.**
+  - Concern: Accepted commands continue after client disconnect, and repeated single-step requests each advance one tick. A lost response leaves the caller uncertain whether retrying would repeat the operation.
+  - Recommendation: Define operation identity and durable result/retry semantics for consequential management commands, including single-step, conflicting retries, server restart and result retention. Preserve serialized commit boundaries without claiming exactly-once network delivery.
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
+- [TOOLING] `evaluate-scheduler-command-fairness` — **Ensure management traffic cannot indefinitely starve autonomous world progression.**
+  - Concern: The coordinator selects queued commands before checking the tick deadline. A bounded queue limits outstanding requests but does not guarantee tick progress under sustained management traffic.
+  - Recommendation: Evaluate sustained command workloads and define a fair scheduling policy that preserves prompt pause/shutdown handling, command ordering and nonoverlapping committed ticks. Verify autonomous progress with controllable clocks and synchronization rather than relying on quiet-client demonstrations.
+  - Related: `define-management-command-idempotency`
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+
 - [TOOLING] `support-checkpoint-based-fast-recovery` — **Separate routine startup from full historical verification.**
   - Concern: Opening a store replays all retained history from the origin and compares every checkpoint, so routine startup grows with civilization age despite having complete operational checkpoints.
   - Recommendation: Define recovery from a verified checkpoint and its journal tail, with full historical verification available as a separate operation. Specify the checkpoint trust and corruption-detection guarantees, preserve controller continuation and historical artifact bindings, and retain records needed for recovery or verification.
