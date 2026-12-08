@@ -294,6 +294,86 @@ Player management, historical investigation and isolated laboratories remain
 upgrades, checkpoint-based fast recovery and representative storage-growth
 measurement remain queued; no compatibility check is weakened.
 
+
+## 0.9c — Player management and independent civilization software
+
+D086–D092; [player workflow](PLAYER.md), [server lifecycle](SERVER.md)
+and [durable management revisions](PERSISTENCE.md).
+
+The player now uses a dependency-free HTTP SDK/JSON CLI from an independent
+source directory. Token-authenticated management publishes immutable standalone
+Python versions, exposes current home-base knowledge and supports physical
+local installation, replacement and removal. Explicit memory reset or
+compatible-schema retention commits through the same Store owner, without
+advancing simulation time. Durable revision order and retained operation
+receipts preserve replay, stale-owner protection and safe deployment retries.
+A persistent player engineering backlog remains separate from Axium's Docket.
+
+The copyable civilization example used `starter-v1`, `combat-v1`, protocol 5
+and seed 11. It published `player-factory` version 1 with construction disabled,
+replaced the initial home program, and let the existing gatherer deliver
+material. Editing the independent source did not alter that published version.
+Version 2 enabled one manufacture and replaced version 1 with explicit memory
+retention. The player discovered entity 4 through local targets and installed
+`player-patrol` version 1 with reset home instructions. An attempt to remove a
+previously known distant worker returned only the unavailable-target error.
+The workflow created and closed an investigation note, ending paused at tick 87.
+
+A native real-process run used an external copied source directory and a
+Python 3.12 environment containing only the client wheel. Public restart
+verification checked the saved tick, catalog hashes, acknowledged deployment
+records and closed note. Separate offline developer instrumentation compared
+complete session and private-memory hashes across two server processes.
+The player script never imported authority packages, read SQLite or consumed
+those private diagnostics.
+
+The final supplied Dockerfile built at source revision `bda3435` on local
+Colima Linux/arm64 with Docker Engine 29.5.2, Compose 5.8.1, Buildx 0.39.1 and
+Python 3.12.12. Its image identifier was:
+
+```text
+sha256:1e615bac2c02b35707b4a14c394f952888961c0fa6f958b51c7c75f78f43c91c
+```
+
+The isolated `axium-09c-check-63bde0ac72` project overrode only its image tag
+and loopback port. It initialized a disposable volume explicitly, ran as
+UID/GID 10001, retained a mode-0600 management credential and required that
+credential for player access. A separate client-only installation ran the
+complete copied workflow and JSON CLI commands against the container.
+Container removal/recreation retained tick 87, all three active deployments,
+complete session/private-memory hashes, catalog, backlog and exact artifact
+bytes. At least 0.8 seconds of explicit downtime exceeded the configured
+0.1-second interval without advancing world time. Continuous scheduling then
+advanced to tick 90.
+
+Removing the retained, inactive factory-v1 artifact made readiness fail and
+Docker health become unhealthy while liveness stayed responsive. Restoring
+its exact bytes recovered the same paused world, without a reset. Five
+Compose stops completed in 0.329–0.362 seconds with application shutdown
+completion logs and handled SIGTERM exit 143. Only the disposable project,
+containers/network, named volume and unique image tag were removed; unrelated
+Docker resources were preserved.
+
+The final repository gate passed 1,245 product tests, 15 workflow tests,
+strict typing of 125 files, Ruff formatting/lint and seven wheel/source
+builds. Independent review covered persistence, the client/example, server
+integration, information-boundary tests and the final operational evidence.
+
+These are small trusted synthetic workflows, not game balance, untrusted-code
+isolation, power-loss, host-reboot or broad runtime-reproducibility evidence.
+Publication crash tests terminate real child processes before catalog commit
+and after catalog commit, then retry the same immutable version. Directory
+sync ordering is tested separately; no physical power-loss claim is made.
+Boundary tests compare hidden/destroyed/unowned targets, received versus
+pending/other-recipient messages, remote retirement knowledge, execution-time
+eligibility and pause priority under management traffic.
+
+Historical player investigation/replay remains 0.9d; isolated laboratory
+execution remains 0.9e. Controller protocol evolution, shared navigation
+utilities, richer dependency closures, single-step retry identities, service
+restart policy, durable-world upgrades, fast recovery and representative
+storage growth remain queued. Compatibility checks were not weakened.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

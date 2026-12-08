@@ -42,21 +42,21 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Milestone Zero, increment 0.9b adds the `axium-server` FastAPI service,
-serialized production owner, monotonic tick scheduler and explicit starter
-initialization around the existing persistence Store. Read docs/SERVER.md
-for operational controls, persisted pause/interval, ownership, failure
-recovery, local deployment and Compose volumes. Controller and SQLite work
-stay on the dedicated owner thread; HTTP exposes only operational status.
-The generic kernel and gameplay transitions remain unchanged. SQLite
-sessions, strict implementation/artifact identity, accepted-input replay and
-filtered protocol-5 observations retain the 0.9a contracts; see
-docs/PERSISTENCE.md, docs/CONTROLLERS.md and docs/DEVELOPMENT.md.
-Run `bash scripts/check.sh` and the documented lifecycle demonstration.
-The Python 3.12 uv workspace uses Ruff, mypy and pytest across six packages.
-Controller execution remains trusted local POSIX subprocesses, not a sandbox.
-Player management (0.9c), historical projections (0.9d) and isolated
-laboratory execution (0.9e) remain proposed subsequent increments.
+Milestone Zero, increment 0.9c adds authenticated home-base player management,
+immutable standalone software publication, durable non-ticking deployment
+activation, explicit memory handling and a persistent player backlog.
+The independent `axium-client` package provides a JSON CLI and Python SDK;
+`civilization-starter/` is copyable into an independent source repository.
+Read docs/PLAYER.md for access, knowledge, local servicing and retry contracts.
+The existing single owner still serializes all SQLite/controller work and
+monotonic ticking. Schema 2 distinguishes durable revisions from logical ticks;
+strict implementation/artifact identity and controller-free recovery remain
+in force. Read docs/PERSISTENCE.md and docs/SERVER.md before changing them.
+Run `bash scripts/check.sh`; the Python 3.12 uv workspace uses Ruff, mypy
+and pytest across seven packages. The generic kernel and protocol 5 remain
+unchanged. Controller execution is trusted POSIX subprocesses, not a sandbox.
+Historical projections (0.9d) and isolated laboratory execution (0.9e) remain
+subsequent increments. Remote radio software deployment remains future work.
 Computational hardware, transferable inventories, routing, remote deployment
 and multiplayer remain future work. Keep authoritative storage and
 registries inside trusted code. Continue with the smallest useful increment,

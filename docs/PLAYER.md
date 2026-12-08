@@ -38,7 +38,8 @@ publication, source edits, explicit replacement memory, manufacturing,
 local installation and an investigation note. Axium implementation changes
 are not part of the player's edit/publish/deploy loop.
 
-For example, from that copied directory:
+Activate the client environment with `source .venv/bin/activate`, or use
+the full path to its `axium` executable. From the copied source directory:
 
 ```bash
 axium software publish factory.py --identity player-factory --version 1 \

@@ -99,7 +99,7 @@ reviews; adjust with evidence, not a claimable Docket queue):
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
 The 0.9 sequence is organized as independently reviewable increments.
-0.9a and 0.9b are implemented; 0.9c–0.9e remain proposed subsequent work.
+0.9a–0.9c are implemented; 0.9d and 0.9e remain proposed subsequent work.
 These targets organize the remaining Slice A–C work below; they do not
 replace the exit criteria or require all subsystems before a smaller
 playable test. Implement and review one increment at a time. See
