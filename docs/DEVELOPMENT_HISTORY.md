@@ -380,6 +380,31 @@ utilities, richer dependency closures, single-step retry identities, service
 restart policy, durable-world upgrades, fast recovery and representative
 storage growth remain queued. Compatibility checks were not weakened.
 
+## Documentation website
+
+PR #13; D093. Pinned Zensical tooling builds a searchable static site from
+canonical Markdown, with player, operator and contributor navigation. A
+first-controller tutorial covers server installation, independent client
+setup, immutable publication, local replacement, manufacturing and restart.
+Generated sources and output remain ignored. CI integration and GitHub Pages
+publication are documented proposals requiring separate authorization.
+
+The tutorial ran against a disposable native server with seed 11 and an
+independent client-only environment. The factory waited with six matter at
+tick 73; a source edit alone left its deployed version unchanged. Publishing
+and retaining memory into version 2 produced a newborn at tick 75. A paused
+restart preserved tick 76, home observations, catalog and deployment records.
+This check did not repeat the separate container lifecycle experiment above.
+
+Local Chromium inspection covered all ten Mermaid diagrams in both themes,
+search-result navigation, code copying, keyboard access, SVG, tables and
+320/390-pixel layouts. Diagram labels retain natural size with local scrolling.
+The built site made no external runtime requests in these checks. Generated
+links and canonical edit targets were checked, alongside the full repository
+gate and focused projection, asset-integrity and actual-generator regressions.
+These are local browser and synthetic workflow results, not public hosting,
+all-browser coverage or a complete assistive-technology audit.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

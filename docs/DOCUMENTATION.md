@@ -113,7 +113,10 @@ The build selects documentation Markdown and assets under `docs/`, plus
 their repository-relative paths. Preparation rewrites links according to
 that mapping; a link to an implementation file or Docket document outside
 the site points to its repository source instead. Edit-page links lead
-back to the canonical files.
+back to the canonical files. Small theme overrides preserve those links,
+avoid live repository-statistics requests and load the pinned diagram
+renderer. Wide diagrams keep natural-size labels in keyboard-focusable
+scroll regions; the theme still supplies their light/dark colors.
 
 Local worlds, credentials, `.docket`, worktrees, environments and generated
 output are not content sources. Adding a page or asset requires an explicit
