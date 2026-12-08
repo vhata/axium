@@ -1,0 +1,19 @@
+[project]
+name = "axium-server"
+version = "0.1.0"
+description = "Single-world Axium service and operational controls"
+requires-python = ">=3.12,<3.13"
+dependencies = ["axium-persistence==0.1.0", "axium-engine==0.1.0", "axium-rules==0.1.0", "axium-runtime==0.1.0", "fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
+
+[project.scripts]
+axium-server = "axium_server.cli:main"
+
+[tool.uv.sources]
+axium-persistence = { workspace = true }
+axium-engine = { workspace = true }
+axium-rules = { workspace = true }
+axium-runtime = { workspace = true }
+
+[build-system]
+requires = ["uv_build==0.12.17"]
+build-backend = "uv_build"
