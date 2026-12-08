@@ -14,13 +14,14 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### P1 High
 
-- [DOCS] `define-durable-world-upgrade-policy` — **Allow existing civilizations to survive deliberate Axium implementation upgrades.**
-  - Concern: Durable recovery currently requires the original implementation fingerprint. Even an intentional compatible implementation change prevents an existing civilization from reopening; schema, rules and protocol versions alone do not establish compatibility.
-  - Recommendation: Define supported upgrade paths, migration verification and rollback before investing significant time in a permanent civilization. Preserve complete session state and original stores/history, and specify how historical replay retains its original implementation semantics. Keep this world-upgrade policy distinct from controller artifact packaging and production coordination.
-  - Related: `handle-controller-protocol-evolution`
-  - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07; explicitly prioritized before substantial permanent-civilization use.
-
 ### Unprioritized
+
+- [TOOLING] `extend-supported-world-upgrade-paths` — **Add reviewed migration paths when a subsequent implementation requires them.**
+  - Concern: The implemented schema2-to-epoch1 path supports the exact 0.9c source and unchanged gameplay, protocol and Python runtime. It does not accept an already migrated schema-3 civilization or future rules/runtime formats.
+  - Recommendation: Before shipping an incompatible implementation intended for retained worlds, register a concrete source/target path with original-runtime export and explicit state conversion. Preserve multiple originating histories, globally unique receipts, immutable artifact identities and ownership across every boundary; verify each segment with its original implementation. Do not infer compatibility from version labels or introduce arbitrary runtime retrieval or migration scripting.
+  - Starting point: docs/UPGRADING.md and axium_server.upgrade; retain an actual supported source installation and meaningful civilization fixture for each new path.
+  - Related: `handle-controller-protocol-evolution`, `capture-controller-dependency-closures`
+  - Source: Supported-path scope and independent review of todo/define-durable-world-upgrade-policy, vhata/axium#15, 2026-12-08.
 
 - [TOOLING] `define-player-knowledge-retention` — **Retain legitimately received player knowledge for later check-ins in increment 0.9d.**
   - Concern: The current home observation exposes delivered radio messages for only one committed tick. Players who are absent can miss reports entirely even though the home base received them.
@@ -34,6 +35,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Define and test the cross-store invariants for identity/version, content hash, memory schema, managed artifact path and deployment pin. Include initial installations, replacements, removals, retirement and interrupted operations; historical installation intent must not be mistaken for evidence of a currently live entity. Report inconsistency as an operational failure without silently rewriting records or weakening recovery checks.
   - Starting point: packages/server/src/axium_server/player_store.py, packages/server/src/axium_server/player.py and packages/persistence/src/axium_persistence/store.py.
   - Related: `capture-controller-dependency-closures`
+  - Upgrade evidence: The upgrade exporter verifies full source catalog/history agreement, and upgraded startup requires inherited immutable catalog rows and historical bindings. Broader cross-store validation for ordinary fresh-world history and later target publications remains open.
   - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
 
 - [TOOLING] `manage-artifact-retention-and-storage` — **Define safe storage accounting and retention for published controller artifacts and publication orphans.**
@@ -64,6 +66,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Opening a store replays all retained history from the origin and compares every checkpoint, so routine startup grows with civilization age despite having complete operational checkpoints.
   - Recommendation: Define recovery from a verified checkpoint and its journal tail, with full historical verification available as a separate operation. Specify the checkpoint trust and corruption-detection guarantees, preserve controller continuation and historical artifact bindings, and retain records needed for recovery or verification.
   - Related: `measure-persistent-world-storage-growth`
+  - Upgrade evidence: Upgraded worlds replay their target segment and structurally verify the retained source archive. This is an explicit migration boundary, not fast checkpoint recovery, compaction or permission to discard history.
   - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
 
 - [TOOLING] `measure-persistent-world-storage-growth` — **Measure database growth, commit latency and recovery time under sustained execution.**
@@ -71,6 +74,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Measure sustained runs with recorded tick counts, world/deployment sizes, controller-memory and message volumes, checkpoint cadence and runtime/storage environment. Report database growth, commit latency and startup/full-verification time before choosing compaction, retention or performance changes; do not discard required history to improve measurements.
   - Evidence: Increment 0.9b adds a reproducible single-starter server lifecycle and measurement run; see docs/SERVER.md. This small local workload does not settle representative long-lived growth or retention policy.
   - Related: `support-checkpoint-based-fast-recovery`
+  - Upgrade evidence: Offline upgrades retain both the original archive and copied handoff/artifacts; no sustained storage or startup-growth claim follows from the disposable migration tests.
   - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
 
 - [TOOLING] `profile-entity-component-lookups` — **Profile entity and component lookups once worlds become substantial.**
@@ -143,6 +147,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: The current protocol deliberately rejects older versions, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
   - Recommendation: Define supported-version lifetimes, upgrade or migration behavior, and treatment of controller memory and persisted records before promising compatibility across versions.
   - Related: `capture-controller-dependency-closures`
+  - Upgrade evidence: The first verified world migration preserves protocol 5 and exact private memory. Cross-protocol support, memory transformations and broader compatibility lifetimes remain unimplemented.
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
 
 - [TOOLING] `evaluate-controller-memory-growth` — **Evaluate discovered-map memory growth against controller transport limits.**

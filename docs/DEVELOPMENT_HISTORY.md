@@ -405,6 +405,108 @@ gate and focused projection, asset-integrity and actual-generator regressions.
 These are local browser and synthetic workflow results, not public hosting,
 all-browser coverage or a complete assistive-technology audit.
 
+## Durable upgrade consolidation
+
+[PR #15](https://github.com/vhata/axium/pull/15); D095–D096.
+The supported operator procedure is [Upgrading a civilization](UPGRADING.md).
+This work precedes 0.9d; it does not implement historical player projections.
+
+### Reproducible source and scope
+
+The standalone [fixture creator](../scripts/create_upgrade_fixture.py), run
+with the preserved schema-2 installation's Python, creates a disposable
+`starter-v1` world with seed 11, `combat-v1` and controller protocol 5:
+
+```bash
+# SOURCE_PYTHON imports the unchanged 6505202 implementation.
+# TARGET_CHECKOUT contains the standalone bridge and creator.
+"$SOURCE_PYTHON" -I "$TARGET_CHECKOUT/scripts/create_upgrade_fixture.py" \
+  --output /existing/private/parent/new-upgrade-example
+```
+
+The creator copies independent standard-library player source into a separate
+source directory, publishes `fixture-factory` versions 1/2 and `fixture-scout`
+versions 1/2, and drives the normal deployment and controller interfaces.
+The original starter gatherer/manufacturer version 3 artifacts remain retained.
+Gathering finances legitimate manufacturing by home entity 1. At export:
+
+| Evidence | Value |
+| --- | --- |
+| Logical tick / durable revision | 76 / 80 |
+| Manufactured unit / next allocator identity | 4 / 5 |
+| Active independent deployments | 3 |
+| Published catalog versions / recorded player installations | 6 / 6, including 4 operation receipts |
+| Manufactured scout memory | `visits=7`, prior tick and retained notes; replacement used explicit retain |
+| Operational preferences | Interval 7 seconds, running preference; destination deliberately paused |
+| Player backlog | One retained investigation with original logical timestamps and references |
+
+This is one fixed functional scenario, not a balance or sustained-load sample.
+Pending/received radio and noninitial MT19937/Gaussian continuation are covered
+separately by the epoch tests; the starter fixture has no radio. All fixtures
+are disposable, with an explicitly public synthetic management credential.
+
+### Distinct implementation and process evidence
+
+The original source process verified and exported its committed history without
+launching controllers. A target process imported into a separate directory at
+tick 76/revision 81, then a fresh target process recovered and validated it.
+The ordinary target Store refused to open the source schema directly.
+
+The same workflow ran on Colima Linux/arm64 with separate retained images,
+non-root UID/GID 10001, isolated named volumes, a read-only handoff mount and
+new destination `/data/world`. Both images used the preserved Python build
+`3.12.12 (main, Feb 24 2026, 20:41:46) [GCC 12.2.0]`.
+
+| Identity | Source | Target |
+| --- | --- | --- |
+| Image ID (SHA-256) | `36ac45ba0e208a0a0848f3ce28211399e9d936e3828ae4446297e07ce7e6c071` | `f741316e89a0e6186967c1ebbc65ab6138fb38329c64aee2d2f7587fec9f5e88` |
+| Durable source-manifest digest | `62795298faa9f685623ac642ebb4a51aa812cfcb670df981085875cc7d8ad86e` | `58678e1fadee136f3fa69dc98a47a6474c433a95fe65544cffcce03b6529b1d4` |
+| Server source fingerprint | `fadbcf801d966f2f341a07fb02c0179a810220d3f0e01f0ae26b55ea2022bd81` | `a6a47cfcdfe6bcd48d27f43c110f3d8733430fa775185af15a2d024146fd098a` |
+
+Authenticated HTTP checks observed the paused starting tick, manufactured-unit
+servicing eligibility, all catalog versions and installation records, and the
+backlog. The old `scout-retain` operation returned revision 80/tick 76 before
+and after autonomous continuation; different intent with that ID was rejected.
+Resume at a disposable 0.2-second cadence reached tick 83 before pause, and a
+fresh target container recovered that tick. An ephemeral database copy under
+the original image independently advanced seven ticks while the original
+source volume remained read-only. The complete sessions matched after
+excluding only deliberately relocated command paths:
+
+- Starting snapshot SHA-256: `06c99e6d5181d93cd5203f1fea43a6896688ce58640de6b59e66a2476547f59c`.
+- Both tick-83 snapshot hashes: `c6d0c5e75bc75a3d7562f084157fd24e351974c9b49b3bd3a7bfa4f4c75bc114`.
+- Both path-normalized complete-session hashes: `8ae09e965d49869a028bc39ce813f51b5b2fe821c179313db01dc038b081304c`.
+
+This compares unchanged gameplay semantics in two implementations. It does not
+claim that target code replayed the source journal. Original-rule verification,
+migration evidence checks and target-segment replay were distinct operations.
+
+### Failure, regression and review evidence
+
+A refused unknown migration path left no destination and unchanged source
+bytes; the original image still recovered the source at tick 76. Competing
+server leases and direct SQLite writers rejected export. Source export process
+death during copying left no handoff; death after publication left a complete
+handoff. Neither changed source data. Import process-death checks cover
+reservation, committed database, pre-activation and post-activation boundaries;
+incomplete destinations are refused, while a completed destination recovers
+paused. No test merges subsequent target progress back into the source.
+
+The portable importer regression fixture stores the real source history as
+compressed JSON, with explicitly rebuilt runtime identity/executable digests
+for CI. This synthetic adaptation is distinct from the unmodified original
+installation and container demonstrations. Tests cover rehashed inconsistent
+lineage/ownership/receipts/pins, invalid inputs, exact memory and artifact
+continuity, safe retries, immutable catalog retention, backlog/settings,
+fresh-process recovery, deterministic continuation and player information
+boundaries. The repository gate, documentation gate and independent focused
+reviews passed. Review corrections preserve source-lineage binding, inherited
+catalog rows, private diagnostic redaction and alias-safe destination checks.
+
+The operator pages and diagrams were checked in the built canonical site.
+This is local/disposable evidence, not a production deployment, a long-lived
+storage benchmark, cross-protocol support or historical runtime orchestration.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

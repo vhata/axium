@@ -61,3 +61,36 @@ queue/link/marker checks and independent review. Record exact source/target
 identities, scenarios, seeds and limits in development evidence. Keep fast
 recovery, compaction, storage measurement, protocol evolution, historical
 player investigation and runtime orchestration deferred.
+
+## Implementation and evidence
+
+The implementation follows the boundary above, with the source origin hash
+as civilization identity. All historical pins receive additional verified
+destination-path bindings; original bindings remain unchanged. Target startup
+checks the retained source declaration, inherited catalog, ownership,
+installation knowledge, initial session and continuity. These checks do not
+replay old gameplay under target rules. D095–D096 record the decisions.
+
+The full product gate passed (1,336 product and 55 workflow/documentation
+helper tests, strict typing, lint/format and seven package builds). The
+subsequent lineage regression and complete epoch/import suites passed
+92 focused tests; independent review reran 61 importer, 63 persistence and
+13 exporter tests. The canonical documentation gate passed its strict site
+build and 28 documentation regressions. Final hosted checks attach to the PR.
+
+Original macOS and Colima processes exported meaningful tick-76/revision-80
+worlds. The destination opened paused at tick 76/revision 81. The final
+Colima image resumed through authenticated HTTP to tick 83 and recovered in
+a new container. Seven original-runtime ticks on a separate database copy
+matched the complete destination session except deliberate argv relocation;
+the original volume remained unchanged. Unsupported conversion, source-owner
+contention and process termination at export/import boundaries were exercised.
+Exact images, source fingerprints, scenario/software versions, hashes and
+evidence limits are in docs/DEVELOPMENT_HISTORY.md. Local raw logs and browser
+captures remain in this worktree's `.docket/` directory.
+
+Independent review closed alias-path rejection, private diagnostic redaction,
+inherited catalog completeness and source-lineage consistency findings with
+regressions. The original TODO's supported-upgrade outcome is resolved;
+`extend-supported-world-upgrade-paths` records the separate future-path work.
+Existing broader protocol, catalog, fast-recovery and growth entries remain.

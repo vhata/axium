@@ -11,7 +11,8 @@ alternatives and open questions without reading private conversations.
   [Player workflow](PLAYER.md), [Controllers](CONTROLLERS.md), then the
   relevant mechanic contracts. [Vision](VISION.md) and
   [Gameplay scenarios](GAMEPLAY_SCENARIOS.md) explain the longer-term direction.
-- **Operator:** [Server](SERVER.md), [Persistence](PERSISTENCE.md), then
+- **Operator:** [Server](SERVER.md), [Upgrading](UPGRADING.md),
+  [Persistence](PERSISTENCE.md), then
   [Quality](QUALITY.md) and [Development](DEVELOPMENT.md).
 - **Contributor:** [Design](DESIGN.md), [Architecture](ARCHITECTURE.md),
   [Decisions](DECISIONS.md), [Roadmap](ROADMAP.md),

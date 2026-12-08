@@ -23,6 +23,10 @@ CLI, SDK, artifact lifecycle and independent source workflow.
 See [Running a persistent world](docs/SERVER.md) for local and Docker Compose
 setup, operational commands, persistent volumes and compatibility limits.
 
+See [Upgrading a civilization](docs/UPGRADING.md) for the supported offline
+upgrade, preserved source history, exact software continuity and paused
+destination verification.
+
 ## Run locally
 
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 (the version used by CI). From the repository root:
