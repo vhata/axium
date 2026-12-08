@@ -278,7 +278,7 @@ old IDs cannot become reusable. Ordinary writes still enforce historical
 pins, owner freshness and transactional publication.
 
 ```mermaid
-flowchart LR
+flowchart TD
   O[Original implementation] -->|Verify original history| S[(Preserved source world)]
   S -->|Exclusive offline export| H[Versioned private handoff]
   H -->|Validate supported conversion| T[Target implementation]
