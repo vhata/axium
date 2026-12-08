@@ -123,7 +123,7 @@ def run(client: Client, directory: Path) -> Object:
     try:
         client.deploy("remove", original_worker, memory_mode="reset")
     except ClientError as error:
-        if error.code != "target_unavailable":
+        if error.code != "deployment_target_unavailable":
             raise
     else:
         raise RuntimeError("A target outside local service reach unexpectedly accepted deployment")
