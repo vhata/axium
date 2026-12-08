@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from axium_server.cli import main
+from axium_server.ownership import WorldLease
 
 
 def test_init_then_offline_inspect(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -47,3 +48,13 @@ def test_bad_initialization_and_missing_database(
 def test_serve_rejects_extra_worker_arguments(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         main(["serve", "--data-dir", str(tmp_path), "--workers", "2"])
+
+
+def test_offline_inspection_reports_active_owner_cleanly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["init", "--data-dir", str(tmp_path)]) == 0
+    capsys.readouterr()
+    with WorldLease(tmp_path):
+        assert main(["inspect", "--data-dir", str(tmp_path)]) == 1
+    assert "world already has a process owner" in capsys.readouterr().err

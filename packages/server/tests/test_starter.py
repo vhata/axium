@@ -87,7 +87,7 @@ def test_starter_continues_autonomously_with_memory_and_material_progress(tmp_pa
         kinds: set[str] = set()
         for _ in range(90):
             turn = store.advance()
-            assert all(invocation.succeeded for invocation in turn.invocations)
+            assert all(invocation.succeeded for _, invocation in turn.invocations)
             kinds.update(event.event.kind for event in turn.result.events)
         assert {"extracted", "delivered", "charged", "manufactured"} <= kinds
         assert tuple(item.memory_json for item in store.session.deployments) != initial_memories
