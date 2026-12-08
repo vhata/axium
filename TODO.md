@@ -22,16 +22,9 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
-- [TOOLING] `verify-container-deployment-lifecycle` — **Validate the actual container build, permissions, volume retention and restart lifecycle.**
-  - Concern: Increment 0.9b verifies local processes and installed wheels, but Docker was unavailable; image construction, non-root volume access and Compose restart behavior remain unverified.
-  - Recommendation: Run the documented initialization, autonomous ticking, pause/step, shutdown and restart workflow with Docker Compose. Verify persistent database/artifact ownership, unchanged committed state and memories across container replacement, health checks, and the distinction between stopping containers and deleting the civilization volume. Record the tested image and environment.
-  - Related: `define-service-restart-policy`
-  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
-
 - [TOOLING] `define-service-restart-policy` — **Define unattended service behavior after host reboots and process failures.**
   - Concern: Compose currently uses restart: "no". Manual restart preserves durable preferences, but service supervision after host or process failure has no unattended policy.
   - Recommendation: Define and verify supervision behavior for host reboot, process crash, deliberate operator stop and a live but failed world. Preserve explicit pause and interrupted-tick recovery, avoid restart loops for corrupt or incompatible data, and document when operator intervention is required.
-  - Related: `verify-container-deployment-lifecycle`
   - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
 
 - [TOOLING] `define-management-command-idempotency` — **Avoid duplicate consequential operations after uncertain HTTP responses.**

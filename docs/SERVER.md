@@ -243,6 +243,26 @@ including artifacts, using a consistent filesystem copy. Preserve the original
 application image as well; a database-only backup is insufficient for future
 controller execution.
 
+After stopping the service, obtain trusted offline tick and session-hash
+diagnostics with:
+
+```bash
+docker compose run --rm axium inspect --data-dir /data
+```
+
+This refuses to inspect through an active server ownership lease. Use the
+session hash and pinned artifact bytes to compare civilization continuity;
+changing pause or interval settings can legitimately change database file
+bytes. Keep these developer diagnostics separate from player observations.
+
+The supplied image and retained-volume lifecycle were
+[validated on local Colima Linux/arm64](DEVELOPMENT_HISTORY.md#container-lifecycle-verification),
+including non-root ownership, healthy/unhealthy transitions, container
+recreation and unchanged downtime. In that image a handled SIGTERM produces
+exit 143 after `Application shutdown complete.`; that exit code alone does
+not imply a failed graceful shutdown. Retain shutdown logs and verify the
+durable head when investigating an interrupted stop.
+
 ## Retaining a world
 
 The strict 0.9a compatibility contract remains in force. Recovery verifies the
