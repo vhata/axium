@@ -21,7 +21,7 @@ required-version = ">=0.12.17,<0.13"
 members = ["packages/*"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/engine/tests", "packages/rules/tests", "packages/protocol/tests", "packages/runtime/tests", "packages/persistence/tests", "packages/server/tests", "examples"]
+testpaths = ["packages/engine/tests", "packages/rules/tests", "packages/protocol/tests", "packages/runtime/tests", "packages/persistence/tests", "packages/server/tests", "packages/client/tests", "examples"]
 addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
 filterwarnings = ["error"]
 
@@ -33,9 +33,9 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["axium_engine", "axium_rules", "axium_protocol", "axium_runtime", "axium_persistence", "axium_server", "examples"]
+known-first-party = ["axium_engine", "axium_rules", "axium_protocol", "axium_runtime", "axium_persistence", "axium_server", "axium_client", "examples"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["packages/engine/src", "packages/engine/tests", "packages/rules/src", "packages/rules/tests", "packages/protocol/src", "packages/protocol/tests", "packages/runtime/src", "packages/runtime/tests", "packages/persistence/src", "packages/persistence/tests", "packages/server/src", "packages/server/tests", "examples", "scripts"]
+files = ["packages/engine/src", "packages/engine/tests", "packages/rules/src", "packages/rules/tests", "packages/protocol/src", "packages/protocol/tests", "packages/runtime/src", "packages/runtime/tests", "packages/persistence/src", "packages/persistence/tests", "packages/server/src", "packages/server/tests", "packages/client/src", "packages/client/tests", "examples", "scripts", "civilization-starter"]

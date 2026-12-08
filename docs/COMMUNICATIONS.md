@@ -123,10 +123,41 @@ received report describes an earlier state. Losing contact cannot stop
 deployed controllers from running. Heartbeat thresholds, acknowledgements,
 fallback navigation and retaining reports are independent player policies.
 
-Deployment remains an explicit trusted local operation. There is no
-radio-carried software installation, remote management endpoint or remote
-update mechanism. Manufacturing retains its existing recipe without a
-radio; scenario setup can compose radio-equipped entities directly.
+## Player management boundary
+
+The authenticated [player interface](PLAYER.md) exposes the current committed
+home-base observation through the same rules adapter. If the home has
+operational positioned Radio, that view includes only its currently received
+messages. It does not expose another entity's inbox, pending/undelivered
+messages, remote private observations or controller memory. A payload's
+telemetry remains a dated claim by player software, not a live authority
+query about its sender.
+
+HTTP observation reads neither consume messages nor extend their lifetime.
+The same inbox can be read while its committed tick remains current, then
+expires on the next successful logical tick even if no player read it.
+There is no message-history endpoint or automatic player-visible archive.
+A controller may retain reports in its own private memory, but management
+does not provide a convenience read of that memory. Historical projections
+remain separate 0.9d work.
+
+The server can publish immutable trusted standalone software, but publication
+does not install it remotely. [Deployment eligibility](CONTROLLERS.md#managed-publishing-and-local-deployment)
+is restricted to the home itself and currently home-camera-visible owned
+entities within Manhattan distance one. Ownership comes from initialization
+or verified home manufacturing, and targets must not be wreckage; installed
+Structure must be functional when present. A remembered address, telemetry
+report or working radio link does not expand this physical service reach.
+There is no radio-carried software installation or remote in-game update
+mechanism. Manufacturing retains its existing recipe without a radio;
+scenario setup can compose radio-equipped entities directly.
+
+Deployment activation commits at the current logical tick and leaves pending
+and received transport untouched. It does not deliver a message early or
+refresh an inbox. Explicit memory reset can discard a controller's retained
+reports; retaining memory requires matching declared memory-schema labels.
+The deployed program continues to make its own communication and fallback
+decisions using only legitimate observations and private memory.
 
 ## Demonstration
 

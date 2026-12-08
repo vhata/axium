@@ -18,6 +18,9 @@ from axium_persistence import PersistenceError, SoftwareUnavailable, StaleSessio
 from axium_rules.combat import make_registry
 from axium_server.models import Command, OperationError, State, Status
 from axium_server.ownership import InvalidWorldPath, WorldInUse, WorldLease
+from axium_server.player import Player
+from axium_server.player_models import WireModel
+from axium_server.player_store import PlayerStore
 from axium_server.settings import SettingsError, SettingsStore, validate_interval
 
 _LOG = logging.getLogger(__name__)
@@ -38,6 +41,13 @@ class _Request:
     command: Command
     interval: float | None
     future: Future[Status]
+
+
+@dataclass(frozen=True)
+class _PlayerRequest:
+    command: str
+    payload: str
+    future: Future[WireModel]
 
 
 class _Changes(TypedDict, total=False):
@@ -65,13 +75,16 @@ class Coordinator:
         self._clock = clock
         self._condition = threading.Condition()
         self._status = Status()
-        self._queue: deque[_Request] = deque()
+        self._queue: deque[_Request | _PlayerRequest] = deque()
         self._thread: threading.Thread | None = None
         self._stop_requested = False
         # Only _run and its callees access these values, on the owner thread.
         self._store: Store | None = None
         self._settings: SettingsStore | None = None
         self._deadline: float | None = None
+        self._player: Player | None = None
+        self._metadata: PlayerStore | None = None
+        self._command_burst = 0
 
     def start(self) -> None:
         with self._condition:
@@ -93,6 +106,18 @@ class Coordinator:
                 future.set_exception(OperationError("command_queue_full", 503))
             else:
                 self._queue.append(_Request(command, interval, future))
+                self._condition.notify_all()
+        return future
+
+    def submit_player(self, command: str, payload: str = "{}") -> Future[WireModel]:
+        future: Future[WireModel] = Future()
+        with self._condition:
+            if self._stop_requested or not self._status.ready:
+                future.set_exception(OperationError("world_unavailable", 503))
+            elif len(self._queue) >= _MAX_PENDING:
+                future.set_exception(OperationError("command_queue_full", 503))
+            else:
+                self._queue.append(_PlayerRequest(command, payload, future))
                 self._condition.notify_all()
         return future
 
@@ -148,6 +173,8 @@ class Coordinator:
         self._store = Store.open(self._database, make_registry())
         self._publish(committed_tick=self._store.session.snapshot.world.tick)
         self._settings = SettingsStore(self._database)
+        self._metadata = PlayerStore(self._data_dir)
+        self._player = Player(self._store, self._metadata)
         self._store.verify_software()
         value = self._settings.value
         if value.tick_active:
@@ -159,12 +186,23 @@ class Coordinator:
 
     def _loop(self) -> None:
         while True:
-            request: _Request | None = None
+            request: _Request | _PlayerRequest | None = None
             with self._condition:
                 while True:
                     if self._stop_requested:
                         return
                     if self._queue:
+                        # Bound management monopolization without reordering
+                        # commands. A pause at the front always takes priority.
+                        first = self._queue[0]
+                        if (
+                            self._command_burst >= 16
+                            and self._status.state == "running"
+                            and self._deadline is not None
+                            and self._deadline <= self._clock()
+                            and not (isinstance(first, _Request) and first.command == "pause")
+                        ):
+                            break
                         request = self._queue.popleft()
                         break
                     if self._status.state == "running" and self._deadline is not None:
@@ -177,17 +215,40 @@ class Coordinator:
             if request is not None:
                 if not request.future.set_running_or_notify_cancel():
                     continue
+                self._command_burst += 1
                 try:
-                    result = self._command(request.command, request.interval)
+                    if isinstance(request, _PlayerRequest):
+                        value = self._player_command(request.command, request.payload)
+                        request.future.set_result(value)
+                    else:
+                        result = self._command(request.command, request.interval)
+                        request.future.set_result(result)
                 except OperationError as error:
                     request.future.set_exception(error)
                 except BaseException as error:
                     self._fail(error)
                     request.future.set_exception(OperationError("world_failed", 503))
-                else:
-                    request.future.set_result(result)
             else:
+                self._command_burst = 0
                 self._tick()
+
+    def _player_command(self, command: str, payload: str) -> WireModel:
+        if not self.status().ready:
+            raise OperationError("world_unavailable", 503)
+        assert self._player is not None and self._settings is not None
+        # A lost process during activation pauses on restart, even when its
+        # non-tick management commit succeeded. Durable receipts make retry safe.
+        if command != "deploy":
+            return self._player.command(command, payload)
+        settings = self._settings.value
+        self._settings.save(replace(settings, tick_active=True))
+        try:
+            value = self._player.command(command, payload)
+        except OperationError:
+            self._settings.save(replace(settings, tick_active=False))
+            raise
+        self._settings.save(replace(settings, tick_active=False))
+        return value
 
     def _command(self, command: Command, interval: float | None) -> Status:
         if not self.status().ready:
@@ -238,6 +299,8 @@ class Coordinator:
             settings = self._settings.value
             self._settings.save(replace(settings, tick_active=True))
             self._store.advance()
+            if self._player is not None:
+                self._player.track(self._store.session.previous_events)
             tick = self._store.session.snapshot.world.tick
             # If clearing this marker fails, recovery sees a possibly committed
             # tick and pauses. It never repeats it based on elapsed wall time.
@@ -277,7 +340,7 @@ class Coordinator:
             self._reject_pending()
 
     def _close(self) -> None:
-        for resource in (self._store, self._settings):
+        for resource in (self._store, self._settings, self._metadata):
             if resource is not None:
                 try:
                     resource.close()
@@ -285,6 +348,8 @@ class Coordinator:
                     _LOG.exception("World resource close failed")
         self._store = None
         self._settings = None
+        self._metadata = None
+        self._player = None
 
 
 def _error_code(error: BaseException) -> str:

@@ -30,6 +30,7 @@ from axium_rules.spatial import CAMERA, NONBLOCKING, POSITION, Camera, Nonblocki
 from axium_rules.terrain import GridTerrain
 from axium_runtime import Deployment, Software
 from axium_server.ownership import WorldLease
+from axium_server.player_store import initialize_player
 from axium_server.settings import initialize_settings, validate_interval
 
 SCENARIO = "starter-v1"
@@ -144,7 +145,10 @@ def initialize(
         database = data_dir / "world.sqlite3"
         artifact_dir = data_dir / "artifacts"
         manifest = data_dir / "initialization.json"
-        if any(os.path.lexists(path) for path in (database, artifact_dir, manifest)):
+        if any(
+            os.path.lexists(path)
+            for path in (database, artifact_dir, manifest, data_dir / "management.token")
+        ):
             raise FileExistsError("initialization requires a new world and artifact directory")
         artifact_dir.mkdir(mode=0o700)
         artifacts = []
@@ -164,6 +168,7 @@ def initialize(
         with Store.create(database, session, registry):
             lease.lock_database()
             initialize_settings(database, interval=interval, paused=paused)
+            initialize_player(data_dir, session)
         _write_new(
             manifest,
             (

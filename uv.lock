@@ -5,6 +5,7 @@ requires-python = "==3.12.*"
 [manifest]
 members = [
     "axium",
+    "axium-client",
     "axium-engine",
     "axium-persistence",
     "axium-protocol",
@@ -66,6 +67,11 @@ dev = [
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "ruff", specifier = ">=0.11,<0.16" },
 ]
+
+[[package]]
+name = "axium-client"
+version = "0.1.0"
+source = { editable = "packages/client" }
 
 [[package]]
 name = "axium-engine"

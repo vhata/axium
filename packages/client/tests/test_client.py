@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+
 from axium_client import Client, ClientError, load_config
 from axium_client.transport import Object
 
