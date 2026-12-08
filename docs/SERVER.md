@@ -167,12 +167,18 @@ flowchart TD
   H[HTTP event loop] -->|Read immutable status| S[Published status]
   H -->|Enqueue commands| Q[Bounded FIFO queue]
   Q --> O[Dedicated owner thread]
-  O --> T[Scheduler and shared transition]
-  T --> P[Persistence Store and SQLite]
+  O --> T[Scheduler]
+  T -->|Advance one tick| P[Persistence Store]
+  P -->|Begin transaction and verify head and pins| D[(SQLite)]
+  P -->|Stage inside transaction| X[Shared session transition]
+  X -->|Candidate session| P
+  P -->|Write and commit| D
   P -->|Committed head| O
   O --> S
 ```
 
+The Store acquires its writer transaction, checks the durable head and
+verifies artifact pins before invoking the shared session transition.
 Only the owner touches storage and executes controllers. Slow operations
 do not block the HTTP event loop. A missed monotonic deadline is skipped,
 not accumulated as catch-up work. Management traffic gets a bounded burst

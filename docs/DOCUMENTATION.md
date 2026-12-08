@@ -53,8 +53,9 @@ generate charts from those records where practical. The small fixed
 experiments in the mechanic contracts and development history establish
 behavior, not general balance.
 
-For example, the 0.8 encounter reports delivered matter 0/4/4, energy
-1/21/17 and repair matter 0/1/2 for avoidance/incapacitation/destruction.
+For example, the 0.8 encounter reports delivered matter 0/4/4,
+expedition energy spent 1/21/17 and repair matter 0/1/2 for
+avoidance/incapacitation/destruction.
 Subtracting repairs gives 0/3/2 net delivered matter, a derived metric
 rather than an engine score. See [Combat](COMBAT.md).
 

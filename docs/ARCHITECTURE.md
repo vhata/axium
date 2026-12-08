@@ -62,6 +62,7 @@ flowchart TD
   Server --> Rules[axium_rules]
   Server --> Protocol[axium_protocol]
   Server --> Runtime[axium_runtime]
+  Server --> Engine[axium_engine]
   Persistence --> Engine[axium_engine]
   Persistence --> Rules
   Persistence --> Runtime

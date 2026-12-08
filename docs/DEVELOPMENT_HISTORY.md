@@ -130,7 +130,11 @@ waiting indefinitely beyond coverage. Fallback is player code, and developer
 world/network diagnostics never become base knowledge.
 In the matched 40-tick trials, resilient software delivers two matter,
 recharges and reports a retained distant discovery; waiting software ends
-with two matter aboard and 11 energy but no delivery or restored contact.
+with two matter aboard and no delivery or restored contact. The original
+0.7 review recorded 11 energy; independent reruns of the current protocol-5
+example during [PR #12](https://github.com/vhata/axium/pull/12) verify 12
+energy (24 initial, 13 spent, one charged). See [Communications](COMMUNICATIONS.md)
+for the current example result.
 
 The 0.6 architectural concerns about resource fairness, external power,
 identity privacy, protocol migration and controller memory remain queued.

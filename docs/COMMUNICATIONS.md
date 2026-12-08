@@ -240,7 +240,7 @@ after reconnection. Neither policy can inspect a remote peer's live state.
 | Physical actions while software suspects loss | 8 | 0 |
 | First missing base report / onboard loss detection | 14 / 14 | 14 / 14 |
 | Software-observed reconnections | 1 | 0 |
-| Final cargo / energy | 0 / 24 | 2 / 11 |
+| Final cargo / energy | 0 / 24 | 2 / 12 |
 | Final onboard mode | complete | wait_contact |
 
 The timeline demonstrates distinct physical and information states:
@@ -265,7 +265,8 @@ deposit's retained amount 29 measured at tick 14 and last seen at tick 15;
 that quantity is explicitly old, even in a freshly received report.
 The wait policy's unit remains alive and powered with cargo. Its failure
 is an operational deadlock caused by waiting for contact it cannot regain
-without moving, not destruction or energy exhaustion.
+without moving, not destruction or energy exhaustion. Its final energy
+is 12: 24 initially, minus 13 spent, plus one charged at tick 4.
 
 Developer world/network diagnostics are labelled separately from the
 base's message-derived last-known telemetry. They are measured after
