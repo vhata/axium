@@ -230,6 +230,32 @@ process with loopback exposure and a persistent volume. The fixed starter
 reuses gathering, charging and manufacturing with finite matter; new hardware
 is not automatically deployed.
 
+The real-process lifecycle demonstration ran the fixed `starter-v1` world,
+`combat-v1`, seed 11, protocol 5 and starter gather/manufacture software 3 on
+macOS 26.7.1 arm64 / Python 3.12.12. One 60.073-second accelerated sample
+(interval 0.1 seconds) committed 599 autonomous ticks; the complete exercise
+reached tick 611 across three server processes. It verified pause, exact
+single-step, resume, no downtime catch-up, matching complete-session hashes
+and private memories after restart, and missing-artifact failure without reset.
+Other repository validation was active on the same host.
+
+| Local starter measurement | Result |
+| --- | --- |
+| SQLite database size, initialization to final tick 611 | 28,672 to 9,863,168 bytes |
+| Final entities / active deployments | 4 / 2 |
+| Final controller memory, combined UTF-8 bytes | 2,486 |
+| Retained checkpoints, cadence five ticks | 123 |
+| Five early HTTP single-step completion samples | Median 65.911 ms; maximum 66.614 ms |
+| Final controller-free Store recovery | 1.563 seconds |
+| Process restart to ready during the exercise | 1.892 seconds |
+
+Step latency includes controller subprocesses, SQLite and HTTP; isolated SQL
+COMMIT latency was not measured. This is one small finite scenario and a
+short run, not a fleet workload or a long-lived storage bound. Container
+runtime validation was unavailable because the local Docker executable
+points to an absent OrbStack installation. The supplied Dockerfile/Compose
+configuration does not claim a completed container build or restart test.
+
 Player management, historical investigation and isolated laboratories remain
 0.9c–0.9e. The First Contact exit criteria remain unchanged. Durable-world
 upgrades, checkpoint-based fast recovery and representative storage-growth

@@ -119,9 +119,13 @@ catch-up ticks and no overlap. Changing interval resets the deadline at the
 command boundary; it does not interrupt an in-progress tick.
 
 Pause takes effect after an already executing tick commits or fails.
-Shutdown rejects new work, finishes an active tick, resolves or rejects
-pending commands, and closes connections on their owning thread. It does
-not run an additional tick to shut down. Forced termination can interrupt a
+On SIGTERM, Uvicorn first stops accepting new connections and drains active
+HTTP requests for up to 30 seconds. Already accepted commands and autonomous
+ticks can still finish during that drain. The ASGI lifespan then asks the
+coordinator to stop: it rejects new and queued work, finishes an admitted tick,
+and closes connections on their owning thread. The coordinator does
+not admit another tick after that stop boundary. To determine the final
+committed tick, wait until the process has exited. Forced termination can interrupt a
 controller, but recovery uses the Store's durable head and never repeats
 already committed world effects. Trusted controller filesystem/network side
 effects remain outside SQLite rollback.
@@ -178,8 +182,8 @@ storage, rate-six charger and fabricator. One worker starts at home with
 walking, range-two camera, capacity-24 charged battery, capacity-four cargo,
 extractor and Structure. A finite 30-matter deposit lies east of home.
 
-The standalone `gather` version 3 and `manufacture` version 3 programs are
-bundled byte-for-byte from the existing examples. The gatherer uses legitimate
+The standalone `starter-gather` version 3 and `starter-manufacture` version 3
+deployments use programs bundled byte-for-byte from the existing examples. The gatherer uses legitimate
 home instructions, filtered observations and private map/return-energy
 memory; the base is instructed to manufacture at most one additional unit.
 Initialization copies the packaged scripts to persistent artifacts and records
