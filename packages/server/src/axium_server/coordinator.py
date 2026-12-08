@@ -12,11 +12,12 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 from axium_persistence import PersistenceError, SoftwareUnavailable, StaleSession, Store
 from axium_rules.combat import make_registry
 from axium_server.models import Command, OperationError, State, Status
-from axium_server.ownership import WorldInUse, WorldLease
+from axium_server.ownership import InvalidWorldPath, WorldInUse, WorldLease
 from axium_server.settings import SettingsError, SettingsStore, validate_interval
 
 _LOG = logging.getLogger(__name__)
@@ -37,6 +38,15 @@ class _Request:
     command: Command
     interval: float | None
     future: Future[Status]
+
+
+class _Changes(TypedDict, total=False):
+    state: State
+    committed_tick: int | None
+    tick_interval: float | None
+    tick_in_progress: bool
+    error_code: str | None
+    recovery_required: bool
 
 
 class Coordinator:
@@ -97,9 +107,9 @@ class Coordinator:
             thread.join()
         self._publish(state="stopped")
 
-    def _publish(self, *, state: State | None = None, **changes: object) -> None:
+    def _publish(self, **changes: Unpack[_Changes]) -> None:
         with self._condition:
-            if state is not None:
+            if (state := changes.get("state")) is not None:
                 changes["state"] = (
                     "stopping" if self._stop_requested and state != "stopped" else state
                 )
@@ -109,7 +119,7 @@ class Coordinator:
     def _reject_pending(self) -> None:
         while self._queue:
             future = self._queue.popleft().future
-            if not future.done():
+            if future.set_running_or_notify_cancel():
                 future.set_exception(OperationError("world_unavailable", 503))
 
     def _run(self) -> None:
@@ -246,6 +256,7 @@ class Coordinator:
             state="failed",
             error_code=_error_code(error),
             recovery_required=True,
+            committed_tick=None,
             tick_in_progress=False,
         )
         # Every failure conservatively discards the owner, including ambiguous
@@ -283,7 +294,7 @@ def _error_code(error: Exception) -> str:
         return "software_unavailable"
     if isinstance(error, StaleSession):
         return "stale_owner"
-    if isinstance(error, SettingsError):
+    if isinstance(error, (SettingsError, InvalidWorldPath)):
         return "invalid_initialization"
     if isinstance(error, FileNotFoundError):
         return "initialization_required"
