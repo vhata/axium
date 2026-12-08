@@ -1,0 +1,6 @@
+{# Canonical source metadata is supplied by scripts/docs_prepare.py. #}
+{% if "content.action.edit" in features and page.meta.edit_url %}
+  <a class="md-content__button" href="{{ page.meta.edit_url | e }}" rel="edit">
+    {{ lang.t("action.edit") }}
+  </a>
+{% endif %}

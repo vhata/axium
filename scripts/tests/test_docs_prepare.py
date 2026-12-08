@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.docs_prepare import STAGING, prepare, rewrite_markdown, rewrite_url, source_map
+from scripts.docs_prepare import (
+    STAGING,
+    check_output,
+    prepare,
+    prepare_configuration,
+    preview_address,
+    rewrite_markdown,
+    rewrite_url,
+    source_map,
+)
 
 
 class DocumentationProjectionTests(unittest.TestCase):
@@ -18,6 +29,10 @@ class DocumentationProjectionTests(unittest.TestCase):
         self.write("docs/RULES.md", "# Rules\n\n## World\n")
         self.write("packages/client/README.md", "# Client\n")
         self.write("civilization-starter/README.md", "# Starter\n")
+        self.write(
+            "zensical.toml",
+            '[project]\nsite_name="Test"\ndocs_dir=".cache/docs-source"\nsite_dir=".cache/site"\n',
+        )
 
     def write(self, path: str, content: str) -> None:
         destination = self.root / path
@@ -86,12 +101,14 @@ class DocumentationProjectionTests(unittest.TestCase):
 ![Diagram](<assets/a (b).svg>)
 [More](assets/a%20(b).svg)
 <a href="RULES.md?x=1&amp;y=2#world">World</a>
+<a href="https://example.test/?x=1&amp;y=2">External</a>
 """
         result = rewrite_markdown(text, "docs/index.md", sources, self.root)
         self.assertIn('[r]: docs/RULES.md#world "Title"', result)
         self.assertIn("![Diagram](<docs/assets/a%20%28b%29.svg>)", result)
         self.assertIn("[More](docs/assets/a%20%28b%29.svg)", result)
         self.assertIn('href="docs/RULES.md?x=1&amp;y=2#world"', result)
+        self.assertIn('href="https://example.test/?x=1&amp;y=2"', result)
 
     def test_literal_code_comments_and_external_urls_are_unchanged(self) -> None:
         text = """`[inline](missing.md)`
@@ -169,6 +186,87 @@ class DocumentationProjectionTests(unittest.TestCase):
         (self.root / "civilization-starter/README.md").unlink()
         with self.assertRaisesRegex(ValueError, "missing canonical"):
             prepare(self.root)
+
+    def test_generated_configuration_isolates_clean_from_sources_and_other_cache(self) -> None:
+        original = (self.root / "zensical.toml").read_bytes()
+        self.write(".cache/unrelated/data.txt", "keep")
+        prepare(self.root)
+        configuration = prepare_configuration(self.root)
+        settings = json.loads(configuration.read_text())
+        self.assertEqual(
+            (configuration.parent / settings["docs_dir"]).resolve(), (self.root / STAGING).resolve()
+        )
+        self.assertEqual(
+            (configuration.parent / settings["site_dir"]).resolve(),
+            (self.root / ".cache/site").resolve(),
+        )
+        generator_cache = configuration.parent / ".cache"
+        self.assertFalse((self.root / STAGING).is_relative_to(generator_cache))
+        self.assertFalse((self.root / ".cache/unrelated").is_relative_to(generator_cache))
+        self.assertEqual((self.root / "zensical.toml").read_bytes(), original)
+        self.assertEqual((self.root / ".cache/unrelated/data.txt").read_text(), "keep")
+
+    def test_generated_configuration_rebases_only_known_theme(self) -> None:
+        self.write("docs/theme/partials/actions.html", "custom")
+        with (self.root / "zensical.toml").open("a") as stream:
+            stream.write('[project.theme]\ncustom_dir="docs/theme"\n')
+        configuration = prepare_configuration(self.root)
+        settings = json.loads(configuration.read_text())
+        self.assertEqual(settings["theme"]["custom_dir"], "../docs/theme")
+        self.assertNotIn("docs/theme/partials/actions.html", source_map(self.root))
+
+    def test_generated_configuration_rejects_source_output_and_cache_redirects(self) -> None:
+        self.write("zensical.toml", '[project]\ndocs_dir="docs"\nsite_dir=".."\n')
+        with self.assertRaisesRegex(ValueError, "paths must match"):
+            prepare_configuration(self.root)
+        self.write(
+            "zensical.toml", '[project]\ndocs_dir=".cache/docs-source"\nsite_dir=".cache/site"\n'
+        )
+        (self.root / ".cache").mkdir()
+        (self.root / ".cache/.cache").symlink_to(self.root / "docs", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            prepare_configuration(self.root)
+
+    def test_empty_build_success_and_wrong_edit_target_fail_output_check(self) -> None:
+        with self.assertRaisesRegex(ValueError, "omitted expected output"):
+            check_output(self.root)
+        self.write(
+            ".cache/site/index.html",
+            '<a rel="edit" href="https://github.com/vhata/axium/edit/main/index.md">Edit</a>',
+        )
+        with self.assertRaisesRegex(ValueError, "canonical source"):
+            check_output(self.root)
+
+    def test_complete_pages_require_canonical_edits_and_search_index(self) -> None:
+        outputs = {
+            "index.html": "docs/index.md",
+            "docs/RULES/index.html": "docs/RULES.md",
+            "packages/client/index.html": "packages/client/README.md",
+            "civilization-starter/index.html": "civilization-starter/README.md",
+        }
+        for output, source in outputs.items():
+            self.write(
+                f".cache/site/{output}",
+                f'<a rel="edit" href="https://github.com/vhata/axium/edit/main/{source}">Edit</a>',
+            )
+        with self.assertRaisesRegex(ValueError, "search index"):
+            check_output(self.root)
+        self.write(".cache/site/search.json", "{}")
+        check_output(self.root)
+
+    def test_preview_only_accepts_loopback_with_a_valid_port(self) -> None:
+        for address in ("127.0.0.1:8001", "localhost:8010", "[::1]:8001"):
+            self.assertEqual(preview_address(address), address)
+        for address in (
+            "0.0.0.0:8001",
+            "example.com:8001",
+            "localhost",
+            "localhost:0",
+            "localhost:99999",
+            "localhost:8001/path",
+        ):
+            with self.subTest(address=address), self.assertRaises(argparse.ArgumentTypeError):
+                preview_address(address)
 
 
 if __name__ == "__main__":

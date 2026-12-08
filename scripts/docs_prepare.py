@@ -20,6 +20,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Iterator
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
@@ -154,7 +155,8 @@ def link_spans(text: str) -> Iterator[tuple[int, int, bool]]:
 def rewrite_markdown(text: str, source: str, sources: dict[str, str], root: Path) -> str:
     replacements = []
     for start, end, is_html in link_spans(text):
-        value = rewrite_url(text[start:end], source, sources, root)
+        original = html.unescape(text[start:end]) if is_html else text[start:end]
+        value = rewrite_url(original, source, sources, root)
         if is_html:
             value = html.escape(value, quote=True)
         replacements.append((start, end, value))
@@ -239,10 +241,20 @@ def prepare_configuration(root: Path) -> Path:
         raise ValueError("documentation source/output paths must match the preparation script")
     project["docs_dir"] = "docs-source"
     project["site_dir"] = "site"
-    if "watch" in project or "custom_dir" in project.get("theme", {}):
+    if "watch" in project:
         raise ValueError(
-            "custom watch/theme paths need an explicit generated configuration mapping"
+            "canonical inputs are watched by docs-serve, not the generated configuration"
         )
+    theme = project.get("theme", {})
+    if "custom_dir" in theme:
+        if theme["custom_dir"] != "docs/theme":
+            raise ValueError("custom documentation theme must use docs/theme")
+        directory = checked_path(root, "docs/theme")
+        if not directory.is_dir():
+            raise ValueError("missing documentation theme: docs/theme")
+        for path in directory.rglob("*"):
+            checked_path(root, path.relative_to(root))
+        theme["custom_dir"] = "../docs/theme"
     destination = checked_path(root, BUILD_CONFIG)
     cache = checked_path(root, ".cache/.cache")
     if cache.exists():
@@ -253,6 +265,43 @@ def prepare_configuration(root: Path) -> Path:
     if not destination.is_file() or destination.read_text() != content:
         destination.write_text(content)
     return destination
+
+
+class EditLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.urls: list[str | None] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "a" and "edit" in (attributes.get("rel") or "").split():
+            self.urls.append(attributes.get("href"))
+
+
+def check_output(root: Path) -> None:
+    """A successful generator exit is insufficient: check every expected page."""
+    project = tomllib.loads((root / "zensical.toml").read_text())["project"]
+    for source, destination in source_map(root).items():
+        path = Path(destination)
+        if path.suffix == ".md":
+            if path.stem in {"index", "README"}:
+                path = path.with_name("index.html")
+            elif project.get("use_directory_urls", True):
+                path = path.with_suffix("") / "index.html"
+            else:
+                path = path.with_suffix(".html")
+        output = checked_path(root, Path(".cache/site") / path)
+        if not output.is_file() or not output.stat().st_size:
+            raise ValueError(f"documentation build omitted expected output: {path}")
+        if source.endswith(".md"):
+            parser = EditLinks()
+            parser.feed(output.read_text())
+            expected = f"{REPOSITORY}/edit/{SOURCE_REF}/{quote(source, safe='/._-~')}"
+            if parser.urls != [expected]:
+                raise ValueError(f"{path}: edit link must point to canonical source {source}")
+    search = checked_path(root, ".cache/site/search.json")
+    if not search.is_file() or not search.stat().st_size:
+        raise ValueError("documentation build omitted its search index")
 
 
 def preview_address(value: str) -> str:
@@ -312,9 +361,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", action="store_true", help="prepare and preview on loopback")
     parser.add_argument("--dev-addr", type=preview_address, default="127.0.0.1:8001")
+    parser.add_argument(
+        "--check-output", action="store_true", help="verify generated pages and edit links"
+    )
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     try:
+        if args.check_output:
+            check_output(root)
+            print("All canonical pages, assets, edit links and search output are present")
+            return 0
         if args.serve:
             # Let the finally block reap the preview child on normal termination.
             signal.signal(signal.SIGTERM, lambda _number, _frame: sys.exit(0))
