@@ -342,3 +342,41 @@ def test_legacy_schema_is_rejected_without_migration(tmp_path: Path) -> None:
     with pytest.raises(PersistenceError, match="schema version"):
         Store.open(path, registry)
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("stage", ["before_commit", "after_commit"])
+def test_fresh_process_exit_keeps_one_management_revision(tmp_path: Path, stage: str) -> None:
+    session, registry = initial(tmp_path)
+    path = tmp_path / "world.sqlite3"
+    Store.create(path, session, registry).close()
+    child = """import os, sys
+from dataclasses import replace
+from axium_persistence import Store
+from axium_rules.radio import make_registry
+path, stage = sys.argv[1:]
+def fault(where):
+    if where == stage:
+        os._exit(23)
+with Store.open(path, make_registry()) as store:
+    replacement = (replace(store.session.deployments[0], memory_json='{"count":77}'),)
+    store.manage("process-crash", '{"deploy":1}', replacement, '{"status":"deployed"}', fault=fault)
+"""
+    result = subprocess.run([sys.executable, "-c", child, str(path), stage], check=False)
+    assert result.returncode == 23
+    with Store.open(path, registry) as store:
+        assert store.session.snapshot == session.snapshot
+        assert store.revision == int(stage == "after_commit")
+        if stage == "after_commit":
+            assert store.session.deployments[0].memory_json == '{"count":77}'
+            assert store.operation("process-crash", '{"deploy":1}') is not None
+        else:
+            assert store.session.deployments == session.deployments
+            assert store.operation("process-crash", '{"deploy":1}') is None
+        receipt = store.manage(
+            "process-crash",
+            '{"deploy":1}',
+            (replace(session.deployments[0], memory_json='{"count":77}'),),
+            '{"status":"deployed"}',
+        )
+        assert receipt.revision == 1 and receipt.committed_tick == 0
+        assert store.revision == 1 and len(store.operations) == 1
