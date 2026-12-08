@@ -1,10 +1,12 @@
 # Running a persistent world
 
-Increment 0.9b provides one trusted, self-hosted world in one server
+Increment 0.9c provides one trusted, self-hosted world in one server
 process. FastAPI serves operational controls; a dedicated owner thread
 opens SQLite, recovers the session and advances the existing persistence
-Store. Player presence has no effect on ticking. There is no player
-management API, browser UI, software upload or remote execution endpoint.
+Store. Player presence has no effect on ticking. Authenticated
+[player management](PLAYER.md) supports immutable trusted software, local
+deployment, current home knowledge and an engineering backlog. There is no
+browser UI, arbitrary host command endpoint or untrusted-code service.
 
 ## First start on macOS or Linux
 
@@ -30,15 +32,12 @@ In another terminal:
 ```bash
 curl --fail http://127.0.0.1:8000/livez
 curl --fail http://127.0.0.1:8000/readyz
-curl --fail http://127.0.0.1:8000/status
-curl --fail -X POST http://127.0.0.1:8000/resume \
-  -H 'Content-Type: application/json' -d '{}'
-curl --fail -X POST http://127.0.0.1:8000/pause \
-  -H 'Content-Type: application/json' -d '{}'
-curl --fail -X POST http://127.0.0.1:8000/step \
-  -H 'Content-Type: application/json' -d '{}'
-curl --fail -X PUT http://127.0.0.1:8000/interval \
-  -H 'Content-Type: application/json' -d '{"seconds":5}'
+export AXIUM_TOKEN_FILE="$PWD/.local/world/management.token"
+uv run --no-sync axium ops status
+uv run --no-sync axium ops resume
+uv run --no-sync axium ops pause
+uv run --no-sync axium ops step
+uv run --no-sync axium ops interval 5
 ```
 
 Ctrl-C or SIGTERM stops the server gracefully. Start the same `serve`
@@ -49,6 +48,9 @@ under [Retaining a world](#retaining-a-world).
 
 ## Operational API
 
+Except for liveness, readiness and OpenAPI discovery, requests require the
+management Bearer token created during explicit initialization. See
+[access control](PLAYER.md#access-and-knowledge) for credential handling.
 All mutations require JSON, including `{}` for commands without parameters.
 Unknown body fields, invalid types, nonfinite values and unsupported
 intervals return HTTP 422 with `{"error":"invalid_request"}`. The API schema
@@ -80,7 +82,8 @@ shutdown or failure return HTTP 503. Operational errors have the shape
 are logged privately. An accepted command continues if the HTTP client
 disconnects. A timed-out client must inspect status before deciding whether
 to issue another step: repeated requests are distinct commands, without
-idempotency keys or exactly-once network delivery claims.
+idempotency keys or exactly-once network delivery claims. Deployment commands
+use separate durable operation IDs; see [retry semantics](PLAYER.md#retries-and-failures).
 
 Command conflicts use `world_not_paused` (409). Unavailable lifecycle states
 use `world_unavailable` (503), failures during a command use `world_failed`
@@ -89,7 +92,7 @@ use `world_unavailable` (503), failures during a command use `world_failed`
 `software_unavailable`, `stale_owner`, `persistence_failure` or
 `transition_failure`. Inspect trusted process logs for the underlying cause.
 
-No route returns world snapshots, journal rows, entity rosters, controller
+No route returns world snapshots, journal rows, global entity rosters, controller
 memories, software paths, undelivered messages or developer diagnostics.
 These controls are operator privileges, independent of simulated radio
 connectivity. They do not grant a player remote unit observations or control.
@@ -105,7 +108,10 @@ on the owner thread, so a long recovery does not block liveness.
 Only that thread opens, uses and closes the Store and operational settings
 connection. HTTP handlers read an immutable status and enqueue commands;
 they never borrow a SQLite connection. All ticks and commands share one
-serialized lifecycle. The generic engine and logical simulation clock have
+serialized lifecycle. Player reads, catalog/backlog updates and deployment
+activation use that same queue. After sixteen queued commands, an overdue
+tick receives a turn; a pause at the front and shutdown retain priority.
+Commands stay FIFO and ticks never overlap. The generic engine and logical simulation clock have
 no dependency on HTTP, threads or real time.
 
 Scheduling uses a monotonic clock and condition waits. The default interval
@@ -136,8 +142,9 @@ persist independently of wall time. Clean shutdown preserves the running
 or paused preference. A clean restart of a running world schedules from the
 new monotonic time; downtime contributes no simulation ticks.
 
-A durable in-progress marker is committed before invoking a tick and cleared
-after success. If a process dies before clearing it, startup first recovers
+A durable in-progress marker is committed before invoking a tick or
+activating a deployment, and cleared after success. Deployment changes use
+non-ticking durable revisions; they do not advance the logical clock. If a process dies before clearing it, startup first recovers
 the durable head and persists **paused**, even if that tick committed. This
 conservative interruption policy avoids automatic retry of uncertain work;
 inspect status and logs, then explicitly resume. Ordinary controller crashes
@@ -168,8 +175,9 @@ replacement, network filesystems and distributed coordination are unsupported.
 Do not remove or replace a lock file while the service owns it.
 
 Only deploy trusted controllers. Subprocess limits and filtered observations
-are not a security sandbox. The operational API has no authentication and is
-intended for a trusted single-player machine; default binding is loopback.
+are not a security sandbox. A random owner-only management token authenticates player access and
+operational mutations/status; health and schema discovery remain public.
+This is intended for a trusted single-player machine; default binding is loopback.
 Do not publish the port to an untrusted network. No cloud infrastructure,
 external database, task queue or paid service is needed.
 
@@ -192,10 +200,10 @@ bytes before continuation. Serving never updates those files from the image.
 
 This small scenario demonstrates exploration, extraction, return, charging,
 material delivery and manufacturing. Resources are finite; it is not an
-endless economy or a balanced game. The manufactured unit has no deployment
-and remains idle. There is no automatic remote software installation, combat
-encounter, radio coordination or new gameplay policy in this starter.
-Broader deployment management belongs to 0.9c.
+endless economy or a balanced game. The manufactured unit starts without a deployment and remains idle until
+the player installs software through the local servicing API. There is no
+automatic remote software installation, combat encounter, radio coordination
+or new gameplay policy in this starter.
 
 ## Docker Compose
 
@@ -210,12 +218,16 @@ docker compose run --rm axium init --data-dir /data \
 docker compose up -d
 docker compose ps
 docker compose logs --tail 100 axium
-curl --fail http://127.0.0.1:8000/status
+mkdir -p .local
+(umask 077; docker compose exec -T axium cat /data/management.token > .local/management.token)
+export AXIUM_TOKEN_FILE="$PWD/.local/management.token"
+uv run --no-sync axium ops status
 ```
 
 Resume with the API command above. The Compose port is bound to
 `127.0.0.1:8000`. A persistent named volume mounted at `/data` holds the
-SQLite database, operational settings and copied deployment artifacts.
+SQLite database, operational/player settings, credential, backlog and immutable
+deployment artifacts.
 Mutable data is outside the image; application and interpreter paths remain
 stable across container restarts. The health check uses readiness, so an
 operational failure leaves a running but unhealthy container for inspection.
@@ -270,11 +282,11 @@ original implementation fingerprint and replays retained history from origin.
 A new development image can be incompatible even when schema and ruleset
 labels are unchanged. Preserve the original image/interpreter, package source
 bytes, artifact bytes and absolute paths when retaining a world. Do not rebuild
-or pull a different image as an implicit world upgrade. No migration,
-compaction, history truncation or fast recovery is implemented here.
+or pull a different image as an implicit world upgrade. The server also verifies its original player-policy implementation identity.
+No migration, compaction, history truncation or fast recovery is implemented here.
 
-An arbitrary earlier 0.9a database also lacks the server operational settings;
-serving does not invent them. Supported worlds are explicitly initialized by
+Earlier development databases may use a different durable schema or lack
+server/player initialization. Serving does not invent or migrate that data. Supported worlds are explicitly initialized by
 this server version. The queued `define-durable-world-upgrade-policy`,
 `support-checkpoint-based-fast-recovery` and
 `measure-persistent-world-storage-growth` concerns remain open. Small starter

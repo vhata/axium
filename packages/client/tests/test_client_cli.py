@@ -1,0 +1,174 @@
+"""CLI route selection, JSON output, explicit memory and credential redaction."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from axium_client.cli import main
+from axium_client.transport import ClientError, Object, Transport
+
+
+@pytest.fixture
+def requests(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, Object | None]]:
+    calls: list[tuple[str, str, Object | None]] = []
+
+    def request(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        calls.append((method, path, body))
+        return {"ok": True}
+
+    monkeypatch.setattr(Transport, "request", request)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("argv", "method", "path"),
+    [
+        (["observe"], "GET", "/player/observation"),
+        (["targets"], "GET", "/player/targets"),
+        (["software", "list"], "GET", "/player/software"),
+        (["deployments", "list"], "GET", "/player/deployments"),
+        (["backlog", "list"], "GET", "/player/backlog"),
+        (["backlog", "show", "note"], "GET", "/player/backlog/note"),
+        (["ops", "status"], "GET", "/status"),
+        (["ops", "pause"], "POST", "/pause"),
+        (["ops", "resume"], "POST", "/resume"),
+        (["ops", "step"], "POST", "/step"),
+        (["ops", "interval", "0.5"], "PUT", "/interval"),
+    ],
+)
+def test_cli_routes_and_json(
+    requests: list[tuple[str, str, Object | None]],
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    method: str,
+    path: str,
+) -> None:
+    assert main(argv) == 0
+    assert requests[-1][:2] == (method, path)
+    assert json.loads(capsys.readouterr().out) == {"ok": True}
+
+
+def test_publish_and_memory_file(
+    tmp_path: Path,
+    requests: list[tuple[str, str, Object | None]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "controller.py"
+    source.write_text("print('hello')\n")
+    assert (
+        main(
+            [
+                "software",
+                "publish",
+                str(source),
+                "--identity",
+                "mine",
+                "--version",
+                "1",
+                "--memory-schema",
+                "v1",
+            ]
+        )
+        == 0
+    )
+    memory = tmp_path / "memory.json"
+    memory.write_text('{"home":1}')
+    assert (
+        main(
+            [
+                "deployments",
+                "replace",
+                "2",
+                "--identity",
+                "mine",
+                "--version",
+                "1",
+                "--memory-mode",
+                "reset",
+                "--memory-file",
+                str(memory),
+                "--operation-id",
+                "known",
+            ]
+        )
+        == 0
+    )
+    body = requests[-1][2]
+    assert body is not None and body["memory"] == {"home": 1} and body["operation_id"] == "known"
+    assert (
+        main(
+            [
+                "deployments",
+                "replace",
+                "2",
+                "--identity",
+                "mine",
+                "--version",
+                "1",
+                "--memory-mode",
+                "retain",
+                "--memory-file",
+                str(memory),
+            ]
+        )
+        == 2
+    )
+    assert json.loads(capsys.readouterr().err)["error"] == "invalid_request"
+
+
+def test_structured_network_error_exposes_retry_identity(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        raise ClientError("connection_failed", "Request could not complete")
+
+    monkeypatch.setattr(Transport, "request", fail)
+    assert main(["deployments", "remove", "2", "--operation-id", "retry-id"]) == 3
+    result = json.loads(capsys.readouterr().err)
+    assert result["operation_id"] == "retry-id"
+
+
+def test_help_and_explicit_memory_policy(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as result:
+        main(["--help"])
+    assert result.value.code == 0 and "--token-file" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as result:
+        main(["deployments", "replace", "2", "--identity", "mine", "--version", "1"])
+    assert result.value.code == 2
+
+
+def test_deep_memory_file_is_structured_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    memory = tmp_path / "deep.json"
+    memory.write_text("[" * 20000 + "]" * 20000)
+
+    def forbidden(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        raise AssertionError("invalid local memory must not make a request")
+
+    monkeypatch.setattr(Transport, "request", forbidden)
+    assert (
+        main(
+            [
+                "deployments",
+                "replace",
+                "1",
+                "--identity",
+                "mine",
+                "--version",
+                "1",
+                "--memory-mode",
+                "reset",
+                "--memory-file",
+                str(memory),
+            ]
+        )
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert json.loads(captured.err)["error"] == "invalid_input"
+    assert str(memory) not in captured.err

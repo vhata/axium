@@ -44,7 +44,10 @@ class ControlledOwner(Coordinator):
 
 def test_status_liveness_readiness_and_lifespan(tmp_path: Path) -> None:
     owner = ControlledOwner()
-    with TestClient(create_app(tmp_path, coordinator=owner)) as client:
+    with TestClient(
+        create_app(tmp_path, coordinator=owner, management_token="test-token"),
+        headers={"Authorization": "Bearer test-token"},
+    ) as client:
         assert owner.started
         assert client.get("/livez").json() == {"live": True}
         status = client.get("/status")
@@ -72,7 +75,10 @@ def test_status_liveness_readiness_and_lifespan(tmp_path: Path) -> None:
 @pytest.mark.parametrize("seconds", [0, -1, 0.001, 86401, True, "5", None, {}, []])
 def test_invalid_interval_never_reaches_owner(tmp_path: Path, seconds: object) -> None:
     owner = ControlledOwner()
-    with TestClient(create_app(tmp_path, coordinator=owner)) as client:
+    with TestClient(
+        create_app(tmp_path, coordinator=owner, management_token="test-token"),
+        headers={"Authorization": "Bearer test-token"},
+    ) as client:
         response = client.put("/interval", json={"seconds": seconds})
         assert response.status_code == 422
         assert response.json() == {"error": "invalid_request"}
@@ -81,7 +87,10 @@ def test_invalid_interval_never_reaches_owner(tmp_path: Path, seconds: object) -
 
 def test_explicit_schema_and_information_boundary(tmp_path: Path) -> None:
     owner = ControlledOwner()
-    with TestClient(create_app(tmp_path, coordinator=owner)) as client:
+    with TestClient(
+        create_app(tmp_path, coordinator=owner, management_token="test-token"),
+        headers={"Authorization": "Bearer test-token"},
+    ) as client:
         for route in ("/pause", "/resume", "/step"):
             assert client.post(route).status_code == 422
             assert client.post(route, json={"memory": "hidden"}).json() == {
@@ -98,7 +107,7 @@ def test_explicit_schema_and_information_boundary(tmp_path: Path) -> None:
             assert result.json() == {"error": "invalid_request"}
         assert not owner.commands
         schema = client.get("/openapi.json").json()
-        assert set(schema["paths"]) == {
+        assert {path for path in schema["paths"] if not path.startswith("/player/")} == {
             "/livez",
             "/readyz",
             "/status",
@@ -116,8 +125,14 @@ def test_commands_wait_for_boundary_without_blocking_event_loop(tmp_path: Path) 
     async def run() -> None:
         owner = ControlledOwner()
         owner.submitted = asyncio.Event()
-        transport = httpx.ASGITransport(app=create_app(tmp_path, coordinator=owner))
-        async with httpx.AsyncClient(transport=transport, base_url="http://local") as client:
+        transport = httpx.ASGITransport(
+            app=create_app(tmp_path, coordinator=owner, management_token="test-token")
+        )
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://local",
+            headers={"Authorization": "Bearer test-token"},
+        ) as client:
             for route, command, body in (
                 ("/pause", "pause", {}),
                 ("/resume", "resume", {}),
@@ -148,8 +163,14 @@ def test_disconnect_preserves_accepted_command_and_handles_late_failure(tmp_path
     async def run() -> None:
         owner = ControlledOwner()
         owner.submitted = asyncio.Event()
-        transport = httpx.ASGITransport(app=create_app(tmp_path, coordinator=owner))
-        async with httpx.AsyncClient(transport=transport, base_url="http://local") as client:
+        transport = httpx.ASGITransport(
+            app=create_app(tmp_path, coordinator=owner, management_token="test-token")
+        )
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://local",
+            headers={"Authorization": "Bearer test-token"},
+        ) as client:
             pending = asyncio.create_task(client.post("/step", json={}))
             await asyncio.wait_for(owner.submitted.wait(), 2)
             future = owner.commands[-1][2]
@@ -171,8 +192,14 @@ def test_operational_errors_have_predictable_schema(tmp_path: Path, code: str, s
     async def run() -> None:
         owner = ControlledOwner()
         owner.submitted = asyncio.Event()
-        transport = httpx.ASGITransport(app=create_app(tmp_path, coordinator=owner))
-        async with httpx.AsyncClient(transport=transport, base_url="http://local") as client:
+        transport = httpx.ASGITransport(
+            app=create_app(tmp_path, coordinator=owner, management_token="test-token")
+        )
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://local",
+            headers={"Authorization": "Bearer test-token"},
+        ) as client:
             pending = asyncio.create_task(client.post("/step", json={}))
             await asyncio.wait_for(owner.submitted.wait(), 2)
             owner.commands[-1][2].set_exception(OperationError(code, status))

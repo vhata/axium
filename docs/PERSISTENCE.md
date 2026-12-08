@@ -2,8 +2,10 @@
 
 `axium_persistence` is trusted implementation code. It stores a complete
 single authoritative session in SQLite and resumes its logical clock from
-the last committed tick. Server downtime does not advance world time.
-The outer [server](SERVER.md) supplies live scheduling and operational controls.
+the last committed tick. Deployment and memory changes can commit at that
+same tick without executing controllers or advancing world time. A separate
+monotonic revision orders both kinds of commit. Server downtime does not
+advance world time. The outer [server](SERVER.md) supplies live scheduling and operational controls.
 Persistence exposes no player query interface.
 
 ## Dependency direction
@@ -35,15 +37,22 @@ A complete operational checkpoint contains:
   canonical JSON memories, and previous authoritative events needed for
   the next filtered own-action observations.
 
-The ordered journal records accepted inputs and authoritative events once
-per committed tick. Inputs contain typed accepted actions or sanitized
-preparation rejections, bound to the verified starting tick and state.
-They do not embed a complete starting world in every action. Replay binds
-those records to the reconstructed world and uses the original rules
-transition. Continuation verification also rechecks recorded controller
-proposals through `registry.prepare` to detect inconsistent records; the
-simulation itself consumes the recorded accepted batch. Neither operation
-executes controllers or obtains new proposals.
+The journal orders logical ticks and management commits by durable revision.
+Each tick record contains accepted inputs and authoritative events. Inputs
+contain typed accepted actions or sanitized preparation rejections, bound
+to the verified starting tick and state. They do not embed a complete
+starting world in every action. Replay binds those records to the
+reconstructed world and uses the original rules transition. Continuation
+verification also rechecks recorded controller proposals through
+`registry.prepare` to detect inconsistent records; the simulation itself
+consumes the recorded accepted batch. Neither operation executes controllers
+or obtains new proposals.
+
+Management records replace the active deployment roster and its private
+memories while preserving the exact world snapshot, RNG continuation,
+logical tick, pending/received messages and previous events. Recovery applies
+these records between replayed ticks without a simulation transition. The
+next tick invokes the resulting committed deployments.
 
 Continuation records preserve replacement deployments and private memories,
 plus invocation success/failure and runtime diagnostics. Authoritative
@@ -74,24 +83,42 @@ made controller-callable by serialization.
 
 ## SQLite schema and checkpoint policy
 
-Schema version 1 uses three SQLite `STRICT` tables. `PRAGMA user_version`
-is also 1. A store contains one session, whose initial checkpoint can start
-at any valid committed tick; history before that origin is not claimed.
+Schema version 2 uses three authoritative SQLite `STRICT` tables.
+`PRAGMA user_version` and `config.schema_version` are both 2; the durable
+JSON format remains version 1. A store contains one session, whose initial
+checkpoint can start at any valid committed tick. Its origin revision is
+always zero; history before that origin is not claimed.
 
 | Table | Columns and role |
 | --- | --- |
-| `metadata` | Singleton `id=1`; canonical `config`, `origin_hash`, `head_tick`, `head_hash`. Configuration names schema/format, rules/protocol, implementation, origin tick and checkpoint cadence. |
-| `checkpoints` | Primary-key `tick`, canonical `payload`, `hash`. Payload contains format version, complete Session and active artifact pins. |
-| `journal` | Primary-key `tick`, canonical `payload`, `hash`. One row per successful tick after the origin; hashes link to the previous journal row or the configuration-bound origin root. |
+| `metadata` | Singleton `id=1`; canonical `config`, `origin_hash`, `head_tick`, `head_hash`, `head_revision`. Configuration names schema/format, rules/protocol, implementation, origin tick and checkpoint cadence. |
+| `checkpoints` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. Payload contains `version`, `revision`, complete `session` and active `artifacts`. |
+| `journal` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. One row per successful new tick or management operation; hashes link every revision to its predecessor or the configuration-bound origin root. |
 
-A journal payload has exact fields `version`, `tick`, `previous_hash`,
-`inputs`, `events`, `snapshot_hash`, `session_hash`, `starting_deployments`,
-`deployments`, `invocations`, `artifacts` and `checkpoint`. Starting and
-resulting deployments make explicit local roster changes recoverable.
-Invocation entries record entity, success flag, proposed actions,
-replacement deployment/memory and structured diagnostics. Artifact records
-bind labels and the complete argv to executable/script hashes. Historical
-bindings remain enforced even after retirement or explicit removal.
+Revisions are contiguous after the origin. A tick advances both revision
+and logical tick by one; a management commit advances only revision.
+Several management commits can therefore share one tick. A duplicate
+successful operation returns its receipt without adding a revision.
+`Store.revision` reports the last published durable revision.
+
+A tick payload has exact fields `version`, `kind="tick"`, `revision`,
+`tick`, `previous_hash`, `inputs`, `events`, `snapshot_hash`, `session_hash`,
+`starting_deployments`, `deployments`, `invocations`, `artifacts` and
+`checkpoint`. Starting and resulting deployments make explicit local roster
+changes recoverable. Invocation entries record entity, success flag,
+proposed actions, replacement deployment/memory and structured diagnostics.
+
+A management payload has exact fields `version`, `kind="management"`,
+`revision`, `tick`, `previous_hash`, `prior_session_hash`, `session_hash`,
+`deployments`, `artifacts` and `operation`. The prior session hash binds the
+replacement roster to the preceding committed session. `operation` contains
+`id`, the canonical request value, `request_hash` and the canonical public
+result value. Recovery verifies the request hash and rejects duplicate
+committed operation IDs.
+
+Artifact records bind labels and the complete argv to executable/script
+hashes. Recovery accumulates historical bindings across both record kinds;
+those bindings remain enforced after deployment removal or retirement.
 
 The origin root is `digest({"version": 1, "config": config,
 "checkpoint_hash": digest(initial_checkpoint)})`. `metadata.origin_hash`
@@ -100,18 +127,21 @@ the last journal hash. Checkpoint hashes cover only their own payloads.
 Binding configuration into the root detects changes to immutable cadence
 and compatibility metadata as well as checkpoint corruption.
 
-Creation always stores an origin checkpoint. The default cadence is every
-five committed ticks relative to that origin; callers may supply a positive
-`checkpoint_interval` on creation and request an additional checkpoint with
-`advance(checkpoint=True)`. Each checkpoint is part of its tick transaction.
-The journal records whether that tick has a checkpoint. Recovery checks both
-the cadence and the exact expected checkpoint set.
+Creation always stores a revision-zero origin checkpoint. The default cadence
+is every five logical ticks relative to the origin tick; callers may supply
+a positive `checkpoint_interval` on creation and request an additional
+checkpoint with `advance(checkpoint=True)`. Each checkpoint is part of its
+tick transaction and uses that commit's revision as its key. Management
+commits do not create checkpoints or alter the logical-tick cadence. The
+tick journal record says whether it has a checkpoint; recovery checks the
+cadence, exact expected revision set and each checkpoint's logical tick.
 
 All checkpoints and journal rows are retained. There is no automatic
 compaction, age-based deletion or truncation. Opening currently replays from
 the origin and compares every retained checkpoint against verified state,
-then checks the durable head. It uses a SQLite read transaction for a
-consistent history. This conservative verification costs time proportional
+then checks the durable head's revision, tick and hash. Operation receipts
+are reconstructed from verified management records. Recovery uses a SQLite
+read transaction for a consistent history. This conservative verification costs time proportional
 to retained history; periodic checkpoints are complete recovery values, not
 an implemented fast-start or permission to discard earlier records.
 Missing, extra, out-of-order, corrupt or incompatible history fails explicitly.
@@ -123,10 +153,12 @@ A failed initial creation can leave an empty/incomplete file; it is not a
 recoverable session and must be handled explicitly by the operator. No
 migration or automatic repair rewrites damaged history.
 
-The server adds its own versioned operational settings table during explicit
-world initialization. That table persists pause, interval and an in-progress
-marker; it does not change the authoritative three-table schema or journal.
-The server serializes those settings and Store use on one owner thread.
+The server adds its own operational settings and player-management metadata
+tables during explicit world initialization. These retain pause, interval,
+interruption state, the software catalog and engineering backlog separately
+from the authoritative journal. Deployment activation and memory changes
+use `Store.manage`; the server serializes all connections and Store use on
+one owner thread. See [Server](SERVER.md) for those outer contracts.
 
 ## Canonical encoding and compatibility
 
@@ -175,19 +207,24 @@ The trusted installed code must remain unchanged during a process lifetime.
 
 Unsupported schema, format, protocol, RNG or implementation versions fail
 explicitly. No automatic migration, downgrade, guessed conversion or partial
-best-effort recovery occurs. Retain the original store and original runtime
-for supported recovery; future migration tooling must preserve an auditable
-source history and establish its own verification. Full historical migrations
-and cross-implementation compatibility remain deferred.
+best-effort recovery occurs. A schema-1 database is rejected without being
+rewritten. Retaining a civilization across development versions requires
+preserving its original implementation, Python runtime and pinned software
+artifacts; changing a container image does not establish compatibility.
+Future migration tooling must preserve an auditable source history and
+establish its own verification. Full historical migrations and
+cross-implementation compatibility remain deferred.
 
 ## Transaction boundary
 
-One logical tick is one SQLite transaction. The owner stages the next world,
-RNG, accepted inputs, events, radio state, surviving deployments, memories
-and previous outcomes before publishing any replacement session. The
-transaction inserts the necessary journal and continuation records and any
-scheduled checkpoint, then advances the durable head. Only a successful
-database commit permits publication to the caller.
+Each tick or new management operation is one SQLite transaction. For a tick,
+the owner stages the next world, RNG, accepted inputs, events, radio state,
+surviving deployments, memories and previous outcomes. For management, it
+stages a validated replacement roster and receipt while retaining the
+existing snapshot and previous events. Both use the same journal-writing
+boundary, insert any applicable checkpoint and advance the durable head.
+Only a successful database commit permits publication of the replacement
+session, revision and receipt to the caller.
 
 The store uses SQLite rollback journaling (`journal_mode=DELETE`) with
 `synchronous=FULL`. `BEGIN IMMEDIATE` acquires the writer lock before checking
@@ -196,18 +233,21 @@ commit. This deliberately serializes writers in the initial local design;
 lock contention fails without publishing candidate state. A successful read
 of an old head does not authorize an eventual duplicate write.
 
-A stale owner cannot commit a second copy of the same tick. Restart begins
-at the stored head, so committed resource transfers, message deliveries,
-allocation and memory updates are not performed again. Expected action
-rejections still produce their normal outcomes; an unexpected trusted-rule
-or observation error aborts the whole candidate tick.
+The writer checks the stored revision, logical tick and head hash against
+its published values before staging. A same-tick management commit therefore
+makes an earlier owner stale before that owner can execute controllers or
+write another operation. Restart begins at the durable head, so committed
+resource transfers, message deliveries, allocation and memory updates are
+not performed again. Expected action rejections retain their normal
+outcomes; an unexpected trusted-rule or observation error aborts the whole
+candidate tick.
 
 | Failure point | Durable and in-process result |
 | --- | --- |
 | Before staging finishes | Previous committed session remains authoritative. |
-| Before database commit | No candidate tick is durable; reopening recovers the previous tick. |
-| After commit, before publication | Reopening recovers the new tick, even if the original process still held the old session. |
-| Ambiguous commit result or failed publication | Stop using that owner and reopen before invoking controllers again. |
+| Before database commit | No candidate revision is durable; reopening recovers the previous session and receipts. |
+| After commit, before publication | Reopening recovers the committed revision and any receipt, even if the original process still held the old session. |
+| Ambiguous commit result or failed publication | Stop using that owner and reopen before another controller invocation or management operation. |
 
 The failure-injection callback exposes `before_commit` and `after_commit`
 (the latter before publication). Tests use both raised exceptions and
@@ -220,6 +260,59 @@ undo subprocess filesystem writes, network requests or other host side
 effects. The existing runtime executes trusted local software, not sandboxed
 untrusted code. OS/storage durability assumptions still apply; this is not
 a replicated service or a guarantee against disk loss.
+
+## Deployment commits and retry receipts
+
+`Store.manage(operation_id, request_json, deployments, result_json)` is a
+trusted internal operation. The server supplies an authorized replacement
+roster, chooses memory preservation/reset policy and supplies canonical
+request/result JSON. The Store validates active entities, deployment memory
+and software pins; it does not decide player ownership or installation reach.
+Management works while simulation is paused and never invokes controllers.
+The developer seam `advance(deployments=...)` remains available when a roster
+change deliberately accompanies one logical tick.
+
+An operation ID has 1–128 ASCII characters from `[A-Za-z0-9_.:-]`. Its
+request hash uses the existing canonical JSON digest, preserving distinctions
+such as Boolean `true` versus integer `1`. The server must include the full
+requested intent in that request value and make the result safe for its
+client. Persistence does not automatically add software commands, host paths
+or private state to receipts.
+
+A successful commit creates an immutable `OperationReceipt` with
+`operation_id`, `request_hash`, `revision`, `committed_tick` and canonical
+`result_json`. `Store.operation(operation_id, request_json)` returns that
+receipt or `None`; `Store.operations` returns all retained receipts in
+revision order. These methods check owner freshness. Reusing an ID with a
+different request raises `OperationConflict` without changing the session.
+
+Call `Store.operation` before checking a retry's current target eligibility.
+`Store.manage` also performs this lookup inside its write transaction before
+examining the supplied replacement roster, artifacts or result. A matching
+successful retry returns the original receipt even after later ticks,
+movement, deployment removal or retirement; it cannot reset a memory twice.
+Rejected or rolled-back operations have no receipt. Receipts have no expiry
+or pruning policy and remain in retained authoritative history.
+
+After an uncertain commit, close and reopen the Store before lookup. A
+recovered receipt proves that operation committed; its absence permits a
+fresh authorization check and attempt. Recovery does not invoke controllers.
+Tests exercise rollback, lost commit acknowledgements and actual child-process
+termination on both sides of management commit.
+
+## Trusted provenance queries
+
+`Store.committed_events()` reuses verified origin-to-head recovery inside a
+consistent read transaction and returns the retained journal's `TickEvent`
+values. It does not expose events before the store's origin or synthesize
+events for management commits. The server can use these trusted events to
+reconstruct manufacturing provenance on startup, then consume newly committed
+`Turn.result.events` during live operation.
+
+This method repeats full recovery work and is intentionally an internal
+startup tool. Its cost grows with retained history. Its authoritative events
+must never be forwarded as player observations or player-facing history;
+those require the separate information-preserving projections in 0.9d.
 
 ## Software identity and restart
 
@@ -236,20 +329,28 @@ shape that it can verify.
 Missing or changed software prevents controller continuation explicitly,
 before any invocation. It does not prevent recovery or accepted-input
 replay, which do not need controller files. There is no automatic fallback
-to a different executable or version. A trusted caller can explicitly replace
-the active roster with `advance(deployments=...)`; the replacement, artifact
-pins and resulting memories commit in that same tick, or none publish.
-Reusing a known identity/version/argv with changed bytes is rejected even
-if its former deployment was removed or retired. This is a local operation,
-not a remote installation or player management API. This is an operator-visible failure,
-not an in-game remote availability notification.
+to a different executable or version. A new deployment commit verifies the
+replacement roster before committing it. Reusing a known
+identity/version/argv with changed bytes is rejected even if its former
+deployment was removed or retired. The historical binding includes the full
+argv; the Store does not globally reserve a label pair across every possible
+command.
+
+The server's retained software catalog adds the management-facing rule:
+one identity/version pair names one script content hash and memory schema.
+It rejects a different publication under that pair even when the software
+is no longer active. Catalog binding and Store artifact pins serve distinct
+checks; neither substitutes new bytes solely because labels match. Artifact
+availability failures remain operational diagnostics rather than in-game
+remote availability notifications.
 
 Artifact pins do not package a hermetic Python environment. The supported
 continuation assumes an unchanged trusted host runtime and standard
 library, and no concurrent mutation of executable artifacts. Local script
 labels and content hashes do not prove that arbitrary imported resources,
-external services or subprocess side effects are deterministic. Broader
-artifact packaging and managed deployment remain deferred.
+external services or subprocess side effects are deterministic. The server
+manages immutable standalone scripts; dependency closures, arbitrary resource
+packaging and hermetic runtimes remain deferred.
 
 Structural destruction retires deployments in the same committed tick.
 Recovery does not resurrect them from older checkpoint memories. Historical

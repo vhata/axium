@@ -177,8 +177,8 @@ def test_stale_owner_fails_before_invoking_controllers(
         "UPDATE checkpoints SET hash='wrong' WHERE tick=2",
         "UPDATE journal SET hash='wrong' WHERE tick=2",
         "UPDATE journal SET payload='{' WHERE tick=2",
-        "INSERT INTO checkpoints SELECT 99,payload,hash FROM checkpoints WHERE tick=0",
-        "PRAGMA user_version=2",
+        "INSERT INTO checkpoints SELECT 99,tick,payload,hash FROM checkpoints WHERE tick=0",
+        "PRAGMA user_version=99",
     ],
 )
 def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: str) -> None:
@@ -198,7 +198,7 @@ def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: 
     [
         ("checkpoint_interval", 6),
         ("version", True),
-        ("schema_version", 2),
+        ("schema_version", 99),
         ("protocol_version", 99),
         ("implementation", {}),
     ],

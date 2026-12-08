@@ -8,9 +8,10 @@ shared trusted `axium_persistence.session` coordinator composes these with
 the existing kernel. The [example](../examples/controller_grid.py) delegates
 to it, and [durable sessions](PERSISTENCE.md) add transactional storage.
 The [server](SERVER.md) provides operational controls and explicit trusted
-starter initialization; player deployment management remains deferred.
-Authoritative snapshots and registries remain trusted implementation
-objects.
+starter initialization. [Player management](PLAYER.md) publishes immutable
+standalone software and installs it through the home base's physical service
+boundary. Authoritative snapshots and registries remain trusted
+implementation objects.
 
 ## Run the demonstration
 
@@ -264,17 +265,85 @@ Byte limits are a separate runtime concern. Encoders use sorted object keys;
 array order is preserved. This encoding is not a durable journal or a
 cross-language state-hashing standard.
 
+## Managed publishing and local deployment
+
+The authenticated [player workflow](PLAYER.md) publishes a trusted standalone
+Python script with an identity, version and memory-schema label. The server
+checks its syntax without executing it and retains its exact bytes in the
+persistent artifact directory. Each catalog identity/version pair binds one
+content hash and memory-schema label, including after its deployments are
+removed or retired. Republishing different content under that pair is a
+conflict. Publishing alone neither installs the program nor changes a
+controller's active deployment.
+
+Managed execution uses the supported Python interpreter with `-I -S` and a
+verified artifact file. Ordinary restarts keep that file and its identity;
+editing a working source file cannot silently update deployed software.
+The durable Store also verifies executable/script pins before continuation.
+This support covers standalone scripts, not arbitrary dependency/resource
+closures or a hermetic runtime. Protocol 5 remains language-neutral; the
+managed artifact format does not change its wire messages.
+
+The initial deployment service operates at the original home base. An
+eligible target must meet all of these conditions at the serialized command
+boundary:
+
+- It belongs to the initialized civilization: an original owned entity or
+  an entity manufactured by the home base in verified committed history.
+- It is the home entity itself or appears in the home base's current camera
+  view. Remembered sightings and radio reports do not establish visibility.
+- It and the home have positions, at Manhattan distance at most one. This
+  includes the home and co-located entities, but excludes diagonal neighbors.
+- It is not wreckage. If it has Structure, that component must be functional;
+  absence of Structure does not make an otherwise eligible entity unavailable.
+
+The target list exposes only these currently eligible entities and their
+installed software labels. It is not a global ownership or deployment-health
+query. Radio contact, a known address, or past deployment success cannot
+permit remote installation. Radio loss does not stop deployed software.
+An expedition must return to this local service boundary before a new
+installation request can succeed; wider installation mechanisms remain
+future gameplay work.
+
+Install, replace and remove are explicit management requests. Every request
+selects `memory_mode`: `reset` starts the installed program with supplied
+initial JSON memory, or `null` when omitted; `retain` is allowed only for a
+replacement whose old and new catalog entries name the same memory schema.
+Matching labels express the player's compatibility claim, not an automatic
+migration or proof that arbitrary programs interpret memory identically.
+Removal uses `reset` and discards the active deployment's memory. The API
+never reveals that memory to perform a retention request.
+
+The owner serializes deployment changes with ticking and commits them without
+advancing logical time or invoking a controller. A successful response follows
+the durable commit; the next logical tick uses the committed deployment.
+World state, pending/received messages and previous outcomes remain unchanged.
+Operation IDs and [durable receipts](PERSISTENCE.md#deployment-commits-and-retry-receipts)
+make a successful retry return its original result rather than reset memory
+again. Installation records describe acknowledged intentions, not current
+remote existence, hardware condition or private observations.
+
+The player's observation endpoint exposes only the current committed home
+view through the existing rules adapter, without private controller memory.
+With operational home radio it includes only the home's currently received
+inbox. Messages retain their one-committed-tick lifetime; reading does not
+archive them. Remote unit observations, remote memories and historical player
+replay are not provided by this interface.
+
 ## Deployments and execution
 
 Trusted host code creates `Software(identity, version, command)` and a
 `Deployment(entity_id, software, memory_json="null")`. Identity and version
-are explicit caller-provided provenance labels, not content hashes or verified
-builds. The durable entry point additionally pins supported standalone
-Python executable/script artifacts and refuses missing or changed software;
-see [durable software identity](PERSISTENCE.md#software-identity-and-restart). Commands are argv tuples, executed without a shell; use absolute paths
+are explicit caller-provided provenance labels in this lower-level model.
+The durable entry point additionally pins supported standalone Python
+executable/script artifacts and refuses missing or changed software; see
+[durable software identity](PERSISTENCE.md#software-identity-and-restart).
+The server catalog imposes the stronger managed-publication binding described
+above. Commands are argv tuples, executed without a shell; use absolute paths
 for scripts and non-system executables. Updating software is an explicit new
-deployment value. Memory is reset unless the caller explicitly supplies the
-old memory. There is no remote deployment or ownership/authentication service.
+deployment value. At this trusted construction boundary, memory defaults to
+`null` unless the caller supplies a value; player requests use the explicit
+retain/reset policy above.
 
 Memory is stored as validated canonical JSON text in each immutable deployment
 and decoded afresh per invocation. Two entities can run the same Software and
@@ -318,9 +387,10 @@ Process creation and uninterruptible OS cleanup cannot have a hard deadline.
 still runs as the host user: files, network, CPU/memory and descendants that
 escape its process group are not isolated. A minimal environment and filtered
 JSON reduce accidental sharing; they do not prevent
-a malicious process from accessing the machine. The example uses Python
-`-I -S`, but this does not change that trust model. No arbitrary remote code,
-container isolation or security certification is implemented.
+a malicious process from accessing the machine. The example and managed scripts use Python
+`-I -S`, but this does not change that trust model. Only publish software the
+operator trusts. HTTP authentication and service-container packaging do not
+provide separate controller isolation or security certification.
 
 ## Authority, ordering and commit semantics
 
@@ -330,8 +400,8 @@ and their approved projections, requiring an explicit conversion before
 another action can become controller-callable. Merely registering a trusted
 definition never grants protocol access. Public capabilities are selected explicitly rather than copied
 from the registry; camera views depend on operational typed hardware.
-Production scheduling belongs to the outer [server](SERVER.md); player
-deployment management remains deferred.
+Production scheduling and serialized player deployment management belong
+to the outer [server](SERVER.md), without changing the controller protocol.
 The shared session module stages a single tick without storage I/O; the
 SQLite owner adds [durable publication](PERSISTENCE.md#transaction-boundary).
 
@@ -375,8 +445,9 @@ A Session contains the engine snapshot (including pending and received radio
 messages), active deployments with software versions and
 memories, and previous internal events needed to rebuild filtered outcomes.
 It supports trusted in-memory continuation with the same implementation.
-The persistence package serializes complete checkpoints and per-tick
-continuation values for recovery across processes.
+The persistence package serializes complete checkpoints, per-tick
+continuation values and non-ticking management records for recovery across
+processes.
 The demonstration returns prepared inputs so tests can replay world state and
 events without invoking controllers. Arbitrary software, scheduling and timeouts
 may be nondeterministic: deterministic simulation replay uses recorded accepted

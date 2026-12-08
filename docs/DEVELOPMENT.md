@@ -2,7 +2,7 @@
 
 ## Setup and checks
 
-The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all six packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
+The workspace uses Python 3.12 and uv 0.12.17, matching CI. Install these prerequisites before running the commands in [README](../README.md). `bash scripts/setup.sh` synchronizes the locked workspace: it creates `.venv`, installs all seven packages in editable mode, and installs the development tools and tracked repository hooks. No shell activation is needed when using `uv run`. Controller execution currently supports macOS/Linux.
 
 To select an existing Python 3.12 installation explicitly, run `bash scripts/setup.sh --python /path/to/python3.12`. Project commands then run inside `.venv` through uv.
 
@@ -39,7 +39,7 @@ See [Quality](QUALITY.md) for the gate table, review inputs, evidence limits and
 
 ## Package responsibilities
 
-The six implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, local subprocess execution, durable session recovery and operational serving. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
+The seven implemented packages cover the kernel, trusted rules and their observation/action adapter, independent protocol messages, local subprocess execution, durable session recovery, management serving and an independent player client. The remaining boundaries below implement D032's direction as packages gain actual code; they are not empty placeholder packages or separate services.
 
 | Package / import | Responsibility and dependency boundary | Status |
 |---|---|---|
@@ -48,10 +48,9 @@ The six implemented packages cover the kernel, trusted rules and their observati
 | `axium-protocol` / `axium_protocol` | Language-neutral messages and strict JSON validation; standard library only, no authoritative engine internals. | Version 5 implemented |
 | `axium-runtime` / `axium_runtime` | Trusted local POSIX execution using bounded protocol I/O. Depends only on protocol; receives no authoritative state. | Subprocess execution implemented; not a sandbox |
 | `axium-persistence` / `axium_persistence` | Complete durable sessions, explicit codecs, ordered journal, checkpoint verification and transactional publication; composes engine, rules, protocol and runtime. Contains shared single-tick staging; see [Persistence](PERSISTENCE.md). | Implemented for supported built-in rules and pinned standalone Python software |
-| `axium-server` / `axium_server` | Single owner thread, monotonic scheduling, operational FastAPI transport, explicit starter initialization and local process lifecycle; composes existing authority, runtime and persistence. See [Server](SERVER.md). | Implemented for one trusted local world/process |
-| `axium-sdk` / `axium_sdk` | Player-facing client/controller helpers using the protocol, not engine state. | Deferred |
+| `axium-server` / `axium_server` | Single owner thread, monotonic scheduling, authenticated operational/player FastAPI transport, immutable artifacts, home-base access, explicit starter initialization and local process lifecycle; composes existing authority, runtime and persistence. See [Server](SERVER.md). | Implemented for one trusted local world/process |
+| `axium-client` / `axium_client` | Player HTTP SDK and JSON CLI (`axium`); standard library only, no authoritative or controller-runtime dependencies. See [Player workflow](PLAYER.md). | Implemented |
 | `axium-laboratory` / `axium_laboratory` | Isolated simulations, scenario batches and reports using engine/rules. | Deferred |
-| `axium-cli` / `axium_cli` | Command-line entry points for management and experiments. | Deferred |
 
 The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py`, `examples/entities.py` and `examples/grid.py` are trusted developer code, not player controllers. Run `uv run --no-sync python examples/grid.py` for the seeded terminal scenario; [Spatial rules](SPATIAL.md) documents its movement policy and seed boundary. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
 
@@ -117,7 +116,23 @@ and failure recovery. Run `uv run --no-sync python -m examples.server_lifecycle`
 for a real local process demonstration and developer continuity checks.
 
 Server tests use controllable monotonic clocks and synchronization barriers
-for scheduling and races; HTTP tests check status-only schemas, responsive
+for scheduling and races; HTTP tests check explicit operational/player schemas, authentication, responsive
 liveness, command completion and disconnect handling. The package adds
 FastAPI/Uvicorn runtime dependencies only at the outer server layer; core
 packages remain independent. `httpx2` is a development dependency for API tests.
+
+## Player development and validation
+
+[Player workflow](PLAYER.md) documents the API, independent client package,
+physical servicing, artifact identity and persistent engineering notes.
+Copy `civilization-starter/` outside the checkout and use a client-only
+Python 3.12 environment for its run/verify demonstration. The copied sources
+use the language-neutral protocol and client; they never import authority.
+
+Management tests cover mixed tick/revision recovery, durable retry receipts,
+ambiguous commits, immutability, compatible memory retention, local eligibility,
+manufactured units, home-only views, credentials and backlog persistence.
+Scheduler tests use controlled clocks/barriers to ensure management traffic
+cannot indefinitely starve ticks. Build all seven wheels/source distributions;
+verify the client wheel alone outside the checkout. Keep developer continuity
+hashes and private-memory comparisons separate from player-visible results.

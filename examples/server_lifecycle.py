@@ -42,12 +42,13 @@ def request(
     method: str = "GET",
     payload: dict[str, object] | None = None,
     expected: int = 200,
+    token: str = "",
 ) -> dict[str, object]:
     body = json.dumps(payload).encode() if payload is not None else None
     operation = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
         body,
-        headers={"Content-Type": "application/json"} if body is not None else {},
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
         method=method,
     )
     try:
@@ -68,6 +69,7 @@ class Server:
     port: int
     log: IO[bytes]
     startup_seconds: float
+    token: str
 
     @classmethod
     def start(cls, data: Path, log_path: Path, *, state: str) -> Server:
@@ -90,7 +92,7 @@ class Server:
             stdout=log,
             stderr=log,
         )
-        server = cls(process, port, log, 0)
+        server = cls(process, port, log, 0, (data / "management.token").read_text().strip())
         try:
             server.until(lambda value: value["state"] == state)
         except BaseException:
@@ -106,7 +108,7 @@ class Server:
             if self.process.poll() is not None:
                 raise AssertionError(f"server exited with code {self.process.returncode}")
             try:
-                status = request(self.port, "/status")
+                status = request(self.port, "/status", token=self.token)
             except (OSError, urllib.error.URLError):
                 time.sleep(0.02)
                 continue
@@ -118,10 +120,12 @@ class Server:
         raise AssertionError("server did not reach the expected state within 20 seconds")
 
     def command(self, name: str) -> dict[str, object]:
-        return request(self.port, f"/{name}", method="POST", payload={})
+        return request(self.port, f"/{name}", method="POST", payload={}, token=self.token)
 
     def interval(self, seconds: float) -> dict[str, object]:
-        return request(self.port, "/interval", method="PUT", payload={"seconds": seconds})
+        return request(
+            self.port, "/interval", method="PUT", payload={"seconds": seconds}, token=self.token
+        )
 
     def stop(self) -> None:
         if self.process.poll() is None:
@@ -181,14 +185,14 @@ def demonstrate(*, duration: float = 60.0) -> dict[str, object]:
         server = Server.start(data, log_path, state="paused")
         process_ids = [server.process.pid]
         try:
-            assert tick(request(server.port, "/status")) == 0
+            assert tick(request(server.port, "/status", token=server.token)) == 0
             assert request(server.port, "/livez") == {"live": True}
             assert request(server.port, "/readyz")["ready"] is True
             server.command("resume")
             server.until(lambda value: tick(value) >= 3)
             paused = server.command("pause")
             time.sleep(0.25)
-            assert tick(request(server.port, "/status")) == tick(paused)
+            assert tick(request(server.port, "/status", token=server.token)) == tick(paused)
             stepped = server.command("step")
             assert tick(stepped) == tick(paused) + 1
             assert stepped["state"] == "paused"
@@ -247,7 +251,7 @@ def demonstrate(*, duration: float = 60.0) -> dict[str, object]:
         server = Server.start(data, log_path, state="failed")
         process_ids.append(server.process.pid)
         try:
-            failed = request(server.port, "/status")
+            failed = request(server.port, "/status", token=server.token)
             assert failed["ready"] is False
             assert failed["error_code"] is not None
             assert request(server.port, "/livez") == {"live": True}

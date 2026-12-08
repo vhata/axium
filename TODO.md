@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.9b, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.9c, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -22,21 +22,43 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `define-player-knowledge-retention` — **Retain legitimately received player knowledge for later check-ins in increment 0.9d.**
+  - Concern: The current home observation exposes delivered radio messages for only one committed tick. Players who are absent can miss reports entirely even though the home base received them.
+  - Recommendation: Define durable player-visible retention, retrieval and provenance for already delivered reports and permitted observations as part of 0.9d. Preserve sender/send/receipt ticks and distinguish last-known claims from current state. Do not expose undelivered messages, remote private memory or authoritative history, and keep controller inbox expiry and application-level radio reliability separate.
+  - Starting point: docs/PLAYER.md current-knowledge contract and docs/ROADMAP.md increment 0.9d.
+  - Related: `support-application-message-reliability`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `verify-catalog-to-deployment-consistency` — **Verify agreement between software catalog metadata, installation records and durable deployment pins at startup.**
+  - Concern: Managed catalog verification and Store artifact verification protect their own storage boundaries; an explicit cross-check could detect inconsistent metadata or bindings between the catalog, historical installation records and active deployments.
+  - Recommendation: Define and test the cross-store invariants for identity/version, content hash, memory schema, managed artifact path and deployment pin. Include initial installations, replacements, removals, retirement and interrupted operations; historical installation intent must not be mistaken for evidence of a currently live entity. Report inconsistency as an operational failure without silently rewriting records or weakening recovery checks.
+  - Starting point: packages/server/src/axium_server/player_store.py, packages/server/src/axium_server/player.py and packages/persistence/src/axium_persistence/store.py.
+  - Related: `capture-controller-dependency-closures`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `manage-artifact-retention-and-storage` — **Define safe storage accounting and retention for published controller artifacts and publication orphans.**
+  - Concern: Every published version is retained indefinitely, including unused versions, and interrupted publication can leave unreferenced files. There is no artifact deletion or cleanup policy.
+  - Recommendation: Measure artifact storage separately from journal growth, then define operator-visible accounting and any explicit cleanup policy. Preserve artifacts referenced by active deployments, retained history and retry receipts, shared content hashes, immutable identity/version bindings and crash-safe publication retries. Distinguish unused catalog versions from unreferenced files before reclaiming either; do not silently delete files merely because they are not currently deployed.
+  - Starting point: docs/PLAYER.md immutable-software contract and packages/server/src/axium_server/player_store.py publication lifecycle.
+  - Related: `measure-persistent-world-storage-growth`, `verify-catalog-to-deployment-consistency`
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
+- [TOOLING] `support-civilization-client-configuration` — **Support convenient named client profiles for separate worlds and disposable instances.**
+  - Concern: The CLI and SDK currently select connection settings through explicit arguments and environment variables. Repeatedly switching worlds or test instances is cumbersome and risks sending management commands to the wrong world.
+  - Recommendation: Evaluate a small optional profile format with named URLs and token-file references, explicit selection and documented precedence relative to arguments and environment variables. Keep secrets out of normal output, make the selected target clear, reject missing or ambiguous profiles predictably and preserve independent client packaging. This is client connection configuration, not a multi-world server or mandatory civilization repository layout.
+  - Starting point: packages/client/src/axium_client/config.py and docs/PLAYER.md client configuration.
+  - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
+
 - [TOOLING] `define-service-restart-policy` — **Define unattended service behavior after host reboots and process failures.**
   - Concern: Compose currently uses restart: "no". Manual restart preserves durable preferences, but service supervision after host or process failure has no unattended policy.
   - Recommendation: Define and verify supervision behavior for host reboot, process crash, deliberate operator stop and a live but failed world. Preserve explicit pause and interrupted-tick recovery, avoid restart loops for corrupt or incompatible data, and document when operator intervention is required.
   - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
 
-- [TOOLING] `define-management-command-idempotency` — **Avoid duplicate consequential operations after uncertain HTTP responses.**
-  - Concern: Accepted commands continue after client disconnect, and repeated single-step requests each advance one tick. A lost response leaves the caller uncertain whether retrying would repeat the operation.
-  - Recommendation: Define operation identity and durable result/retry semantics for consequential management commands, including single-step, conflicting retries, server restart and result retention. Preserve serialized commit boundaries without claiming exactly-once network delivery.
-  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
-
-- [TOOLING] `evaluate-scheduler-command-fairness` — **Ensure management traffic cannot indefinitely starve autonomous world progression.**
-  - Concern: The coordinator selects queued commands before checking the tick deadline. A bounded queue limits outstanding requests but does not guarantee tick progress under sustained management traffic.
-  - Recommendation: Evaluate sustained command workloads and define a fair scheduling policy that preserves prompt pause/shutdown handling, command ordering and nonoverlapping committed ticks. Verify autonomous progress with controllable clocks and synchronization rather than relying on quiet-client demonstrations.
-  - Related: `define-management-command-idempotency`
-  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08.
+- [TOOLING] `make-single-step-retries-idempotent` — **Avoid duplicate ticks after uncertain single-step HTTP responses.**
+  - Concern: Deployment operations now retain durable operation receipts, software publication binds identity/version to exact content and backlog PUT sets desired state. Operational single-step still requests a new tick for each call; a lost response remains ambiguous.
+  - Recommendation: Define durable single-step operation identity, conflicting retries and result retention across restart without claiming exactly-once HTTP delivery. Preserve the shared owner and committed tick boundary.
+  - Remaining from: `define-management-command-idempotency`
+  - Source: User architectural follow-ups to increment 0.9b, vhata/axium#10, 2026-12-08; deployment/publication/backlog portions implemented in increment 0.9c, vhata/axium#11.
 
 - [TOOLING] `support-checkpoint-based-fast-recovery` — **Separate routine startup from full historical verification.**
   - Concern: Opening a store replays all retained history from the origin and compares every checkpoint, so routine startup grows with civilization age despite having complete operational checkpoints.
@@ -100,12 +122,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Remaining from: `generalize-controller-action-adapters`
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06; resource-action portion implemented by increment 0.6, D059; radio portion by increment 0.7, D064; combat portion by increment 0.8, D074, 2026-12-06.
 
-- [TOOLING] `package-controller-runtime-artifacts` — **Package complete immutable controller runtime artifacts for broader deployments.**
-  - Concern: Durable recovery pins the executable and standalone Python script bytes and fails closed when either changes. This does not capture arbitrary dependency/resource closures, a hermetic standard library, relocation or managed artifact installation.
-  - Recommendation: Extend artifact identity and availability only when richer controller packaging or deployment requires it. Preserve explicit compatibility failures and never substitute software based only on identity/version labels.
-  - Remaining from: `verify-controller-artifact-identity`
+- [TOOLING] `capture-controller-dependency-closures` — **Package richer controller dependencies and reproducible runtimes when standalone programs are insufficient.**
+  - Concern: Managed publication now retains immutable standalone Python bytes at stable paths with explicit identity/version and memory-schema bindings. It does not capture arbitrary imported dependencies, resources or a hermetic standard library, nor make pinned worlds relocatable across interpreters.
+  - Recommendation: Define supported multi-file/resource closures and runtime reproduction only when gameplay requires them. Preserve historical identities and explicit compatibility failures; do not add an arbitrary dependency installation service or substitute changed software by label.
+  - Remaining from: `package-controller-runtime-artifacts`
   - Related: `handle-controller-protocol-evolution`
-  - Source: User review of increment 0.4, vhata/axium#2; supported standalone artifact pins implemented in increment 0.9a, vhata/axium#9, 2026-12-06.
+  - Source: User artifact review of increment 0.4, vhata/axium#2; standalone pins in 0.9a, vhata/axium#9; immutable managed publication/deployment in 0.9c, vhata/axium#11, 2026-12-08.
 
 - [TOOLING] `profile-camera-observation-cost` — **Measure visibility projection costs before optimizing larger worlds.**
   - Concern: The simple camera implementation traces one ray per candidate cell and scans positioned entities; the coordinator also verifies next-tick projections before committing. Large maps and ranges could make trusted projection expensive.
@@ -120,7 +142,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [DOCS] `handle-controller-protocol-evolution` — **Define controller compatibility and migration policies before existing civilizations depend on stable protocols.**
   - Concern: The current protocol deliberately rejects older versions, which is acceptable during early development. Future protocol changes must account for deployed software and retained civilization state.
   - Recommendation: Define supported-version lifetimes, upgrade or migration behavior, and treatment of controller memory and persisted records before promising compatibility across versions.
-  - Related: `package-controller-runtime-artifacts`
+  - Related: `capture-controller-dependency-closures`
   - Source: User review of increment 0.5, vhata/axium#4, 2026-12-06.
 
 - [TOOLING] `evaluate-controller-memory-growth` — **Evaluate discovered-map memory growth against controller transport limits.**
@@ -168,6 +190,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 - [TOOLING] `share-example-controller-utilities` — **Extract shared player-side navigation and mapping utilities when civilization software becomes a separate project.**
   - Concern: Gathering and expedition controllers duplicate substantial navigation and mapping code, making future policy improvements harder to maintain consistently.
+  - Evidence: Increment 0.9c supplies an independent client and copyable standalone civilization project, but does not extract the existing gathering/expedition navigation library.
   - Recommendation: Establish a reusable player-side library with the separate civilization software project. Keep it independent of authoritative engine/rules internals and usable through legitimate observations and private controller memory; preserve readable standalone examples and their regression cases.
   - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
 

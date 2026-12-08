@@ -72,7 +72,7 @@ Provide examples, a CLI/SDK and structured errors. Python is the initial impleme
 
 For a local trusted prototype, controllers may be trusted subprocesses or functions with clearly documented limitations. Before accepting arbitrary remote code, use real process/container or equivalent isolation, resource limits, restricted filesystem/network access and secrets separation. An application-level API filter alone is not a sandbox. CPU/time and transport limits protect the real host and should be generous and predictable; they are not simulated hardware specifications. Simulated energy, storage, bandwidth or compute budgets are separate gameplay decisions and should exist only where they produce interesting trade-offs. Avoid arbitrary source-code caps.
 
-Keep civilization software logically independent from Axium implementation. The starter controller can live in examples as a demonstration, but the intended player workflow allows a separate source tree or repository, ordinary development tools and coding agents, versioned deployments and benchmarks through legitimate interfaces. A separate player repository is a future workflow option, not a requirement to split the engine monorepo now.
+The implemented [player workflow](PLAYER.md) keeps civilization software logically independent from Axium implementation. The starter controller can live in examples as a demonstration, but the intended player workflow allows a separate source tree or repository, ordinary development tools and coding agents, versioned deployments and benchmarks through legitimate interfaces. A copyable civilization project and independent client wheel support a separate player source repository without splitting the engine monorepo.
 
 ## Persistence, replay and observability
 
@@ -85,10 +85,20 @@ module is reused by both in-memory examples and durable sessions, keeping
 the kernel generic and using the existing rules transition.
 The outer [server](SERVER.md) owns a dedicated thread for the Store and
 operational settings, a serialized command queue and monotonic live cadence.
-FastAPI reads immutable committed status and awaits queued command completion;
+FastAPI authenticates management access, reads immutable committed status and awaits queued command completion;
 SQLite and controller execution never occupy the HTTP event loop. Lifetime
 local filesystem leases exclude competing schedulers while Store stale-head
 checks continue to protect the durable mutation boundary.
+
+Schema 2 gives every tick or deployment activation a durable revision.
+Management revisions atomically replace deployments/memory at the current
+logical tick without executing controllers or advancing world/RNG/messages.
+Durable operation receipts make unchanged deployment retries safe. The
+server stores immutable artifact metadata and player notes separately on
+its owner thread; publication and note editing never run a tick. Home-base
+visibility, ownership and physical servicing reach constrain deployment;
+current observations reuse the existing home controller projection.
+The client package depends only on the standard library and HTTP.
 
 One tick atomically commits compact accepted inputs, ordered events,
 controller continuation and diagnostics, message state and any scheduled
@@ -121,6 +131,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime, persistence and server packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Uvicorn provide the operational service, with a Docker Compose configuration for one local-only server and a persistent data volume. No external services are required.
+The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime, persistence, server and client packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Uvicorn provide the operational service, with a Docker Compose configuration for one local-only server and a persistent data volume. No external services are required.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.

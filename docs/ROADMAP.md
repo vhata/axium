@@ -99,7 +99,7 @@ reviews; adjust with evidence, not a claimable Docket queue):
 | 0.10 — Browser spectator interface | Player-filtered map, unit/communication status, outcomes and experiment reports; play the complete loop and assess enjoyment. |
 
 The 0.9 sequence is organized as independently reviewable increments.
-0.9a and 0.9b are implemented; 0.9c–0.9e remain proposed subsequent work.
+0.9a–0.9c are implemented; 0.9d and 0.9e remain proposed subsequent work.
 These targets organize the remaining Slice A–C work below; they do not
 replace the exit criteria or require all subsystems before a smaller
 playable test. Implement and review one increment at a time. See
@@ -127,7 +127,15 @@ Continue Slice A with:
 - [x] Demonstrate loss of contact and a unit independently returning or failing using onboard policy.
 - [x] Add material delivery and manufacturing an additional unit.
 - [x] Add repairs.
-- [ ] Record meaningful failures and expose a basic player backlog.
+- [x] Expose a basic persistent player engineering backlog (0.9c).
+- [ ] Record historical player-visible failures and investigation context (0.9d).
+
+Increment 0.9c provides authenticated home-base management, immutable standalone
+software publication, durable local deployment changes, explicit memory policy,
+a JSON CLI/Python client and a copyable independent civilization project.
+Player management does not expose authoritative journals or remote private
+state. Historical observations/replay remain 0.9d; laboratory isolation and
+matched-seed benchmarking remain 0.9e.
 
 ### Slice C — Learn and iterate
 

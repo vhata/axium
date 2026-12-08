@@ -23,6 +23,7 @@ from axium_rules.terrain import GridTerrain
 from axium_runtime import Deployment, Software
 from axium_server.coordinator import Coordinator, next_deadline
 from axium_server.models import OperationError, Status
+from axium_server.player_store import initialize_player
 from axium_server.settings import SettingsStore, initialize_settings
 
 
@@ -46,7 +47,8 @@ def wait(owner: Coordinator, predicate: Callable[[Status], bool]) -> Status:
 
 
 def initialize(path: Path, *, paused: bool = True, interval: float = 5) -> Path:
-    script = path / "count.py"
+    (path / "artifacts").mkdir()
+    script = path / "artifacts" / "gather.py"
     script.write_text("""import json, sys
 request = json.load(sys.stdin)
 count = (request["memory"] or {}).get("count", 0) + 1
@@ -64,8 +66,8 @@ print(json.dumps({"protocol_version": 5, "actions": [], "memory": {"count": coun
         path / "world.sqlite3",
         Session(simulation.snapshot(), (Deployment(entity, software),)),
         registry,
-    ):
-        pass
+    ) as store:
+        initialize_player(path, store.session)
     initialize_settings(path / "world.sqlite3", paused=paused, interval=interval)
     return script
 
