@@ -135,6 +135,7 @@ source = { editable = "packages/server" }
 dependencies = [
     { name = "axium-engine" },
     { name = "axium-persistence" },
+    { name = "axium-protocol" },
     { name = "axium-rules" },
     { name = "axium-runtime" },
     { name = "fastapi" },
@@ -145,6 +146,7 @@ dependencies = [
 requires-dist = [
     { name = "axium-engine", editable = "packages/engine" },
     { name = "axium-persistence", editable = "packages/persistence" },
+    { name = "axium-protocol", editable = "packages/protocol" },
     { name = "axium-rules", editable = "packages/rules" },
     { name = "axium-runtime", editable = "packages/runtime" },
     { name = "fastapi", specifier = ">=0.115,<1" },
