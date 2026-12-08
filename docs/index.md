@@ -23,14 +23,14 @@ see, then publish and deploy your own controller. Your civilization source
 can live in its own repository; changing behavior does not require editing
 Axium.
 
-[Develop civilization software](PLAYER.md){ .md-button .md-button--primary }
+[Deploy your first controller](GETTING_STARTED.md){ .md-button .md-button--primary }
 [Run a persistent world](SERVER.md){ .md-button }
 
 ## Find your path
 
 | You want to… | Start here | Keep nearby |
 | --- | --- | --- |
-| Write civilization software | [Player workflow](PLAYER.md) | [CLI and SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
+| Write civilization software | [Your first controller](GETTING_STARTED.md) | [CLI and SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
 | Operate a world | [Server installation and controls](SERVER.md) | [Persistence and recovery](PERSISTENCE.md) |
 | Understand the mechanics | [Movement](SPATIAL.md) and [sensing](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [combat](COMBAT.md) |
 | Work on Axium | [Development](DEVELOPMENT.md) | [Architecture](ARCHITECTURE.md), [quality](QUALITY.md), [decisions](DECISIONS.md) |

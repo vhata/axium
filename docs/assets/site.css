@@ -23,7 +23,7 @@
 }
 /* Wide diagrams scroll instead of shrinking text below legibility. */
 .md-typeset .mermaid { overflow-x: auto; }
-.md-typeset .mermaid svg { min-width: min(36rem, 100%); }
+.md-typeset .mermaid svg { min-width: 36rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
