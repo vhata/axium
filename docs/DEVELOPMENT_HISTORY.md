@@ -211,6 +211,30 @@ concerns about intact resource recovery, specialized hardware inspection,
 recoverable simulated computation and composed rulesets remain in TODO;
 none becomes a gameplay feature through operational persistence.
 
+## 0.9b — Production session coordination
+
+D081–D085; [operational contract and deployment](SERVER.md).
+
+The outer server runs one durable world independently of player presence.
+A dedicated owner thread serializes Store use, monotonic tick scheduling and
+operational commands. Pause and interval survive restart; slow ticks skip
+missed opportunities, and downtime never advances logical time. Interrupted
+ticks recover the durable head and pause for operator action. Trusted
+failures remain explicit rather than resetting or continually retrying.
+
+FastAPI exposes liveness, readiness, committed status and boundary-complete
+pause/resume/step/interval commands. It never exposes privileged history or
+controller memories. Explicit initialization copies verified standalone
+starter software into persistent data; Compose describes one non-root
+process with loopback exposure and a persistent volume. The fixed starter
+reuses gathering, charging and manufacturing with finite matter; new hardware
+is not automatically deployed.
+
+Player management, historical investigation and isolated laboratories remain
+0.9c–0.9e. The First Contact exit criteria remain unchanged. Durable-world
+upgrades, checkpoint-based fast recovery and representative storage-growth
+measurement remain queued; no compatibility check is weakened.
+
 ## Review practice
 
 Keep future milestone acceptance summaries short and link to the relevant

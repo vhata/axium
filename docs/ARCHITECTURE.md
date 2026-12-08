@@ -52,7 +52,7 @@ The UI is not a privileged channel into hidden state during normal play. Debug t
 
 ## Controller runtime
 
-The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. The small trusted `axium_persistence.session` coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch; examples delegate to this same path. Rules depends on protocol for explicit conversion; the future server retains production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
+The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. The small trusted `axium_persistence.session` coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch; examples delegate to this same path. Rules depends on protocol for explicit conversion; the server owns production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
 
 The implemented request exposes tick, own entity identity and position, explicit public capabilities, filtered previous outcomes, instance memory and optional component-granted camera observations of visible terrain and entities,
 permitted own condition and operational battery/cargo/storage, current
@@ -82,8 +82,13 @@ The implemented [persistence package](PERSISTENCE.md) depends inward on
 engine, rules, protocol and runtime. It owns SQLite and explicit durable
 codecs; those packages do not import it. Its shared single-tick staging
 module is reused by both in-memory examples and durable sessions, keeping
-the kernel generic and using the existing rules transition. Scheduling,
-production session ownership and management transport remain 0.9b work.
+the kernel generic and using the existing rules transition.
+The outer [server](SERVER.md) owns a dedicated thread for the Store and
+operational settings, a serialized command queue and monotonic live cadence.
+FastAPI reads immutable committed status and awaits queued command completion;
+SQLite and controller execution never occupy the HTTP event loop. Lifetime
+local filesystem leases exclude competing schedulers while Store stale-head
+checks continue to protect the durable mutation boundary.
 
 One tick atomically commits compact accepted inputs, ordered events,
 controller continuation and diagnostics, message state and any scheduled
@@ -116,6 +121,6 @@ First target a single local or self-hosted server with one player. Keep the UI t
 - Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
 - Scope: single-player, trusted local controllers initially.
 
-The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime and persistence packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Docker Compose remain selected for later increments, without server dependencies or services.
+The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime, persistence and server packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Uvicorn provide the operational service, with a Docker Compose configuration for one local-only server and a persistent data volume. No external services are required.
 
 Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.

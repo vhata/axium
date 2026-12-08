@@ -1,6 +1,6 @@
 # Deferred work
 
-Follow-up concerns from increments 0.2–0.9a, to revisit under the conditions noted below.
+Follow-up concerns from increments 0.2–0.9b, to revisit under the conditions noted below.
 Start with [Ready for separate work](#ready-for-separate-work) when selecting
 an implementation task. [Needs triage](#needs-triage) holds unresolved scope
 or design; [Needs proof of concept](#needs-proof-of-concept) needs an
@@ -31,6 +31,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [TOOLING] `measure-persistent-world-storage-growth` — **Measure database growth, commit latency and recovery time under sustained execution.**
   - Concern: Every committed tick retains accepted inputs, events, controller continuation and diagnostics, alongside periodic complete checkpoints. Short fixed encounters do not establish storage cost or operational latency for a long-lived civilization.
   - Recommendation: Measure sustained runs with recorded tick counts, world/deployment sizes, controller-memory and message volumes, checkpoint cadence and runtime/storage environment. Report database growth, commit latency and startup/full-verification time before choosing compaction, retention or performance changes; do not discard required history to improve measurements.
+  - Evidence: Increment 0.9b adds a reproducible single-starter server lifecycle and measurement run; see docs/SERVER.md. This small local workload does not settle representative long-lived growth or retention policy.
   - Related: `support-checkpoint-based-fast-recovery`
   - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.
 
@@ -76,12 +77,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Controllers currently execute sequentially. Many slow controllers could substantially delay a live tick.
   - Recommendation: Introduce concurrent execution while preserving shared tick-start observations and deterministic action resolution.
   - Source: User review of increment 0.4, vhata/axium#2, 2026-12-06.
-
-- [TOOLING] `build-production-session-coordinator` — **Own production sessions, live scheduling and management lifecycle.**
-  - Concern: Shared single-tick staging now lives in `axium_persistence.session`, and the SQLite owner durably commits complete sessions. Production session ownership, a live server and scheduling are still absent.
-  - Recommendation: Build the 0.9b coordinator around the existing staging and storage contracts. Preserve filtered observations, stale-owner protection, atomic world/memory/lifecycle commits and paused logical time during downtime; do not duplicate simulation transitions.
-  - Remaining from: `promote-session-coordinator`
-  - Source: User review of increment 0.4, vhata/axium#2; extraction and durable boundary implemented in increment 0.9a, vhata/axium#9, 2026-12-06.
 
 - [RULES] `extend-adapters-for-future-capabilities` — **Add explicit controller adapters as further gameplay capabilities emerge.**
   - Concern: The authority now explicitly supports movement, extraction, delivery, charging, manufacturing, radio transmission, attacks, recovery, repair and their permitted observations. Other future capabilities still need wire conversions and information policies.

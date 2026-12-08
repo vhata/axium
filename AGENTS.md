@@ -12,7 +12,7 @@ This project is run with docket. Read [docket/CONTRACT.md](docket/CONTRACT.md) b
 - Concurrency cap: at most two heavy builds or simulation batches at once; independent lightweight checks may run in parallel.
 - Merging and releases: the user merges, releases and deploys unless explicitly delegated in the current session; retain incremental, coherent commits during development and use linear history.
 - Optional pieces in force: review ledger and staged TODO queue; the first full codebase review is a separate requested task. The roadmap is direction, not a claimable queue. Stacked PR workflows and scheduled extended validation are deferred until needed.
-- Environment: use uv-managed Python 3.12 environments per worktree, with the shared lockfile. The current product is headless and uses trusted local rules; no server or external services are needed. Confirm billable resources before provisioning them.
+- Environment: use uv-managed Python 3.12 environments per worktree, with the shared lockfile. The current product is headless and uses trusted local rules; the optional server runs one local world with no external services. Confirm billable resources before provisioning them.
 
 <!-- docket:end -->
 
@@ -42,27 +42,22 @@ There are two kinds of code: the game implementation and the player's controller
 
 ## Current status
 
-Milestone Zero, increment 0.9a adds SQLite durable sessions and transactional
-restart recovery in `axium-persistence`. Shared session staging reuses the
-existing kernel and rules transitions. Versioned explicit codecs preserve
-world/RNG, allocator, integrity, wreckage, messages, active deployments,
-private memories and previous outcomes; compact accepted-input history
-replays without controllers. Durable software uses verified standalone
-Python artifacts, with missing/changed software stopping continuation.
-Read docs/PERSISTENCE.md for schema, hashes, transaction and recovery limits.
-Combat-v1 still completes tick-start admitted operations before aggregate
-damage, preserves structural remains and retires destroyed deployments.
-Protocol 5 retains filtered observations. Read docs/DEVELOPMENT.md,
-docs/KERNEL.md, docs/RULES.md, docs/SPATIAL.md, docs/SENSORS.md,
-docs/RESOURCES.md, docs/COMMUNICATIONS.md, docs/COMBAT.md and
-docs/CONTROLLERS.md for implemented contracts; run `bash scripts/check.sh`.
-The Python 3.12 uv workspace uses Ruff, mypy and pytest. The generic kernel
-remains unchanged. Controller execution is trusted local POSIX subprocesses,
-not a sandbox. Movement, resource contention and manufacturing retain their
-starting-state guarantees. Production coordination/scheduling (0.9b), player
-management (0.9c), historical projections (0.9d) and isolated laboratory
-execution (0.9e) remain proposed subsequent increments. FastAPI and Docker
-Compose are selected for later implementation. Computational hardware,
-transferable inventories, routing, remote deployment and multiplayer remain
-future work. Keep authoritative storage and registries inside trusted code.
-Continue with the smallest useful increment, not the full roadmap.
+Milestone Zero, increment 0.9b adds the `axium-server` FastAPI service,
+serialized production owner, monotonic tick scheduler and explicit starter
+initialization around the existing persistence Store. Read docs/SERVER.md
+for operational controls, persisted pause/interval, ownership, failure
+recovery, local deployment and Compose volumes. Controller and SQLite work
+stay on the dedicated owner thread; HTTP exposes only operational status.
+The generic kernel and gameplay transitions remain unchanged. SQLite
+sessions, strict implementation/artifact identity, accepted-input replay and
+filtered protocol-5 observations retain the 0.9a contracts; see
+docs/PERSISTENCE.md, docs/CONTROLLERS.md and docs/DEVELOPMENT.md.
+Run `bash scripts/check.sh` and the documented lifecycle demonstration.
+The Python 3.12 uv workspace uses Ruff, mypy and pytest across six packages.
+Controller execution remains trusted local POSIX subprocesses, not a sandbox.
+Player management (0.9c), historical projections (0.9d) and isolated
+laboratory execution (0.9e) remain proposed subsequent increments.
+Computational hardware, transferable inventories, routing, remote deployment
+and multiplayer remain future work. Keep authoritative storage and
+registries inside trusted code. Continue with the smallest useful increment,
+not the full roadmap.
