@@ -1,0 +1,80 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# PR validation can be superseded. Keep a main publication uninterrupted.
+concurrency:
+  group: documentation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Validate documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          enable-cache: false
+      - name: Validate and build the canonical documentation
+        shell: bash
+        run: |
+          mkdir -p .cache
+          bash scripts/docs-check.sh 2>&1 | tee .cache/documentation-check.log
+      - name: Retain validation failure log
+        if: failure()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: documentation-failure
+          path: .cache/documentation-check.log
+          retention-days: 7
+      - name: Upload the validated Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: .cache/site
+          retention-days: 7
+
+  deploy:
+    name: Publish documentation
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Skip superseded main commits
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$current" == "$GITHUB_SHA" ]]; then
+            printf '%s\n' 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' 'current=false' >> "$GITHUB_OUTPUT"
+            printf '%s\n' 'Publication skipped: this commit is no longer main.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Deploy the validated artifact
+        id: deployment
+        if: steps.head.outputs.current == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

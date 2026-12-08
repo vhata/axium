@@ -83,7 +83,7 @@ Install Python 3.12 and uv 0.12.17 as described in
 # Prepare canonical sources and build a strict static site:
 bash scripts/docs-build.sh
 
-# Preview on this machine at http://127.0.0.1:8001/axium/:
+# Preview on this machine at http://127.0.0.1:8001/:
 bash scripts/docs-serve.sh
 
 # Run the standalone documentation validation:
@@ -162,11 +162,12 @@ maps repository paths to site paths without maintaining duplicate documents. See
 [configuration](https://zensical.org/docs/setup/basics/#docs_dir) and
 [plugin compatibility](https://zensical.org/docs/compatibility/mkdocs/plugins/).
 
-### Validation and publication proposal
+### Validation
 
-The documentation check is an **opt-in local command**. Existing product
-checks, hooks and CI policy are unchanged. A successful build establishes
-renderability, not correct instructions or a usable website. For changes
+The `Documentation` workflow runs `bash scripts/docs-check.sh` on pull
+requests and pushes to `main`. Run the same command locally before review.
+The product gate and local hooks remain separate. A successful build
+establishes renderability, not correct instructions or a usable website. For changes
 to content, diagrams, navigation or styling, also inspect the preview:
 
 - Follow the player, operator and contributor paths and a source-code link.
@@ -178,21 +179,107 @@ to content, diagrams, navigation or styling, also inspect the preview:
 - Exercise the getting-started commands against a disposable world when
   their behavior changes. Keep privileged diagnostics out of player steps.
 
-A proposed automation gate would run `bash scripts/docs-check.sh` on pull
-requests and main, with pinned dependencies and build logs retained on
-failure. A separate, approval-dependent GitHub Pages workflow could upload
-`.cache/site/` with the standard Pages artifact action and deploy that
-artifact from main using a protected environment. It would need only
-repository read access for builds and narrowly scoped Pages/OIDC permissions
-for deployment. Confirm those permissions, triggers and environment rules
-before adding any active workflow.
+### Publication and operation
 
-`https://vhata.github.io/axium/` is the configured **proposed** canonical
-address and base path, not a claim that a site is published. Enabling Pages,
-changing CI policy or publishing publicly requires the user's explicit
-approval. Local builds and previews do not perform those actions. Keep
-publication on the same reviewed commit as its documentation and preserve
-the built artifact if a deployment needs to be reproduced.
+The public documentation address is **[https://axium.vhata.net/](https://axium.vhata.net/)**.
+The canonical URL in `zensical.toml` uses the domain root, with no `/axium/`
+prefix. Local preview also serves from `/`.
+
+Merging a reviewed change to `main` starts the
+[Documentation workflow](../.github/workflows/documentation.yml). Its
+read-only build job validates the canonical sources with locked Python
+dependencies and pinned Mermaid bytes. Only a successful main build uploads
+`.cache/site/` using the standard Pages artifact action. The deployment job
+publishes that same artifact without checking out or executing repository
+code. It has `pages: write` and `id-token: write`; its `contents: read`
+permission is used only to check the current main commit. PRs receive no
+publication job, Pages upload or deployment credentials.
+
+Main workflow runs are serialized without cancelling an active publication.
+Immediately before deployment, the job skips a commit that is no longer the
+main head, including a manually rerun historical build. PR runs may cancel
+superseded validation. Manual dispatch from a branch other than main can
+validate but cannot publish. Artifact retention is seven days; the deployed
+site remains available after the workflow artifact expires.
+
+Only the generated site directory is uploaded. Fresh hosted checkouts and
+the source projection exclude local worlds, credentials, `.docket`, worktrees
+and environments. Generated inputs, site files and downloaded vendor assets
+stay ignored; publication does not commit them to a source branch. The
+workflow uses commit-pinned official actions and no personal access token.
+
+Repository configuration is managed under **Settings → Pages**:
+
+- Source: **GitHub Actions**.
+- Custom domain: **axium.vhata.net**.
+- **Enforce HTTPS** once GitHub has issued the domain's certificate.
+- Under **Settings → Environments → github-pages**, allow deployment from
+  the **main branch only**, with no tag rule. The workflow's deployment
+  environment links to the URL returned by the Pages deployment action.
+
+Custom Actions publication does not require a source `CNAME` file. The
+custom domain is stored in GitHub's Pages settings. See GitHub's
+[custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+and [custom-domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+
+#### Cloudflare DNS and domain verification
+
+For the `vhata.net` zone, configure:
+
+| Type | Name | Value | Proxy / TTL |
+| --- | --- | --- | --- |
+| CNAME | `axium` | `vhata.github.io` | DNS only / Auto |
+| TXT | `_github-pages-challenge-vhata` | GitHub-generated verification value | DNS only / Auto |
+
+The CNAME target has no scheme, repository path or trailing `/axium/`.
+Reserve the custom domain in repository Pages settings before pointing DNS
+at GitHub. In the vhata account's [Pages settings](https://github.com/settings/pages),
+verify `vhata.net`; verification of the apex also covers `axium.vhata.net`.
+GitHub displays the account-specific TXT value after **Add a domain**.
+Use that exact value, then click **Verify** after DNS resolves. Keep the TXT
+record after verification. If the domain is already verified, retain its
+existing verification record. This TXT record proves ownership; it does not
+route traffic. See [GitHub's verification procedure](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
+
+The GitHub API can report certificate issuance as pending while DNS changes
+propagate. Wait for certificate availability, enable HTTPS enforcement, then
+verify TLS without bypassing certificate checks. Keep the Cloudflare record
+DNS-only so these checks reach GitHub Pages directly.
+
+#### Inspect, retry and roll back
+
+The **Actions → Documentation** run records validation, artifact upload and
+deployment separately. A failed build cannot replace the published site;
+validation failure logs are retained for seven days. From an authenticated
+operator checkout, inspect runs or request a fresh main build:
+
+```bash
+gh run list --workflow documentation.yml --branch main --limit 5
+gh workflow run documentation.yml --ref main
+# Substitute the run ID printed by the run list:
+gh run watch RUN_ID --exit-status
+
+gh api repos/vhata/axium/pages \
+  --jq '{build_type,cname,html_url,https_enforced,https_certificate}'
+dig +short CNAME axium.vhata.net
+dig +short TXT _github-pages-challenge-vhata.vhata.net
+curl --fail --head https://axium.vhata.net/
+```
+
+When an artifact expires, dispatch a fresh main build rather than rerunning
+only the deployment job. Roll back through a reviewed revert on main so the
+source, canonical links and published output agree; an old workflow rerun
+is deliberately not a rollback mechanism. Disabling the `Documentation`
+workflow stops future automatic publications, but leaves the existing site
+online. Unpublishing the site requires a separate Pages settings action and
+coordination with the domain's DNS owner.
+
+After the first publication, domain changes or theme/tooling changes, inspect
+the actual HTTPS site as well as the local build: follow navigation and
+repository/edit links, search and open a result, view diagrams in both
+themes, and inspect canonical URLs and asset requests. The canonical link
+and sitemap must use `https://axium.vhata.net/`; no asset or navigation path
+should depend on the old `/axium/` prefix.
 
 For future changes, update the authoritative contract, relevant tutorial,
 diagram and reproducible evidence together. Preserve decisions and useful
