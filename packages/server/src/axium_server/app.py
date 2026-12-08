@@ -49,7 +49,7 @@ class ErrorResponse(BaseModel):
     error: str
 
 
-ERROR_RESPONSES = {
+ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     409: {"model": ErrorResponse, "description": "Command conflicts with world state"},
     422: {"model": ErrorResponse, "description": "Invalid operational request"},
     503: {"model": ErrorResponse, "description": "World unavailable or command failed"},
