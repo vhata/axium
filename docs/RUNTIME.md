@@ -26,7 +26,7 @@ packages can leak state a controller should not see.
 The [durable store](PERSISTENCE.md) wraps the same `advance` function in
 a SQLite transaction, and the [server](SERVER.md) calls the store on a
 schedule. The example programs under `examples/` call `advance` directly.
-There is one tick path, not one for demos and one for production.
+The demos and the server share this one tick path.
 
 ## How a tick runs controllers
 
@@ -97,8 +97,7 @@ converts only the argument shapes it lists. A new action needs an
 explicit conversion in `bind_actions`, an entry in the accepted registry
 shapes, and, if it comes with new information, an explicit projection in
 `observe` and a matching field in `axium_protocol`. Public capability
-names are chosen in `controller_capabilities`, not copied from the
-registry.
+names are listed explicitly in `controller_capabilities`.
 
 ## The Python API
 
@@ -247,8 +246,7 @@ the stdout limit can still produce a request over the request limit on
 the next tick, because the request adds the observation. From then on
 every run fails with `request_limit` and the old memory is retained, so
 the deployment cannot recover without being redeployed with its memory
-reset. This was reproduced against the starter world with a memory
-string of 1,047,500 bytes. Choosing a policy for it is queued as
+reset. Choosing a policy for it is queued as
 `handle-memory-exceeding-request-limit` in [TODO.md](../TODO.md).
 
 ## Protocol versions and encoding

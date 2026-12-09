@@ -30,11 +30,16 @@ def test_help_check_reports_missing_text() -> None:
     parser = argparse.ArgumentParser(prog="tool")
     parser.add_argument("--plain")
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("silent").add_argument("item")
+    silent = commands.add_parser("silent")
+    silent.add_argument("item")
+    silent.add_subparsers(dest="inner").add_parser("deep").add_argument("--flag")
 
     assert list(_undocumented(parser, "tool")) == [
         "tool --plain",
         "tool silent",
         "tool silent (description)",
         "tool silent item",
+        "tool silent deep",
+        "tool silent deep (description)",
+        "tool silent deep --flag",
     ]

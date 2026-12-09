@@ -119,7 +119,8 @@ uv pip install --python .venv/bin/python "$AXIUM_TUTORIAL"/server/dist/axium_cli
 ```
 
 `civilization/` now holds two example controllers, `factory.py` and
-`patrol.py`, and a `.venv` containing only the client. This directory is
+`patrol.py`, a script called `workflow.py` that you can ignore for now,
+and a `.venv` containing only the client. This directory is
 yours. It does not depend on `server/`, and you can put it under version
 control; its `.gitignore` already leaves out `.venv/`.
 
@@ -202,8 +203,9 @@ Next, ask which entities you can deploy controllers to:
 {"home_entity_id": 1, "service_range": 1, "targets": [{"entity_id": 1, "position": {"x": 1, "y": 7}, "software": {"identity": "starter-manufacture", "version": "3"}}, {"entity_id": 2, "position": {"x": 1, "y": 7}, "software": {"identity": "starter-gather", "version": "3"}}], "tick": 0}
 ```
 
-A **target** is your base, or one of your units standing on or next to it
-(`service_range` 1). Each target shows the controller it is running. The
+A **target** is your base, or one of your units standing on the base's
+cell or one of the four cells beside it (`service_range` 1). Diagonal
+cells do not count. Each target shows the controller it is running. The
 world came with two example controllers already deployed:
 `starter-manufacture` on the base, which builds one unit when it has
 enough matter, and `starter-gather` on the unit, which fetches matter from
@@ -264,7 +266,8 @@ is there:
 {"action": "replace", "committed_tick": 0, "entity_id": 1, "memory_mode": "reset", "operation_id": "e2c05dccd79e4695a0c31e0b73a2cc67", "revision": 1, "software": {"identity": "tutorial-factory", "version": "1"}}
 ```
 
-`--memory-mode reset` starts the new controller with empty memory, which
+`--memory-mode reset` starts the new controller with no memory (it
+receives `null`), which
 is what you want for a controller the entity has never run before. The
 reply is a receipt for the change. `committed_tick` is still 0: publishing
 and deploying do not move the clock. Your `operation_id` will differ from
@@ -290,10 +293,10 @@ On that tick the unit's controller ran and moved it one cell east. Run
 `.venv/bin/axium targets` and entity 2 is at (2, 7). Three more steps and
 it is outside the base's camera range, where you cannot see it at all.
 
-The unit is on its way to the deposit. A round trip takes 25 ticks and
-brings back 2 matter, because the unit's battery only stretches to two
-extractions on top of the walk. The base needs 6 matter, so that is three
-trips, ending on tick 73.
+The unit is on its way to the deposit. A trip brings back 2 matter,
+because the unit's battery only stretches to two extractions on top of the
+walk. The base needs 6 matter, so that is three trips. The first delivery
+arrives on tick 23 and the others 25 ticks apart, the third on tick 73.
 
 Stepping 72 more times by hand would be tedious. The client is also a
 Python library, so let a short script do it. This one steps until the base
@@ -321,8 +324,7 @@ Tick 73: the base holds 6 matter.
 ```
 
 It finishes in a few seconds. You did not steer the unit. Its controller
-found the deposit, judged its battery and came home three times without
-you.
+made all three trips without you.
 
 The base now has enough matter to build a unit, and it does not, because
 the version you deployed has a limit of zero.
@@ -388,8 +390,7 @@ controller asked for on that tick:
 
 It is entity 4 because the deposit, which you have not seen, is entity 3.
 Its position depends on which cells next to the base were free, so yours
-may differ. Your edit to a source file caused something to exist in the
-world.
+may differ.
 
 ## Give the new unit a controller
 
@@ -489,7 +490,8 @@ than a tutorial.
 | --- | --- | --- |
 | `error: Failed to spawn` in Terminal A | You are not in `server/`, or `uv sync` did not finish | `cd "$AXIUM_TUTORIAL/server"` and run the `uv sync` command again |
 | `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Check Terminal A; check `echo $AXIUM_URL` |
-| `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` is unset or points at the wrong file | Run the two `export` lines again |
+| `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set in this terminal, or names another world's token | Run the two `export` lines again |
+| `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that does not exist or cannot be read | Check the path in the `export` line |
 | `"error": "world_unavailable"` | The server is still starting | Wait a second and repeat the command |
 | `"error": "invalid_artifact"` when publishing | The file is not valid Python | Run `.venv/bin/python -m py_compile yourfile.py` to see the syntax error |
 | `axium: error: unrecognized arguments: --url` | `--url` and `--token-file` go before the command name | `axium --url ... observe` |

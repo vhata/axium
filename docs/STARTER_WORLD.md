@@ -48,6 +48,9 @@ base manufactures.
 The base and the deposit do not block movement. A unit can stand on the
 same cell as either of them.
 
+On this page "next to" means one of the four cells that share an edge
+with a cell. Diagonal cells do not count.
+
 ### The base
 
 - Stores up to 40 matter, and starts with none.
@@ -95,7 +98,8 @@ reserve, so it turns back before its battery gets too low. At the base it
 delivers its cargo and recharges before setting out again. Its source is
 [`examples/controllers/gather.py`](../examples/controllers/gather.py).
 
-With these numbers a round trip takes 25 ticks and brings home 2 matter.
+With these numbers each trip brings home 2 matter. The first delivery
+arrives on tick 23, and after that one arrives every 25 ticks.
 The walk is 9 or 10 cells each way, which leaves the battery enough for
 only two extractions.
 

@@ -16,6 +16,13 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `reject-deeply-nested-memory-without-failing-world` — **Stop a deeply nested deployment memory from putting the world into the failed state.**
+  - Concern: A deployment whose starting memory is nested about 200 levels deep is answered with `world_failed` (503) and latches the world as `failed` with `error_code: transition_failure` and `recovery_required: true`; every later command gets `world_unavailable` until the server is restarted. Measured with nested lists: `invalid_memory` from 64 to 150 levels, `world_failed` at 200, `invalid_request` at 400. The server log shows `DeploymentRequest.model_validate_json` in player.py raising a pydantic recursion-limit `ValidationError` on the owner thread, which the coordinator treats as a world failure. One authenticated request stops the world.
+  - Recommendation: Reject over-deep bodies with one code before they reach the owner thread, treat validation errors there as request errors, and add a regression test across the three depth bands.
+  - Starting point: packages/server/src/axium_server/player.py request validation; app.py body middleware; coordinator.py failure handling.
+  - Related: `remove-unreachable-error-codes`.
+  - Source: Independent review of the player documentation rewrite, task/docs-player-path, 2026-12-09.
+
 - [TOOLING] `return-coded-errors-for-unknown-routes` — **Return the documented error shape for unknown paths and methods.**
   - Concern: An authenticated request for an unknown path or wrong method gets FastAPI's default `{"detail": "Not Found"}` (404) or `{"detail": "Method Not Allowed"}` (405) instead of `{"error": CODE}`, so the client reports a bare `http_error`. `/docs` and `/redoc` answer 401 without a token and 404 with one, which misleads someone looking for an API browser.
   - Recommendation: Add handlers that return coded `not_found` and `method_not_allowed` errors, and test them.
@@ -23,9 +30,10 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
 
 - [TOOLING] `remove-unreachable-error-codes` — **Remove or expose the `invalid_interval` and `unknown_command` error codes.**
-  - Concern: Both codes exist in the coordinator and player layers but cannot be reached over HTTP, because request validation in `app.py` rejects the same inputs first as `invalid_request`. The interval bounds are defined twice. Deeply nested JSON also gets `invalid_memory` at 65 to roughly 100 levels and `invalid_request` beyond that.
-  - Recommendation: Keep one definition of each bound, and either map the validation failure to the specific code or delete the dead code. Decide one code for over-deep JSON.
+  - Concern: Both codes exist in the coordinator and player layers but cannot be reached over HTTP, because request validation in `app.py` rejects the same inputs first as `invalid_request`. The interval bounds are defined twice.
+  - Recommendation: Keep one definition of each bound, and either map the validation failure to the specific code or delete the dead code.
   - Starting point: packages/server/src/axium_server/app.py; coordinator.py; player.py; settings.py.
+  - Related: `reject-deeply-nested-memory-without-failing-world`.
   - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
 
 - [TOOLING] `make-backlog-create-retry-safe` — **Make `backlog create` safe to retry without `--entry-id`.**

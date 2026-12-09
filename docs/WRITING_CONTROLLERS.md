@@ -57,13 +57,13 @@ the list of hardware and the memory.
 
 | Field | What it tells the controller |
 | --- | --- |
-| `tick` | The number of the tick being decided. |
+| `tick` | The world's current tick, the last one completed. Actions sent now take effect in the next tick. |
 | `entity_id` | Which entity this controller is running on. |
 | `observation.position` | Where the entity is. `x` grows to the east and `y` to the south. |
 | `observation.battery` | Energy left and the most the battery holds. |
 | `observation.cargo` | Matter being carried and the most the unit can carry. |
 | `observation.camera` | Terrain (`cells`) and other entities (`entities`) within `range` cells. A cell that is not `traversable` cannot be walked on. An entity that is `blocking` occupies its cell. `services` says what an entity offers, such as `deposit` or `charging`. |
-| `observation.nearby` | Entities on or next to this one that it can interact with, and the detail needed to do so: a deposit's remaining matter, a base's storage and charger. |
+| `observation.nearby` | Entities on this one's cell or one of the four cells beside it (diagonals do not count) that it can interact with, and the detail needed to do so: a deposit's remaining matter, a base's storage and charger. |
 | `observation.hardware` | The components installed on this entity and whether each still works. The real list has one entry per component. |
 | `observation.previous_outcomes` | What happened to the actions this controller asked for on the previous tick. |
 | `capabilities` | What this entity's hardware lets it do. |
@@ -141,14 +141,16 @@ if x <= memory["start_x"]:
 # At the starting cell, top up from the base before setting out again.
 charger = next((c for c in observation.get("nearby", []) if "charger" in c), None)
 if x == memory["start_x"] and charger and battery["charge"] < battery["capacity"]:
-    action = {"action": "charge", "arguments": {"target": charger["entity_id"]}}
+    actions = [{"action": "charge", "arguments": {"target": charger["entity_id"]}}]
+elif blocked and x == memory["start_x"]:
+    actions = []  # Something is in the way at the start. Wait a tick for it to pass.
 else:
-    action = {"action": "move", "arguments": {"dx": memory["direction"], "dy": 0}}
+    actions = [{"action": "move", "arguments": {"dx": memory["direction"], "dy": 0}}]
 
-print(json.dumps({"protocol_version": 5, "actions": [action], "memory": memory}))
+print(json.dumps({"protocol_version": 5, "actions": actions, "memory": memory}))
 ```
 
-Three things in it are worth copying into anything you write:
+Four things in it are worth copying into anything you write:
 
 - **It uses memory for anything it needs next tick.** The starting
   position and current direction live in `memory`, because the program
@@ -158,6 +160,11 @@ Three things in it are worth copying into anything you write:
   rejected.
 - **It finds things by what they offer.** It does not assume the base is
   entity 1. It looks in `nearby` for anything with a `charger`.
+- **It gives way.** When two units try to enter the same cell on the same
+  tick, both moves are rejected. Two controllers that each retry straight
+  away will reject each other for ever, and neither unit moves again. This
+  one waits a tick when it is blocked on its way out, which lets the
+  gatherer through.
 
 ## Test it before you deploy
 
@@ -204,7 +211,7 @@ edit. If the program prints a Python traceback here, it would have failed
 on the server too, and there you would not have seen the traceback.
 
 For a controller that runs on your base you do not need to write the
-request by hand. `axium observe` returns the base's real `observation` and
+request by hand. `.venv/bin/axium observe` returns the base's real `observation` and
 `capabilities`, so this builds a request from the live world:
 
 ```bash
@@ -235,8 +242,8 @@ Publish the controller and put it on entity 4 in place of the patrol:
 ```
 
 If the second command fails with `deployment_target_unavailable`, entity 4
-is not on or next to the base at this moment. Run `.venv/bin/axium
-targets`, step once, and try again when it is listed.
+is not on or next to the base at this moment. Run
+`.venv/bin/axium targets`, step once, and try again when it is listed.
 
 Then step the world and watch entity 4's position in the base's camera:
 
@@ -246,9 +253,17 @@ Then step the world and watch entity 4's position in the base's camera:
 ```
 
 Repeat those two commands. The unit's `x` goes up for a few ticks, comes
-back down, stays put for a tick or more while it charges, and goes up
-again. If the unit started in the room rather than in the corridor it only
-gets two cells before the wall turns it round.
+back down, stays put for a tick or more while it charges or waits for the
+gatherer to pass, and goes up again. If the unit started in the room rather than in the corridor it only
+gets two cells before the wall turns it round. The base's camera reaches
+2 cells, so a unit in the corridor disappears from `observe` for a tick or
+more at the far end of its walk.
+
+If the pacer's route is the corridor, it shares cells with the gatherer
+and the two get in each other's way. Matter arrives more slowly while
+that goes on. A controller that never gave way could stop deliveries
+altogether. If yours does, replace it, or take it off the unit with
+`.venv/bin/axium deployments remove 4`, while the unit is at the base.
 
 ## Limits a controller runs under
 
@@ -278,13 +293,13 @@ decided to stand still. Finding out which takes some work.
 
 What you can see:
 
-- **Where units near the base are.** `axium targets` and the camera in
-  `axium observe` show positions. Pause the world, step one tick at a
+- **Where units near the base are.** `.venv/bin/axium targets` and the
+  camera in `.venv/bin/axium observe` show positions. Pause the world, step one tick at a
   time, and compare.
 - **What your base's own actions did.** `previous_outcomes` in `axium
   observe` belongs to the base's controller. An empty list after a tick
   means the base asked for nothing, or its controller failed.
-- **Which controller an entity is running.** `axium targets` shows the
+- **Which controller an entity is running.** `.venv/bin/axium targets` shows the
   name and version, which catches the case where you published a fix and
   forgot to deploy it.
 

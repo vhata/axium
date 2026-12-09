@@ -14,36 +14,15 @@ Axium before, start with
 
 ## Install
 
-The client is built from an Axium checkout and installed into a virtual
-environment of its own, in the directory where you keep your controllers.
-The [tutorial](../../docs/GETTING_STARTED.md) does this as part of setting
-up a world; these are the same steps on their own. They need
-[uv](https://docs.astral.sh/uv/).
+There is one install procedure, in the tutorial.
+[Terminal A](../../docs/GETTING_STARTED.md#terminal-a-install-axium-and-start-a-world)
+builds the client's wheel from an Axium checkout, and
+[Terminal B](../../docs/GETTING_STARTED.md#terminal-b-set-up-your-workspace)
+creates `.venv` in your controller directory and installs the wheel into
+it.
 
-In the Axium checkout, build the package. This writes one wheel file into
-`dist/`:
-
-```bash
-uv build --package axium-client --wheel
-```
-
-```text
-Successfully built dist/axium_client-0.1.0-py3-none-any.whl
-```
-
-In your controller directory, create an environment and install that
-wheel. Replace `/path/to/axium` with the checkout's location:
-
-```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python /path/to/axium/dist/axium_client-*.whl
-```
-
-```text
- + axium-client==0.1.0 (from file:///path/to/axium/dist/axium_client-0.1.0-py3-none-any.whl)
-```
-
-Every example below runs the client as `.venv/bin/axium` from that
+You end up with the command `.venv/bin/axium` and the importable package
+`axium_client`, on Python 3.12 only. Every example below runs from that
 directory. `.venv/bin/python -m axium_client` is the same program.
 
 ## Configuration
@@ -88,11 +67,10 @@ usage: axium [-h] [--url URL] [--token-file TOKEN_FILE] [--timeout TIMEOUT]
 axium: error: unrecognized arguments: --timeout 5
 ```
 
-The token can also be given directly in the `AXIUM_TOKEN` variable. A
-token file, from the option or from `AXIUM_TOKEN_FILE`, is used in
-preference to it, and if that file cannot be read the client stops instead
-of trying the variable. There is no option for passing the token itself on
-the command line, where other users of the machine could see it.
+The token can also be given in the `AXIUM_TOKEN` variable; a token file
+is used in preference to it. [Connecting](../../docs/PLAYER.md#connecting)
+has the full rule. There is no option for passing the token itself on the
+command line.
 
 `.venv/bin/axium --help` lists the commands, and every command explains
 its own arguments, for example `.venv/bin/axium deployments replace
@@ -157,13 +135,14 @@ code 0. A command that fails prints a JSON error on standard error instead:
 | 4 | The server answered with an error. |
 
 When the server rejects a request, `message` is always `Server rejected
-the request (HTTP nnn)`. The server never sends details, so the code is
-all you get. In the example above `broken.py` has a syntax error, and the
-answer does not say where. Check a controller locally before publishing
-it:
+the request (HTTP nnn)`, so the code is all you get.
+[Errors](../../docs/PLAYER.md#errors) says what each code means and what
+to do about it. In the example above `broken.py` has a syntax error, and
+the answer does not say where. Check a controller locally before
+publishing it:
 
 ```bash
-python -m py_compile broken.py
+.venv/bin/python -m py_compile broken.py
 ```
 
 ```text
@@ -173,23 +152,20 @@ python -m py_compile broken.py
 SyntaxError: invalid syntax
 ```
 
-Exit code 3 does not mean nothing happened. A request that timed out may
-have reached the server and been carried out. The client sends each
-request once, never retries by itself and does not follow redirects.
+Exit code 3 does not mean nothing happened: a request that timed out may
+still have been carried out. The client sends each request once and never
+retries by itself.
 [Receipts and retries](../../docs/PLAYER.md#receipts-and-retries) says
 what is safe to run again.
 
 ## Deployments
 
-`install` and `replace` need `--memory-mode`:
-
-- `--memory-mode reset` starts the controller with empty memory (`null`).
-  Add `--memory-file FILE` to start it with the JSON value in that file
-  instead, for example a file containing `{"built": 0}`.
-- `--memory-mode retain` keeps the memory the entity's current controller
-  has. It is valid only with `replace`. The client accepts `retain` with
-  `install`, but the server rejects it with `invalid_request`.
-  `--memory-file` cannot be combined with `retain`.
+`install` and `replace` need `--memory-mode reset` or `--memory-mode
+retain`. With `reset` you can add `--memory-file FILE` to give the
+controller a starting memory from a JSON file.
+[Memory: reset or retain](../../docs/PLAYER.md#memory-reset-or-retain)
+explains the two modes. The client accepts `retain` with `install` and
+leaves it to the server to reject.
 
 ```bash
 .venv/bin/axium deployments replace 1 \
@@ -200,15 +176,16 @@ what is safe to run again.
 {"action": "replace", "committed_tick": 0, "entity_id": 1, "memory_mode": "retain", "operation_id": "49f22b2a631245789963f32af3e32284", "revision": 2, "software": {"identity": "my-factory", "version": "2"}}
 ```
 
-Every deployment has an operation ID. The client makes a random one, as
-above, unless you choose one with `--operation-id`. Running the identical
-command again with the same ID returns the first receipt and does not
-deploy twice, which is how to recover from a timeout. The same ID with a
-different request is `operation_id_conflict`.
+The client made up the `operation_id` above. Pass `--operation-id` to
+choose your own, which lets you repeat a deployment safely; see
+[Receipts and retries](../../docs/PLAYER.md#receipts-and-retries).
 
 ## Clock control
 
-A new world starts paused. The `ops` commands move its clock:
+The `ops` commands show and move the world's clock, and each prints the
+status object.
+[Controlling the clock](../../docs/PLAYER.md#controlling-the-clock)
+explains what each one does and every field of the output.
 
 ```bash
 .venv/bin/axium ops step
@@ -218,65 +195,37 @@ A new world starts paused. The `ops` commands move its clock:
 {"committed_tick": 1, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
-- `ops step` runs exactly one tick and leaves the world paused. It works
-  only on a paused world; on a running one it fails with
-  `world_not_paused`. Each `step` is a new tick, so after a timeout check
-  `ops status` before running it again.
-- `ops resume` lets the world tick by itself, once per interval, until
-  you pause it. It keeps ticking after the client exits.
-- `ops pause` stops it again.
-- `ops interval SECONDS` sets the time between ticks. The value is in
-  seconds, from `0.01` to `86400` (one day), and may be fractional.
-- `ops status` prints the same object without changing anything.
-  [Controlling the clock](../../docs/PLAYER.md#controlling-the-clock)
-  explains each field.
-
 ## Backlog
 
 The backlog is a list of short notes kept with the world.
+[Backlog notes](../../docs/PLAYER.md#backlog-notes) describes the fields
+and their limits.
 
 ```bash
-.venv/bin/axium backlog create --title 'Check return energy'
-```
-
-```json
-{"created_tick": 5, "description": "", "entry_id": "c96d5eafcf024465b2dde661c5940ff7", "references": [], "status": "open", "title": "Check return energy", "updated_tick": 5}
-```
-
-Without `--entry-id` the client makes a random ID, which you need to read
-from the output to refer to the note later. It is easier to choose one:
-
-```bash
-.venv/bin/axium backlog create --entry-id return-energy \
-  --title 'Check return energy' \
-  --description 'Unit 2 came home with 3 energy at tick 9' \
-  --reference tick:9
-.venv/bin/axium backlog show return-energy
-.venv/bin/axium backlog close return-energy
+.venv/bin/axium backlog create --entry-id track-gatherer \
+  --title 'Track the gatherer' \
+  --description 'Unit 2 left camera range on tick 4' \
+  --reference software:starter-gather@3 --reference tick:4
+.venv/bin/axium backlog show track-gatherer
+.venv/bin/axium backlog close track-gatherer
 .venv/bin/axium backlog list
 ```
 
-`--description` and `--status` (`open` or `closed`) are optional.
-`--reference` can be repeated; each one is a piece of free text.
+Each command prints the note, or for `list` every note, as stored.
+`--description`, `--status` (`open` or `closed`) and `--reference` are
+optional, and `--reference` can be repeated. Without `--entry-id`,
+`create` makes a random ID that you have to read from its output.
 
-Two things to know before editing notes:
-
-- `backlog create --entry-id X` **overwrites** an existing note `X`
-  without warning. `create` and `update` are the same operation; the only
-  difference is that `create` can invent the ID.
-- `backlog update` replaces the whole note. Any of `--description`,
-  `--status` and `--reference` that you leave out goes back to its
-  default: an empty description, `open` and no references. Updating a
-  closed note without `--status closed` reopens it.
-
-`backlog close` is the exception. It reads the note first and writes it
-back unchanged apart from the status.
+**Warning:** `backlog create --entry-id X` overwrites an existing note `X`
+without asking, and `backlog update` sets every option you leave out back
+to its default, which empties the description and references and reopens a
+closed note. `backlog close` is safe: it changes only the status.
 
 ## Python SDK
 
 The library has one class, `Client`, with a method for each command. The
 methods return the same JSON the commands print, as dictionaries, and
-raise `ClientError` on failure. The full method list is in
+raise `ClientError` on failure. The method list is in
 [Player commands and API](../../docs/PLAYER.md#python-sdk).
 
 This script reads the clock, lists the deployment targets, then publishes
@@ -326,9 +275,6 @@ paused 8
 replace 16
 ```
 
-`load_config()` reads the same environment variables as the command, and
-takes `url=`, `token_file=` and `timeout=` to override them.
-`Client(url, token, timeout=30.0)` connects without touching the
-environment. `ClientError` carries `code`, `message`, `status`, and
-`operation_id` or `entry_id` where the command-line error would show
-them; `error.as_dict()` returns the same object the command prints.
+`load_config()` reads the same environment variables as the command.
+`ClientError` carries `code`, `message` and `status`, and
+`error.as_dict()` returns the object the command would print.

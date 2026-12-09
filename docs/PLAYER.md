@@ -199,7 +199,7 @@ The rules:
 
 A file that is empty, is not UTF-8 or has a syntax error is rejected with
 `invalid_artifact`. The server does not say which line is wrong, so check
-first with `python -m py_compile factory.py`.
+first with `.venv/bin/python -m py_compile factory.py`.
 
 The server keeps its own copy. Editing or deleting your source file
 afterwards has no effect on what is published or deployed.
@@ -259,7 +259,7 @@ it.
 
 - `reset` starts the controller with new memory: `null` by default, or the
   JSON value in the file you pass as `--memory-file`. The value may be
-  nested at most 64 levels deep, and its integers must lie between
+  nested at most 63 levels deep, and its integers must lie between
   -(2^53 - 1) and 2^53 - 1; otherwise the server answers `invalid_memory`.
 - `retain` keeps the memory the entity's current controller has. It is
   valid only with `replace`, and only when the old and new versions were
@@ -351,7 +351,7 @@ command:
 | `recovery_required` | True after a failure that the operator has to deal with by restarting the server. |
 | `ready` | True when the state is `paused` or `running` and no recovery is required. Other commands work only when this is true. |
 
-Pause, interval and the running or paused state are saved with the world
+The interval and whether the world is paused are saved with the world
 and survive a server restart. Time the server spends stopped adds no
 ticks.
 
@@ -364,17 +364,17 @@ you give the token to sees the same list. Nothing in the game reads them,
 and you can keep notes in your own repository instead.
 
 ```bash
-.venv/bin/axium backlog create --entry-id return-energy \
-  --title 'Check return energy' \
-  --description 'Unit 2 came home with 3 energy at tick 9' \
-  --reference software:starter-gather@3 --reference tick:9
+.venv/bin/axium backlog create --entry-id track-gatherer \
+  --title 'Track the gatherer' \
+  --description 'Unit 2 left camera range on tick 4' \
+  --reference software:starter-gather@3 --reference tick:4
 ```
 
 ```json
-{"created_tick": 5, "description": "Unit 2 came home with 3 energy at tick 9",
- "entry_id": "return-energy",
- "references": ["software:starter-gather@3", "tick:9"],
- "status": "open", "title": "Check return energy", "updated_tick": 5}
+{"created_tick": 5, "description": "Unit 2 left camera range on tick 4",
+ "entry_id": "track-gatherer",
+ "references": ["software:starter-gather@3", "tick:4"],
+ "status": "open", "title": "Track the gatherer", "updated_tick": 5}
 ```
 
 | Field | Limits |
@@ -391,7 +391,8 @@ A note is always written whole. `backlog create` with an existing
 you leave out back to its default, which reopens a closed note. `backlog
 close` reads the note and writes it back as closed. If two people edit the
 same note, the later write wins. The
-[client manual](../packages/client/README.md#backlog) lists the commands.
+[CLI and Python SDK](../packages/client/README.md#backlog) page lists the
+commands.
 
 ## HTTP API
 
@@ -492,8 +493,8 @@ code says what went wrong.
 | `home_unavailable` | 409 | Your home base has been destroyed. `observe`, `targets` and deployments all fail. | You can no longer observe or deploy in this world. |
 | `request_too_large` | 413 | The request body is over 8 MiB. | Publish a smaller file. |
 | `invalid_request` | 422 | The request is malformed: bad JSON, an unknown or missing field, a wrong type, a label with characters that are not allowed, a title or reference that is too long, an interval outside 0.01 to 86400, `retain` with `install`, or `memory` with `retain`. | Compare the request with this page. The server does not say which part was wrong. |
-| `invalid_artifact` | 422 | The published file is empty, is not UTF-8 or does not compile. | Run `python -m py_compile` on the file. |
-| `invalid_memory` | 422 | The starting memory is nested more than 64 levels deep or holds an integer beyond 2^53 - 1 in either direction. | Simplify the memory file. |
+| `invalid_artifact` | 422 | The published file is empty, is not UTF-8 or does not compile. | Run `.venv/bin/python -m py_compile` on the file. |
+| `invalid_memory` | 422 | The starting memory is nested more than 63 levels deep or holds an integer beyond 2^53 - 1 in either direction. | Simplify the memory file. |
 | `world_unavailable` | 503 | The server is starting, shutting down or has failed. | Run `ops status`. If the state is `failed`, the operator has to look at the server. |
 | `world_failed` | 503 | The server hit an internal failure while carrying out this command. | The same. Do not assume the command had no effect. |
 | `command_queue_full` | 503 | 128 commands are already waiting. | Wait and try again. |
@@ -502,8 +503,8 @@ code says what went wrong.
 A request for a path the server does not have gets a plain 404 or 405
 without one of these codes.
 
-The client adds a few codes of its own. These have `"status": null`
-because no HTTP answer was involved:
+The client adds a few codes of its own. All but `http_error` have
+`"status": null`, because no HTTP answer was involved:
 
 | Code | Exit code | When it happens |
 | --- | --- | --- |
@@ -545,7 +546,7 @@ failure above.
 `ClientError` has `code`, `message`, `status` (the HTTP status, or `None`),
 and `operation_id` or `entry_id` when the failed call was a deployment or
 a note. A working example is in the
-[client manual](../packages/client/README.md#python-sdk).
+[CLI and Python SDK](../packages/client/README.md#python-sdk) page.
 
 ## Where to go next
 

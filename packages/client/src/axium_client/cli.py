@@ -119,7 +119,7 @@ def _parser() -> argparse.ArgumentParser:
                 choices=("reset", "retain"),
                 required=True,
                 help=(
-                    "reset starts the controller with empty memory or --memory-file; "
+                    "reset starts the controller with null memory or --memory-file; "
                     "retain keeps the entity's current memory and works only with replace"
                 ),
             )
@@ -154,7 +154,9 @@ def _parser() -> argparse.ArgumentParser:
                 ),
             )
         else:
-            note.add_argument("entry_id", help="ID of the note to rewrite")
+            note.add_argument(
+                "entry_id", help="ID of the note to rewrite; an unknown ID creates the note"
+            )
         note.add_argument("--title", required=True, help="one-line title, 1 to 200 characters")
         note.add_argument(
             "--description", default="", help="longer text, up to 4000 characters (default: empty)"
