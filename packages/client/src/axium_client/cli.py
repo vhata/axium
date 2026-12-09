@@ -14,79 +14,183 @@ from axium_client.config import load_config
 from axium_client.transport import JSON, ClientError, Object
 
 
+def _command(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser], name: str, summary: str
+) -> argparse.ArgumentParser:
+    """Add a subcommand whose one-line summary also heads its own --help."""
+    return commands.add_parser(name, help=summary, description=summary)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="axium",
-        description="Manage one trusted Axium civilization through its player HTTP API.",
+        description=(
+            "Play an Axium world from the command line: read what your home base sees, "
+            "publish controllers, deploy them and control the clock. "
+            "Put --url, --token-file and --timeout before the command name."
+        ),
     )
-    parser.add_argument("--url", help="server URL (AXIUM_URL; default http://127.0.0.1:8000)")
     parser.add_argument(
-        "--token-file", type=Path, help="bearer token file (AXIUM_TOKEN_FILE or AXIUM_TOKEN)"
+        "--url",
+        help="address of the server; overrides AXIUM_URL (default http://127.0.0.1:8000)",
+    )
+    parser.add_argument(
+        "--token-file",
+        type=Path,
+        help=(
+            "file holding the server's management token; overrides AXIUM_TOKEN_FILE, "
+            "and either file is used in preference to the AXIUM_TOKEN variable"
+        ),
     )
     parser.add_argument(
         "--timeout",
         type=float,
         default=30.0,
-        help="HTTP timeout in seconds; requests are not retried",
+        help="seconds to wait for the server to answer (default 30); a request is sent once",
     )
     groups = parser.add_subparsers(dest="group", required=True)
-    groups.add_parser("observe", help="current home observation; no remote entity lookup")
-    groups.add_parser("targets", help="currently eligible local deployment targets")
-    software = groups.add_parser("software", help="immutable controller catalog").add_subparsers(
-        dest="action", required=True
+    _command(groups, "observe", "print what your home base can see and knows right now")
+    _command(
+        groups,
+        "targets",
+        "list the entities you can deploy to now: your base and your units on or next to it",
     )
-    software.add_parser("list")
-    publish = software.add_parser("publish", help="publish exact standalone .py source bytes")
-    publish.add_argument("source", type=Path)
-    publish.add_argument("--identity", required=True)
-    publish.add_argument("--version", required=True)
-    publish.add_argument("--memory-schema", required=True)
-    deployments = groups.add_parser(
-        "deployments", help="local installation and administrative receipts"
+    software = _command(
+        groups, "software", "list published controller versions or publish a new one"
     ).add_subparsers(dest="action", required=True)
-    deployments.add_parser("list")
+    _command(software, "list", "list every published controller version")
+    publish = _command(
+        software, "publish", "upload one Python controller file under a name and version"
+    )
+    publish.add_argument(
+        "source", type=Path, help="path to the controller's .py file on this machine"
+    )
+    publish.add_argument(
+        "--identity",
+        required=True,
+        help="name for this controller, such as my-gatherer (1 to 64 letters, digits, . _ -)",
+    )
+    publish.add_argument(
+        "--version",
+        required=True,
+        help="version label, such as 1 or 2; a published version can never be changed",
+    )
+    publish.add_argument(
+        "--memory-schema",
+        required=True,
+        help=(
+            "label for the memory format this version reads and writes, such as "
+            "my-gatherer-v1; versions that share it can take over each other's memory"
+        ),
+    )
+    deployments = _command(
+        groups,
+        "deployments",
+        "attach a published controller to an entity, detach one, or list past changes",
+    ).add_subparsers(dest="action", required=True)
+    _command(deployments, "list", "list the starting controllers and every deployment you made")
+    summaries = {
+        "install": "attach a published controller to an entity that has none",
+        "replace": "swap the controller on an entity for another published version",
+        "remove": "detach the controller from an entity and discard its memory",
+    }
     for action in ("install", "replace", "remove"):
-        operation = deployments.add_parser(action)
-        operation.add_argument("entity_id", type=int)
+        operation = _command(deployments, action, summaries[action])
         operation.add_argument(
-            "--operation-id", help="stable ID for explicitly retrying the identical request"
+            "entity_id", type=int, help="numeric ID of the entity, as shown by 'axium targets'"
+        )
+        operation.add_argument(
+            "--operation-id",
+            help=(
+                "your own name for this request (1 to 64 letters, digits, . _ -); sending "
+                "the same request again with the same ID returns the first result instead "
+                "of deploying twice (default: a random ID, printed in the output)"
+            ),
         )
         if action != "remove":
-            operation.add_argument("--identity", required=True)
-            operation.add_argument("--version", required=True)
-            operation.add_argument("--memory-mode", choices=("reset", "retain"), required=True)
             operation.add_argument(
-                "--memory-file", type=Path, help="replacement JSON memory; reset only"
+                "--identity", required=True, help="name of the published controller"
             )
-    backlog = groups.add_parser(
-        "backlog", help="player notes, distinct from Axium development queues"
+            operation.add_argument(
+                "--version", required=True, help="published version of that controller"
+            )
+            operation.add_argument(
+                "--memory-mode",
+                choices=("reset", "retain"),
+                required=True,
+                help=(
+                    "reset starts the controller with empty memory or --memory-file; "
+                    "retain keeps the entity's current memory and works only with replace"
+                ),
+            )
+            operation.add_argument(
+                "--memory-file",
+                type=Path,
+                help=(
+                    "JSON file holding the controller's starting memory; only with "
+                    "--memory-mode reset (default: null)"
+                ),
+            )
+    backlog = _command(
+        groups, "backlog", "keep short notes about your civilization on the server"
     ).add_subparsers(dest="action", required=True)
-    backlog.add_parser("list")
-    show = backlog.add_parser("show")
-    show.add_argument("entry_id")
-    close = backlog.add_parser("close")
-    close.add_argument("entry_id")
+    _command(backlog, "list", "list every note, open and closed")
+    show = _command(backlog, "show", "print one note")
+    show.add_argument("entry_id", help="ID of the note")
+    close = _command(backlog, "close", "mark a note closed, keeping its other fields")
+    close.add_argument("entry_id", help="ID of the note")
+    summaries = {
+        "create": "write a new note; with --entry-id, overwrites any note that has that ID",
+        "update": "rewrite a note; every field you leave out goes back to its default",
+    }
     for action in ("create", "update"):
-        note = backlog.add_parser(action)
+        note = _command(backlog, action, summaries[action])
         if action == "create":
             note.add_argument(
-                "--entry-id", help="stable ID for explicitly retrying the desired note"
+                "--entry-id",
+                help=(
+                    "ID for the note (1 to 64 letters, digits, . _ -); an existing note "
+                    "with this ID is overwritten (default: a random ID, printed in the output)"
+                ),
             )
         else:
-            note.add_argument("entry_id")
-        note.add_argument("--title", required=True)
-        note.add_argument("--description", default="")
-        note.add_argument("--status", choices=("open", "closed"), default="open")
+            note.add_argument("entry_id", help="ID of the note to rewrite")
+        note.add_argument("--title", required=True, help="one-line title, 1 to 200 characters")
         note.add_argument(
-            "--reference", action="append", default=[], help="player-authored reference; repeatable"
+            "--description", default="", help="longer text, up to 4000 characters (default: empty)"
         )
-    operations = groups.add_parser(
-        "ops", help="operator privileges controlling logical tick execution"
+        note.add_argument(
+            "--status",
+            choices=("open", "closed"),
+            default="open",
+            help="whether the note still needs attention (default: open)",
+        )
+        note.add_argument(
+            "--reference",
+            action="append",
+            default=[],
+            help=(
+                "free text pointing at something related, such as tick:42; up to 200 "
+                "characters, repeat the option for up to 32 references (default: none)"
+            ),
+        )
+    operations = _command(
+        groups, "ops", "show or control the world's clock: status, pause, resume, step, interval"
     ).add_subparsers(dest="action", required=True)
+    summaries = {
+        "status": "print whether the world is running or paused, and its current tick",
+        "pause": "stop the clock after any tick in progress finishes",
+        "resume": "start the clock; the next tick happens one interval from now",
+        "step": "advance a paused world by exactly one tick",
+    }
     for action in ("status", "pause", "resume", "step"):
-        operations.add_parser(action)
-    interval = operations.add_parser("interval")
-    interval.add_argument("seconds", type=float)
+        _command(operations, action, summaries[action])
+    interval = _command(
+        operations, "interval", "set how many seconds a running world waits between ticks"
+    )
+    interval.add_argument(
+        "seconds", type=float, help="seconds between ticks, from 0.01 to 86400 (one day)"
+    )
     return parser
 
 
