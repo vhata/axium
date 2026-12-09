@@ -9,43 +9,50 @@ docs_dir = ".cache/docs-source"
 site_dir = ".cache/site"
 extra_css = ["docs/assets/site.css"]
 nav = [
-  { "Start here" = "index.md" },
-  { "Players" = [
+  { "Start here" = [
+    { "Home" = "index.md" },
+    { "How Axium works" = "docs/CONCEPTS.md" },
+    { "What exists today" = "docs/STATUS.md" },
+  ] },
+  { "Play" = [
     { "Your first controller" = "docs/GETTING_STARTED.md" },
-    { "Player workflow and API" = "docs/PLAYER.md" },
+    { "Player commands and API" = "docs/PLAYER.md" },
     { "CLI and Python SDK" = "packages/client/README.md" },
-    { "Independent civilization example" = "civilization-starter/README.md" },
+    { "Starter civilization" = "civilization-starter/README.md" },
     { "Controller protocol" = "docs/CONTROLLERS.md" },
   ] },
-  { "Operators" = [
-    { "Install and run a world" = "docs/SERVER.md" },
-    { "Upgrade a civilization" = "docs/UPGRADING.md" },
-    { "Persistence and recovery" = "docs/PERSISTENCE.md" },
-  ] },
-  { "World mechanics" = [
-    { "Movement and geography" = "docs/SPATIAL.md" },
+  { "World rules" = [
+    { "Movement" = "docs/SPATIAL.md" },
     { "Cameras and fog of war" = "docs/SENSORS.md" },
     { "Resources and manufacturing" = "docs/RESOURCES.md" },
-    { "Radio and autonomy" = "docs/COMMUNICATIONS.md" },
-    { "Damage and recovery" = "docs/COMBAT.md" },
+    { "Radio" = "docs/COMMUNICATIONS.md" },
+    { "Damage and repair" = "docs/COMBAT.md" },
   ] },
-  { "Contributors" = [
+  { "Run a server" = [
+    { "Install and run a world" = "docs/SERVER.md" },
+    { "Upgrade from an older world" = "docs/UPGRADING.md" },
+  ] },
+  { "Contribute" = [
     { "Development setup" = "docs/DEVELOPMENT.md" },
     { "Architecture" = "docs/ARCHITECTURE.md" },
     { "Simulation kernel" = "docs/KERNEL.md" },
     { "Trusted rules" = "docs/RULES.md" },
+    { "Persistence internals" = "docs/PERSISTENCE.md" },
     { "Quality and review" = "docs/QUALITY.md" },
-    { "Documentation" = "docs/DOCUMENTATION.md" },
-    { "Decisions" = "docs/DECISIONS.md" },
-    { "Development history" = "docs/DEVELOPMENT_HISTORY.md" },
-    { "Combat design record" = "docs/specs/2026-12-06-combat-increment.md" },
+    { "Writing documentation" = "docs/DOCUMENTATION.md" },
   ] },
-  { "Vision and future work" = [
+  { "Direction" = [
     { "Vision" = "docs/VISION.md" },
     { "Game design" = "docs/DESIGN.md" },
-    { "Illustrative gameplay scenarios" = "docs/GAMEPLAY_SCENARIOS.md" },
+    { "Gameplay scenarios" = "docs/GAMEPLAY_SCENARIOS.md" },
     { "Roadmap" = "docs/ROADMAP.md" },
     { "Open questions" = "docs/OPEN_QUESTIONS.md" },
+  ] },
+  { "Project records" = [
+    { "Decision log" = "docs/DECISIONS.md" },
+    { "Development history" = "docs/DEVELOPMENT_HISTORY.md" },
+    { "Combat increment spec" = "docs/specs/2026-12-06-combat-increment.md" },
+    { "Documentation hosting" = "docs/records/DOCS_HOSTING.md" },
   ] },
 ]
 

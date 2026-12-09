@@ -1,67 +1,73 @@
 # Axium
 
-Axium is a persistent, programmable world in which players build autonomous civilizations, send expeditions into dangerous environments, and improve their systems through experimentation, discovery and invention.
+Axium is a game you play by writing programs. A server runs a small
+persistent world, and each unit in it is driven by a Python program you
+write. Your units keep working while you are away; you come back, look at
+what happened and improve the software. You can write that software
+yourself or with a coding agent.
 
-The player writes software (directly or with coding agents), rather than micromanaging units. The world continues independently of the player. Failure produces information, and both the player's software and civilization progress over time.
+It is an early prototype: one small world, played from the command line
+on your own machine. [What exists today](docs/STATUS.md) lists what is
+built and what is planned.
 
-**Status:** Milestone Zero, increment 0.9c. A durable single-world server
-supports authenticated home-base observations, immutable controller versions,
-physical local deployment and a persistent player engineering backlog. An
-independent JSON CLI/Python client and copyable civilization project let
-players change behavior without editing Axium. Tick scheduling, pause and
-restart preserve committed progress without downtime catch-up. Historical
-investigation and laboratory execution remain future work. Trusted
-subprocess execution is not a sandbox.
+## Try it
 
-Start with the [Axium guide](docs/index.md) and
-[Your first controller](docs/GETTING_STARTED.md) for a complete local
-installation and independent software deployment walkthrough.
+The documentation is published at **<https://axium.vhata.net/>**.
 
-See [Developing civilization software](docs/PLAYER.md) for the player API,
-CLI, SDK, artifact lifecycle and independent source workflow.
+1. [How Axium works](docs/CONCEPTS.md) explains the ideas in a few
+   minutes.
+2. [Your first controller](docs/GETTING_STARTED.md) walks through starting
+   a world, looking at it and deploying a program that builds a new unit.
 
-See [Running a persistent world](docs/SERVER.md) for local and Docker Compose
-setup, operational commands, persistent volumes and compatibility limits.
+To host a world for longer than the tutorial, see
+[Install and run a world](docs/SERVER.md).
 
-See [Upgrading a civilization](docs/UPGRADING.md) for the supported offline
-upgrade, preserved source history, exact software continuity and paused
-destination verification.
+Axium runs player programs with your user's permissions and has no
+sandbox. Run it locally with code you trust; see
+[Trust and safety](docs/CONCEPTS.md#trust-and-safety).
 
-## Run locally
+## Work on Axium
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 (the version used by CI). From the repository root:
+You need Python 3.12 and
+[uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17,
+on macOS or Linux. From the repository root:
 
 ```bash
-bash scripts/setup.sh
-uv run --no-sync python examples/clock.py
-uv run --no-sync python examples/entities.py
-uv run --no-sync python examples/grid.py
-uv run --no-sync python -m examples.controller_grid
-uv run --no-sync python -m examples.exploration_grid
-uv run --no-sync python -m examples.resource_grid
-uv run --no-sync python -m examples.communication_grid
-uv run --no-sync python -m examples.combat_grid
-uv run --no-sync python -m examples.persistence_grid
-bash scripts/check.sh
+bash scripts/setup.sh   # install the locked environment and this repo's git hooks
+bash scripts/check.sh   # format, lint, type-check, test and build everything
 ```
 
-Setup installs the locked development environment and repository hooks. The clock and entities examples demonstrate logical ticks and component-based actions. The grid example renders a seeded world with scripted movement conflicts. The controller example runs two independent instances of a standalone wandering program on macOS/Linux, continues after an intentional controller crash, then replays recorded accepted inputs without executing controllers; only the developer's terminal sees the full map. The exploration example compares matched blind and camera-equipped runs, separating developer, visible and remembered maps; see [Sensors](docs/SENSORS.md) for mechanics and reproducible results. The resource example compares prudent gathering with an expedition that ignores return energy, then demonstrates manufacturing and subsequent local deployment; see [Resources](docs/RESOURCES.md). The communication example compares a resilient return policy with waiting for contact in the same expedition, separating developer network diagnostics from the base's last-known telemetry; see [Communications](docs/COMMUNICATIONS.md). The combat example compares avoidance, incapacitation and destruction at a guarded deposit, with material recovery, repair and a separate lethal encounter; see [Combat](docs/COMBAT.md). The persistence example commits an active encounter, restarts in fresh processes, continues independent memories and verifies controller-free replay and failures on both sides of database commit; see [Persistence](docs/PERSISTENCE.md). The check script runs formatting, lint, strict type checking, product and workflow tests, and builds all seven packages.
+`setup.sh` sets this repository's `core.hooksPath` to `.githooks`. If you
+only want the dependencies, run `uv sync --locked --all-packages`
+instead.
 
-See [Development](docs/DEVELOPMENT.md) for the workspace layout, [Kernel](docs/KERNEL.md) for the transition contract, [Rules](docs/RULES.md) for entities and actions, [Spatial rules](docs/SPATIAL.md) for movement policy and [Controllers](docs/CONTROLLERS.md) for protocol, execution and memory semantics, and [Communications](docs/COMMUNICATIONS.md) for radio and disconnected autonomy.
+The `examples/` directory has small programs that show one mechanic each.
+Run them from the repository root after setup:
 
-## Start here
+| Command | Shows |
+| --- | --- |
+| `uv run --no-sync python examples/clock.py` | Ticks and the simulation kernel |
+| `uv run --no-sync python examples/entities.py` | Entities, components and actions |
+| `uv run --no-sync python examples/grid.py` | A grid world with movement conflicts |
+| `uv run --no-sync python -m examples.controller_grid` | Controllers running as separate programs |
+| `uv run --no-sync python -m examples.exploration_grid` | Exploring with and without a camera |
+| `uv run --no-sync python -m examples.resource_grid` | Gathering, energy and manufacturing |
+| `uv run --no-sync python -m examples.communication_grid` | Radio and losing contact |
+| `uv run --no-sync python -m examples.combat_grid` | Damage, recovery and repair |
+| `uv run --no-sync python -m examples.persistence_grid` | Saving a world and restarting it |
 
-[Public documentation](https://axium.vhata.net/) provides player, operator
-and contributor navigation.
+If a command fails with `No module named ...` or `Failed to spawn`, the
+environment is out of date: run `uv sync --locked --all-packages` again.
 
-- [Vision](docs/VISION.md): the experience we want to create.
-- [Design](docs/DESIGN.md): agreed mechanics and proposed refinements.
-- [Gameplay scenarios](docs/GAMEPLAY_SCENARIOS.md): illustrative player experiences and design tests.
-- [Architecture](docs/ARCHITECTURE.md): ratified engineering direction.
-- [Decisions](docs/DECISIONS.md): decision log and rationale.
-- [Roadmap](docs/ROADMAP.md): First Contact, our first playable milestone.
-- [Development history](docs/DEVELOPMENT_HISTORY.md): milestone acceptance context.
-- [Open questions](docs/OPEN_QUESTIONS.md): unresolved choices and future possibilities.
-- [Agent instructions](AGENTS.md): how coding agents should work on Axium.
+Where to read next:
 
-The name Axium refers to the persistent world; its use as the game's public title is provisional. Other working terminology includes Obelisk, Gates, Expeditions, Laboratory and First Contact.
+- [Development setup](docs/DEVELOPMENT.md) and [Architecture](docs/ARCHITECTURE.md)
+  for the code layout.
+- [Vision](docs/VISION.md), [Game design](docs/DESIGN.md) and
+  [Roadmap](docs/ROADMAP.md) for where the game is going.
+- [Decisions](docs/DECISIONS.md) and
+  [Development history](docs/DEVELOPMENT_HISTORY.md) for why things are
+  the way they are.
+- [AGENTS.md](AGENTS.md) for coding agents working in this repository.
+
+Axium is released under the [MIT licence](LICENSE).
