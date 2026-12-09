@@ -10,6 +10,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from axium_persistence import PersistenceError, Store, hash_session, hash_snapshot
 from axium_rules.combat import make_registry
 from axium_server.ownership import WorldInUse, WorldLease
@@ -33,6 +35,13 @@ def _parser() -> argparse.ArgumentParser:
         "inspect", help="offline trusted diagnostics; refuses a running world's ownership lease"
     )
     inspect.add_argument("--data-dir", required=True, type=Path)
+    upgrade = commands.add_parser(
+        "upgrade", help="import a verified source handoff into a new directory"
+    )
+    upgrade.add_argument("--bundle", required=True, type=Path)
+    upgrade.add_argument("--data-dir", required=True, type=Path)
+    validate = commands.add_parser("validate", help="offline complete civilization validation")
+    validate.add_argument("--data-dir", required=True, type=Path)
     return parser
 
 
@@ -79,6 +88,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 timeout_graceful_shutdown=30,
                 access_log=False,
             )
+        elif args.command == "upgrade":
+            from axium_server.upgrade import migrate
+
+            print(json.dumps(migrate(args.bundle, args.data_dir), sort_keys=True))
+        elif args.command == "validate":
+            from axium_server.upgrade import validate_world
+
+            directory = args.data_dir.resolve()
+            with WorldLease(directory):
+                print(json.dumps(validate_world(directory), sort_keys=True))
         else:
             data_dir = args.data_dir.resolve()
             with (
@@ -97,6 +116,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                         sort_keys=True,
                     )
                 )
+    except ValidationError:
+        print("axium-server: invalid civilization metadata", file=sys.stderr)
+        return 1
     except (OSError, ValueError, PersistenceError, sqlite3.Error, WorldInUse) as error:
         print(f"axium-server: {error}", file=sys.stderr)
         return 1

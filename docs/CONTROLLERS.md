@@ -65,8 +65,11 @@ An incompatible response is `malformed_output`: no actions, old memory
 retained, and other instances continue. Snapshots require their original
 ruleset version (`grid-v3`, `resource-v1`, `radio-v1` or `combat-v1`
 for the current examples). Durable sessions use explicit versioned records and exact implementation
-checks. Cross-version replay and durable migration are not implemented; compatibility policies for deployed civilizations remain
-in [Docket](../TODO.md#needs-triage).
+checks. The supported [world migration](UPGRADING.md) preserves protocol 5,
+controller bytes and exact private memory between explicitly supported
+implementations. Cross-protocol continuation and cross-version historical
+action replay remain unsupported; broader compatibility work remains in
+[Docket](../TODO.md#needs-triage).
 
 The transport is UTF-8 JSON over stdin/stdout, one new subprocess per request.
 The host writes one JSON object and closes stdin. The controller must write
@@ -280,6 +283,10 @@ Managed execution uses the supported Python interpreter with `-I -S` and a
 verified artifact file. Ordinary restarts keep that file and its identity;
 editing a working source file cannot silently update deployed software.
 The durable Store also verifies executable/script pins before continuation.
+The explicit upgrade path retains original bindings and adds verified new
+absolute paths; it never silently selects a different script version or
+transforms memory. Its initial runtime policy requires the same Python build
+and executable bytes. An unsupported deployment causes migration to fail.
 This support covers standalone scripts, not arbitrary dependency/resource
 closures or a hermetic runtime. Protocol 5 remains language-neutral; the
 managed artifact format does not change its wire messages.

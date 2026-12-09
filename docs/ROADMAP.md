@@ -161,9 +161,14 @@ The seventh criterion is subjective and essential; the others do not guarantee a
 
 After 0.9c, begin experimental play with an independent civilization
 repository and a disposable self-hosted world. The remaining First
-Contact work still includes 0.9d, 0.9e and 0.10. Prioritize an explicit
-durable-world upgrade policy before investing in irreplaceable progress;
-do not bypass compatibility checks to preserve a world.
+Contact work still includes 0.9d, 0.9e and 0.10. The explicit
+[durable-world upgrade procedure](UPGRADING.md) now supports one verified
+schema-2-to-schema-3 path before long-lived civilization use. It preserves
+progress through an implementation boundary with unchanged gameplay and
+controller contracts; it is not a promise that arbitrary future versions can
+open old worlds. Retain original runtimes/backups and require another explicit
+supported path for subsequent changes. General protocol evolution, storage
+growth measurement and fast recovery remain separate Docket concerns.
 
 The searchable documentation build now uses the repository's canonical
 Markdown and versioned diagrams, with a first-controller tutorial and

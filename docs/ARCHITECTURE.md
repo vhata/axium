@@ -116,7 +116,7 @@ SQLite and controller execution never occupy the HTTP event loop. Lifetime
 local filesystem leases exclude competing schedulers while Store stale-head
 checks continue to protect the durable mutation boundary.
 
-Schema 2 gives every tick or deployment activation a durable revision.
+Schema 3 gives every tick, deployment activation or migration boundary a durable revision.
 Management revisions atomically replace deployments/memory at the current
 logical tick without executing controllers or advancing world/RNG/messages.
 Durable operation receipts make unchanged deployment retries safe. The
@@ -131,6 +131,34 @@ controller continuation and diagnostics, message state and any scheduled
 checkpoint. Recovery verifies hashes and replays accepted inputs without
 controller subprocesses. Version labels, source implementation identity,
 protocol and artifact identity are distinct compatibility checks.
+
+### Explicit implementation epochs
+
+A persistent civilization crosses a supported implementation change through
+an offline copy-and-verify migration. The original implementation verifies its
+committed session; the target validates a versioned handoff and creates a
+separate origin with durable provenance. This small epoch boundary preserves
+the source civilization identity and committed tick while starting a new
+implementation-bound journal. It consumes one revision and changes no gameplay
+state. Old actions remain unmodified and are never replayed under new rules.
+
+The initial path accepts one pinned schema-2 source to schema 3 with unchanged
+engine/rules/protocol/runtime source and the same Python identity/executable.
+It preserves historical pins, operation receipts and home-manufactured
+ownership alongside the complete session and player metadata. Explicitly
+relocated controller paths receive verified bindings; exact memory and source
+bytes survive. The destination starts paused. See the
+[boundary contract and diagrams](PERSISTENCE.md#migration-boundary-and-continuity)
+and [operator flow](UPGRADING.md).
+
+This representation separates three claims: source-runtime replay, verified
+migration evidence/state, and target-runtime replay of the new segment.
+Retained source databases and images support the first claim; hashes and
+closed converters support the second. A historical runtime registry or
+arbitrary migration loader would add scope without improving this first
+unchanged-gameplay conversion. Full replay across implementations, repeated
+future upgrade paths, compaction and player historical investigation remain
+explicitly separate work.
 
 The Obelisk is a distinct player-facing archive, not a substitute for operational server backups or a database restore. Its snapshot contents and recovery semantics are gameplay decisions.
 

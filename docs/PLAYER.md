@@ -131,9 +131,11 @@ standard-library programs are supported. Syntax checking does not establish
 protocol correctness, successful imports or safe behavior. There is no
 dependency installer, multi-file package format or hermetic standard-library
 capture. Preserve the exact implementation, interpreter, standard library,
-artifact bytes and managed paths when retaining a civilization. Strict
-compatibility remains enforced; installing a newer Axium image is not a
-world migration.
+artifact bytes and managed paths for ordinary restart or source recovery.
+The explicit [operator upgrade](UPGRADING.md) can relocate managed paths
+between its supported installations while retaining exact bytes, memory and
+historical identity bindings. Strict compatibility remains enforced;
+installing a newer Axium image alone is not a world migration.
 
 ### From editable source to deployed software
 
@@ -150,6 +152,27 @@ The two arrows into Unit A represent alternatives over time, not concurrent
 deployments. Publishing is not installing: an expedition outside physical
 servicing reach cannot receive magical software updates. A rollback selects
 an earlier software artifact, not an earlier world state.
+
+## Civilization upgrades and player continuity
+
+A supported [operator upgrade](UPGRADING.md) preserves the civilization's tick,
+active private memories, published versions and engineering backlog. The
+source and destination have separate databases; the destination begins paused.
+The operator resumes it only after complete validation. Controller source
+repositories and the ordinary publish/deploy workflow stay independent.
+
+Initial installations, acknowledged deployment receipts and verified
+home-manufactured ownership survive the history boundary, including knowledge
+of retired installations. An unchanged old operation ID still returns its
+original receipt before checking current target eligibility; conflicting
+intent remains a conflict. The upgrade neither resets memory nor makes an
+old identity/version available for different software bytes.
+
+Local servicing still requires current legitimate visibility, ownership and
+physical reach. Preserved ownership is internal provenance, not a player
+endpoint listing hidden or remote units. The operator archive contains private
+authoritative state and is not a player history feature. Historical player
+investigation remains increment 0.9d.
 
 ## Local servicing and memory
 

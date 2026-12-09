@@ -171,6 +171,9 @@ class Coordinator:
 
     def _open(self) -> None:
         self._store = Store.open(self._database, make_registry())
+        from axium_server.upgrade import verify_retained_upgrade
+
+        verify_retained_upgrade(self._data_dir, self._store)
         self._publish(committed_tick=self._store.session.snapshot.world.tick)
         self._settings = SettingsStore(self._database)
         self._metadata = PlayerStore(self._data_dir)

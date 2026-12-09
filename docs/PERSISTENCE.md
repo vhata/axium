@@ -83,16 +83,18 @@ made controller-callable by serialization.
 
 ## SQLite schema and checkpoint policy
 
-Schema version 2 uses three authoritative SQLite `STRICT` tables.
-`PRAGMA user_version` and `config.schema_version` are both 2; the durable
-JSON format remains version 1. A store contains one session, whose initial
-checkpoint can start at any valid committed tick. Its origin revision is
-always zero; history before that origin is not claimed.
+Schema version 3 uses three authoritative SQLite `STRICT` tables.
+`PRAGMA user_version` and `config.schema_version` are both 3; the durable
+JSON format remains version 1. A store contains one implementation segment,
+whose initial checkpoint can start at a valid committed tick. A fresh store
+starts at revision zero. A supported migration starts at the source head
+revision plus one, without advancing the tick; its origin explicitly binds
+source provenance and inherited continuity.
 
 | Table | Columns and role |
 | --- | --- |
-| `metadata` | Singleton `id=1`; canonical `config`, `origin_hash`, `head_tick`, `head_hash`, `head_revision`. Configuration names schema/format, rules/protocol, implementation, origin tick and checkpoint cadence. |
-| `checkpoints` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. Payload contains `version`, `revision`, complete `session` and active `artifacts`. |
+| `metadata` | Singleton `id=1`; canonical `config`, `origin_hash`, `head_tick`, `head_hash`, `head_revision`. Configuration names schema/format, rules/protocol, implementation, origin tick/revision, migration provenance or null, and checkpoint cadence. |
+| `checkpoints` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. Payload contains `version`, `revision`, complete `session` and `artifacts`; the origin additionally contains inherited `continuity`. |
 | `journal` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. One row per successful new tick or management operation; hashes link every revision to its predecessor or the configuration-bound origin root. |
 
 Revisions are contiguous after the origin. A tick advances both revision
@@ -127,7 +129,10 @@ the last journal hash. Checkpoint hashes cover only their own payloads.
 Binding configuration into the root detects changes to immutable cadence
 and compatibility metadata as well as checkpoint corruption.
 
-Creation always stores a revision-zero origin checkpoint. The default cadence
+Creation always stores an origin checkpoint at `config.origin_revision`.
+The origin includes all historical artifact bindings and operation receipts
+in `continuity`; fresh worlds have only their active pins and no receipts.
+Later checkpoints contain the active pins for that revision. The default cadence
 is every five logical ticks relative to the origin tick; callers may supply
 a positive `checkpoint_interval` on creation and request an additional
 checkpoint with `advance(checkpoint=True)`. Each checkpoint is part of its
@@ -138,9 +143,11 @@ cadence, exact expected revision set and each checkpoint's logical tick.
 
 All checkpoints and journal rows are retained. There is no automatic
 compaction, age-based deletion or truncation. Opening currently replays from
-the origin and compares every retained checkpoint against verified state,
-then checks the durable head's revision, tick and hash. Operation receipts
-are reconstructed from verified management records. Recovery uses a SQLite
+the current segment's origin and compares every retained checkpoint against
+verified state, then checks the durable head's revision, tick and hash.
+Operation receipts combine verified inherited continuity and new management
+records. Older source history remains in the migration archive and is not
+replayed under this implementation. Recovery uses a SQLite
 read transaction for a consistent history. This conservative verification costs time proportional
 to retained history; periodic checkpoints are complete recovery values, not
 an implemented fast-start or permission to discard earlier records.
@@ -151,7 +158,9 @@ permissions and refuses to replace any existing file, including an empty one.
 `Store.open` requires an existing database and never creates one for a typo.
 A failed initial creation can leave an empty/incomplete file; it is not a
 recoverable session and must be handled explicitly by the operator. No
-migration or automatic repair rewrites damaged history.
+automatic repair rewrites damaged history. Explicit migration creates a
+separate destination; `.upgrade-incomplete` prevents ordinary Store opening
+until complete civilization validation and activation succeed.
 
 The server adds its own operational settings and player-management metadata
 tables during explicit world initialization. These retain pause, interval,
@@ -206,14 +215,98 @@ source release differences, not host tampering or runtime monkeypatching.
 The trusted installed code must remain unchanged during a process lifetime.
 
 Unsupported schema, format, protocol, RNG or implementation versions fail
-explicitly. No automatic migration, downgrade, guessed conversion or partial
-best-effort recovery occurs. A schema-1 database is rejected without being
-rewritten. Retaining a civilization across development versions requires
-preserving its original implementation, Python runtime and pinned software
-artifacts; changing a container image does not establish compatibility.
-Future migration tooling must preserve an auditable source history and
-establish its own verification. Full historical migrations and
-cross-implementation compatibility remain deferred.
+explicitly. Ordinary opening accepts only the exact current implementation;
+schema-1 and schema-2 databases are rejected without being rewritten. The
+explicit `schema2-to-epoch1` migration accepts one pinned source implementation
+through its original-runtime exporter. It does not relax ordinary recovery
+or authorize an arbitrary target to mutate old history. See the
+[operator walkthrough](UPGRADING.md) for the supported combination and backup
+requirements. No automatic migration, downgrade or best-effort recovery occurs.
+
+## Upgrade compatibility policy
+
+Compatibility is an explicit reviewed path, not a promise inferred from an
+unchanged ruleset label. The first migration changes storage/server
+implementation while requiring unchanged gameplay and controller contracts.
+
+| Change | Ordinary recovery and upgrade implications |
+| --- | --- |
+| Documentation only | Does not change the package-source fingerprints. Existing compatible installations can recover normally; a different Git commit alone does not require migration. |
+| Server or non-gameplay implementation code | Server player-policy and core implementation fingerprints remain strict. Even a harmless source edit may require a declared supported migration; operators cannot override the check. The initial path supports the pinned schema-2 source to this schema-3 target. |
+| Durable storage schema or canonical encoding | Requires a versioned decoder/converter and validated boundary. This path changes schema 2 to 3 while retaining JSON format 1; it does not convert another encoding. |
+| Rules or components | Gameplay/component payloads, transitions and observations need explicit state transformations and acceptance evidence. The initial path requires byte-identical engine/rules source and preserves the complete snapshot. It cannot reinterpret old actions. |
+| Controller protocol | The initial path requires unchanged protocol 5 and protocol/runtime source. Cross-protocol negotiation and memory conversion remain unsupported. |
+| Python interpreter/runtime | Full Python identity and executable bytes must match; different builds are rejected. Preserve the standard library and dependency environment operationally. These checks are not hermetic environment capture. |
+| Artifact packaging | Exact standalone managed Python bytes, identity/version/schema and historical pins survive. Only interpreter/script path relocation is supported. Multi-file packages, dependency closures, extra argv and cross-language continuation need another explicit path. |
+
+A future gameplay-changing migration must declare the exact state changes,
+validate them and retain both original and resulting evidence. There is no
+arbitrary migration-code loader. General protocol evolution, historical
+runtime orchestration, fast recovery, compaction and storage-growth work
+remain separate Docket concerns.
+
+## Migration boundary and continuity
+
+An **epoch** here is one implementation segment with an explicit origin, not a
+historical runtime framework. The source implementation verifies its complete
+committed session before export. The target validates the supported handoff
+and archived records, then establishes a new origin containing that session
+with explicitly relocated controller commands. Neither export nor import
+invokes controllers or advances logical time.
+
+The target origin binds the versioned migration name, original origin/head
+hashes, source implementation identities, source tick/revision and state
+hashes, plus the archive and handoff hashes. The original `origin_hash` in
+this provenance is the civilization's stable origin identity. The target
+has its own configuration-bound origin hash; it does not overwrite the source
+root to pretend that the implementation stayed unchanged.
+
+| State group | Boundary treatment |
+| --- | --- |
+| World and time | Preserve tick, seed, RNG state/cache, terrain, entity IDs/allocator, components, integrity/wreckage, resource balances and pending/received messages exactly; require the same complete snapshot hash. |
+| Controller continuation | Preserve active entity/software labels, exact private memory JSON and previous events/outcomes. Relocate only managed interpreter/script paths; verify all old content hashes and target executable bytes. |
+| Historical software | Retain original pins and add verified destination-path pins for every historical version, including removed/retired deployments. Preserve the entire immutable catalog and artifact files, including publication orphans. |
+| Retries and knowledge | Inherit original operation IDs, normalized requests, hashes, results, revisions and ticks; reject duplicate/conflicting IDs across the boundary. Preserve initial installation knowledge and retired installation receipts. |
+| Ownership and player metadata | Preserve home and original ownership provenance; seed destination ownership with the source's verified home-manufactured IDs. Preserve backlog entries and timestamps without introducing a global player roster. |
+| Operations | Preserve interval and credential. Record original pause/interruption preferences in the handoff, but initialize destination paused with no active-operation marker. |
+| Historical authority | Retain the complete source bundle under `history/schema2/`, including unmodified source SQLite, implementation-bound records, artifacts and credential. It remains privileged evidence. |
+
+The origin checkpoint's `continuity` has `artifacts` and `operations` fields.
+Inherited operations retain their original revision/tick wrappers and canonical
+operation payloads. Recovery loads these before reading the new journal, so
+old IDs cannot become reusable. Ordinary writes still enforce historical
+pins, owner freshness and transactional publication.
+
+```mermaid
+flowchart TD
+  O[Original implementation] -->|Verify original history| S[(Preserved source world)]
+  S -->|Exclusive offline export| H[Versioned private handoff]
+  H -->|Validate supported conversion| T[Target implementation]
+  T --> N[(Paused destination origin)]
+  H --> A[Retained original archive]
+  A -->|Hashes and continuity evidence| N
+  N -->|Explicit resume| J[New target journal]
+```
+
+The source replay and target conversion run in separate processes or
+installations. The archive arrow means retained evidence, not old actions
+executed by the target. Complete server validation and startup also check the
+retained archive and its relationship to the migrated origin.
+
+```mermaid
+flowchart LR
+  A["Source head: revision R, tick T"] --> B["Migration origin: revision R+1, tick T"]
+  B --> C["Management: revision R+2, tick T"]
+  C --> D["Next tick: revision R+3, tick T+1"]
+```
+
+These are illustrative revision positions. Migration consumes one durable
+revision while preserving time; old receipt revisions stay unambiguous.
+Checkpoint cadence in the new segment remains relative to its origin tick.
+Target replay verifies only this segment. Repeating old gameplay replay
+requires the retained original runtime and source, as distinguished in
+[historical verification](UPGRADING.md#what-historical-verification-establishes).
+The handoff's corruption checks are not signatures against a malicious host.
 
 ## Transaction boundary
 
@@ -337,8 +430,11 @@ termination on both sides of management commit.
 consistent read transaction and returns the retained journal's `TickEvent`
 values. It does not expose events before the store's origin or synthesize
 events for management commits. The server can use these trusted events to
-reconstruct manufacturing provenance on startup, then consume newly committed
-`Turn.result.events` during live operation.
+extend the ownership seed with manufacturing provenance from this segment on
+startup, then consume newly committed `Turn.result.events` during live
+operation. A migrated server preserves earlier manufactured ownership in its
+validated player configuration; it does not need old events replayed by new
+rules to rediscover those units.
 
 This method repeats full recovery work and is intentionally an internal
 startup tool. Its cost grows with retained history. Its authoritative events
@@ -365,7 +461,8 @@ replacement roster before committing it. Reusing a known
 identity/version/argv with changed bytes is rejected even if its former
 deployment was removed or retired. The historical binding includes the full
 argv; the Store does not globally reserve a label pair across every possible
-command.
+command. A supported migration preserves those original bindings and adds
+verified relocated bindings, including for versions no longer active.
 
 The server's retained software catalog adds the management-facing rule:
 one identity/version pair names one script content hash and memory schema.
