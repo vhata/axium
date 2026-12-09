@@ -173,7 +173,7 @@ growth measurement and fast recovery remain separate Docket concerns.
 The searchable documentation build now uses the repository's canonical
 Markdown and versioned diagrams, with a first-controller tutorial and
 player, operator and contributor paths. See
-[Documentation strategy](DOCUMENTATION.md) for local build and preview.
+[Writing documentation](DOCUMENTATION.md) for local build and preview.
 Documentation CI validates pull requests and main; GitHub Pages publishes
 validated main builds at `https://axium.vhata.net/`. Keep the site and examples current as mechanics change.
 

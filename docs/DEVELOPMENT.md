@@ -32,7 +32,7 @@ Dependency changes use `uv add --dev <tool>` or `uv add --package axium-engine <
 ## Documentation preview
 
 The optional static site uses the pinned `docs` dependency group. See
-[Documentation](DOCUMENTATION.md#build-and-preview-the-documentation) for
+[Documentation](DOCUMENTATION.md#build-and-preview-the-site) for
 local build, preview, source mapping and validation commands. These commands
 do not alter the product gates or publish a site.
 
