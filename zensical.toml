@@ -89,3 +89,11 @@ pymdownx.highlight = {}
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]
+
+[project.plugins.social]
+cache = false
+log = false
+cache_dir = ".cache/docs-social"
+cards_layout = "default"
+cards_layout_dir = ".cache/docs-social-layouts"
+cards_layout_options = { background_color = "#10212b", color = "#effcf9", font_family = "Roboto" }

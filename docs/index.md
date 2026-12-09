@@ -1,3 +1,7 @@
+---
+title: A world run by your software
+---
+
 # A world run by your software
 
 Axium is a persistent, programmable world. You write the software that

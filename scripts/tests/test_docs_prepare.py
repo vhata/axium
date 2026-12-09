@@ -6,17 +6,23 @@ import argparse
 import hashlib
 import io
 import json
+import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from scripts.docs_prepare import (
+    SOCIAL_CACHE,
+    SOCIAL_FONTS,
+    SOCIAL_LAYOUTS,
     STAGING,
     check_output,
     prepare,
     prepare_configuration,
+    prepare_social_fonts,
     preview_address,
     rewrite_markdown,
     rewrite_url,
@@ -39,7 +45,8 @@ class DocumentationProjectionTests(unittest.TestCase):
         self.write("civilization-starter/README.md", "# Starter\n")
         self.write(
             "zensical.toml",
-            '[project]\nsite_name="Test"\ndocs_dir=".cache/docs-source"\nsite_dir=".cache/site"\n',
+            '[project]\nsite_name="Test"\nsite_url="https://example.test/"\n'
+            'docs_dir=".cache/docs-source"\nsite_dir=".cache/site"\n',
         )
         self.write("scripts/docs-assets.json", '{"assets": []}')
 
@@ -246,7 +253,7 @@ class DocumentationProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "canonical source"):
             check_output(self.root)
 
-    def test_complete_pages_require_canonical_edits_and_search_index(self) -> None:
+    def complete_output(self) -> None:
         outputs = {
             "index.html": "docs/index.md",
             "docs/RULES/index.html": "docs/RULES.md",
@@ -254,10 +261,46 @@ class DocumentationProjectionTests(unittest.TestCase):
             "civilization-starter/index.html": "civilization-starter/README.md",
         }
         for output, source in outputs.items():
+            metadata = {
+                "og:type": "website",
+                "og:title": "Title",
+                "og:description": "Description",
+                "og:url": "https://example.test/" + output.removesuffix("index.html"),
+                "og:image": "https://example.test/assets/card.png",
+                "og:image:type": "image/png",
+                "og:image:width": "1200",
+                "og:image:height": "630",
+                "twitter:card": "summary_large_image",
+                "twitter:title": "Title",
+                "twitter:description": "Description",
+                "twitter:image": "https://example.test/assets/card.png",
+            }
             self.write(
                 f".cache/site/{output}",
-                f'<a rel="edit" href="https://github.com/vhata/axium/edit/main/{source}">Edit</a>',
+                f'<a rel="edit" href="https://github.com/vhata/axium/edit/main/{source}">Edit</a>'
+                + "".join(
+                    f'<meta property="{key}" content="{value}">' for key, value in metadata.items()
+                ),
             )
+
+        # A real, minimal RGB PNG; no image-library dependency in workflow tests.
+        def chunk(kind: bytes, data: bytes) -> bytes:
+            return (
+                struct.pack(">I", len(data))
+                + kind
+                + data
+                + struct.pack(">I", zlib.crc32(kind + data))
+            )
+
+        png = b"\x89PNG\r\n\x1a\n" + chunk(
+            b"IHDR", struct.pack(">IIBBBBB", 1200, 630, 8, 2, 0, 0, 0)
+        )
+        png += chunk(b"IDAT", zlib.compress(bytes(3601) * 630)) + chunk(b"IEND", b"")
+        self.write(".cache/site/assets/card.png", "")
+        (self.root / ".cache/site/assets/card.png").write_bytes(png)
+
+    def test_complete_pages_require_canonical_edits_and_search_index(self) -> None:
+        self.complete_output()
         with self.assertRaisesRegex(ValueError, "search index"):
             check_output(self.root)
         self.write(".cache/site/search.json", "{}")
@@ -269,6 +312,107 @@ class DocumentationProjectionTests(unittest.TestCase):
         self.write(f".cache/site/{destination}", "changed published artifact")
         with self.assertRaisesRegex(ValueError, "asset mismatch"):
             check_output(self.root)
+
+    def test_social_output_rejects_missing_tags_wrong_urls_and_bad_images(self) -> None:
+        self.complete_output()
+        self.write(".cache/site/search.json", "{}")
+        page = self.root / ".cache/site/index.html"
+        original = page.read_text()
+        for before, after, error in (
+            ('property="og:image"', 'property="unused"', "missing or duplicate"),
+            (
+                'content="https://example.test/"',
+                'content="https://example.test/axium/"',
+                "invalid social",
+            ),
+            ("https://example.test/assets/card.png", "https://other.test/card.png", "public HTTPS"),
+            ("assets/card.png", "assets/missing.png", "missing social preview"),
+            ('content="1200"', 'content="1"', "1200 by 630"),
+        ):
+            with self.subTest(error=error):
+                page.write_text(original.replace(before, after))
+                with self.assertRaisesRegex(ValueError, error):
+                    check_output(self.root)
+        page.write_text(original)
+        image = self.root / ".cache/site/assets/card.png"
+        png = image.read_bytes()
+        for invalid in (b"not a PNG", png[:24], png[:-12], png[:45] + b"bad" + png[48:]):
+            with self.subTest(length=len(invalid)):
+                image.write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, "not a complete"):
+                    check_output(self.root)
+
+    def test_page_social_overrides_cannot_escape_pinned_inputs(self) -> None:
+        for front in (
+            "social: {cards_layout_options: {font_family: Inter}}",
+            '"social": {cards_layout: other}',
+            "defaults: &settings {social: {cards_layout: other}}\n<<: *settings",
+        ):
+            with self.subTest(front=front):
+                self.write("docs/index.md", "---\n" + front + "\n---\n# Home\n")
+                with self.assertRaisesRegex(ValueError, "social overrides"):
+                    prepare(self.root)
+
+    def test_social_configuration_rejects_custom_layouts_and_unpinned_options(self) -> None:
+        config = self.root / "zensical.toml"
+        original = config.read_text()
+        social = (
+            "[project.plugins.social]\ncache=false\nlog=false\n"
+            'cache_dir=".cache/docs-social"\ncards_layout="default"\n'
+            'cards_layout_dir=".cache/docs-social-layouts"\n'
+            '[project.plugins.social.cards_layout_options]\nfont_family="Roboto"\n'
+        )
+        for invalid in (
+            social.replace('cards_layout="default"', 'cards_layout="other"'),
+            social.replace('font_family="Roboto"', 'font_family="Inter"'),
+            social + 'background_image="https://example.test/floating.png"\n',
+        ):
+            config.write_text(original + invalid)
+            with self.assertRaisesRegex(ValueError, "pinned Roboto"):
+                prepare_configuration(self.root)
+        config.write_text(original + social)
+        self.write(str(SOCIAL_LAYOUTS / "default.yml"), "custom layout")
+        with patch("scripts.docs_prepare.prepare_social_fonts"):
+            with self.assertRaisesRegex(ValueError, "custom social layouts"):
+                prepare_configuration(self.root)
+
+    def test_named_social_instances_cannot_bypass_pinned_renderer(self) -> None:
+        with (self.root / "zensical.toml").open("a") as stream:
+            stream.write(
+                "[project.plugins.social]\nenabled=false\n"
+                '[project.plugins."social/unpinned".cards_layout_options]\nfont_family="Inter"\n'
+            )
+        with self.assertRaisesRegex(ValueError, "additional social renderer"):
+            prepare_configuration(self.root)
+
+    def test_social_font_cache_requires_exact_pinned_files(self) -> None:
+        assets = []
+        for name in sorted(SOCIAL_FONTS):
+            data = name.encode()
+            destination = f"docs/assets/vendor/{name}"
+            self.write(str(STAGING / destination), name)
+            assets.append(
+                {
+                    "url": f"https://example.test/{name}",
+                    "destination": destination,
+                    "size": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                }
+            )
+        self.write("scripts/docs-assets.json", json.dumps({"assets": assets}))
+        prepare_social_fonts(self.root)
+        family = self.root / SOCIAL_CACHE / "fonts/Roboto"
+        self.assertEqual({path.name for path in family.iterdir()}, SOCIAL_FONTS)
+        # The font cache is outside Zensical's independently cleaned directory.
+        self.assertNotIn(self.root / ".cache/.cache", family.parents)
+        extra = family / "unreviewed.ttf"
+        extra.write_bytes(b"extra")
+        with self.assertRaisesRegex(ValueError, "unexpected social font"):
+            prepare_social_fonts(self.root)
+        extra.unlink()
+        (family / "Roboto-Bold.ttf").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "asset mismatch"):
+            prepare_social_fonts(self.root)
 
     def test_preview_only_accepts_loopback_with_a_valid_port(self) -> None:
         for address in ("127.0.0.1:8001", "localhost:8010", "[::1]:8001"):

@@ -16,21 +16,28 @@ import os
 import posixpath
 import re
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import tomllib
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 from urllib.request import urlopen
+
+import yaml  # type: ignore[import-untyped]
 
 REPOSITORY = "https://github.com/vhata/axium"
 SOURCE_REF = "main"
 STAGING = Path(".cache/docs-source")
 BUILD_CONFIG = Path(".cache/zensical.yml")
+SOCIAL_CACHE = Path(".cache/docs-social")
+SOCIAL_LAYOUTS = Path(".cache/docs-social-layouts")
+SOCIAL_FONTS = {"Roboto-Regular.ttf", "Roboto-Bold.ttf"}
 MARKER = ".axium-docs-generated.json"
 EXTRA_PAGES = ("packages/client/README.md", "civilization-starter/README.md")
 ASSET_SUFFIXES = {".css", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
@@ -210,6 +217,23 @@ def link_spans(text: str) -> Iterator[tuple[int, int, bool]]:
 
 
 def rewrite_markdown(text: str, source: str, sources: dict[str, str], root: Path) -> str:
+    text = text.removeprefix("\ufeff")
+    if text.startswith("---\n"):
+        front = re.match(r"---\n(.*?)\n---(?:\n|$)", text, flags=re.DOTALL)
+        if front is None:
+            raise ValueError(f"{source}: unclosed Markdown frontmatter")
+        try:
+            frontmatter = yaml.safe_load(front[1]) or {}
+        except yaml.YAMLError as error:
+            raise ValueError(f"{source}: invalid Markdown frontmatter") from error
+        if not isinstance(frontmatter, dict):
+            raise ValueError(f"{source}: frontmatter must be a mapping")
+        if "social" in frontmatter:
+            raise ValueError(
+                f"{source}: page-level social overrides bypass pinned rendering inputs"
+            )
+        if "edit_url" in frontmatter:
+            raise ValueError(f"{source}: edit_url is managed by documentation preparation")
     replacements = []
     for start, end, is_html in link_spans(text):
         original = html.unescape(text[start:end]) if is_html else text[start:end]
@@ -223,8 +247,6 @@ def rewrite_markdown(text: str, source: str, sources: dict[str, str], root: Path
     edit_url = f"{REPOSITORY}/edit/{SOURCE_REF}/{quote(source, safe='/._-~')}"
     metadata = f"edit_url: {json.dumps(edit_url)}\n"
     if text.startswith("---\n"):
-        if re.search(r"^edit_url\s*:", text.split("\n---", 1)[0], flags=re.MULTILINE):
-            raise ValueError(f"{source}: edit_url is managed by documentation preparation")
         return "---\n" + metadata + text[4:]
     return "---\n" + metadata + "---\n\n" + text
 
@@ -322,6 +344,31 @@ def prepare_configuration(root: Path) -> Path:
         for path in directory.rglob("*"):
             checked_path(root, path.relative_to(root))
         theme["custom_dir"] = "../docs/theme"
+    plugins = project.get("plugins", {})
+    if any(name.startswith("social/") for name in plugins):
+        raise ValueError("additional social renderer instances bypass pinned rendering inputs")
+    social = plugins.get("social")
+    if social is not None:
+        if (
+            social.get("cache_dir") != SOCIAL_CACHE.as_posix()
+            or social.get("cards_layout") != "default"
+            or social.get("cards_layout_dir") != SOCIAL_LAYOUTS.as_posix()
+            or social.get("cards_layout_options", {}).get("font_family") != "Roboto"
+            or social.get("cards_layout_options", {}).keys()
+            - {"font_family", "color", "background_color"}
+            or social.get("cache") is not False
+            or social.get("log") is not False
+            or social.get("enabled", True) is not True
+            or social.get("cards", True) is not True
+        ):
+            raise ValueError("social cards require the pinned Roboto cache and fatal render errors")
+        prepare_social_fonts(root)
+        social["cache_dir"] = SOCIAL_CACHE.name
+        layouts = checked_path(root, SOCIAL_LAYOUTS)
+        if layouts.exists() and any(layouts.iterdir()):
+            raise ValueError("custom social layouts bypass pinned rendering inputs")
+        layouts.mkdir(parents=True, exist_ok=True)
+        social["cards_layout_dir"] = SOCIAL_LAYOUTS.name
     destination = checked_path(root, BUILD_CONFIG)
     cache = checked_path(root, ".cache/.cache")
     if cache.exists():
@@ -334,15 +381,159 @@ def prepare_configuration(root: Path) -> Path:
     return destination
 
 
+def prepare_social_fonts(root: Path) -> None:
+    """Populate the native renderer's font cache without its floating download.
+
+    Keep this outside the generator's .cache/.cache clean directory. Card
+    caching is disabled because Zensical's card key does not include fonts.
+    """
+    cache = checked_path(root, SOCIAL_CACHE)
+    if cache.exists():
+        for path in cache.rglob("*"):
+            checked_path(root, path.relative_to(root))
+    family = checked_path(root, SOCIAL_CACHE / "fonts/Roboto")
+    assets = {
+        Path(asset.destination).name: asset
+        for asset in vendor_manifest(root)
+        if Path(asset.destination).name in SOCIAL_FONTS
+    }
+    if assets.keys() != SOCIAL_FONTS:
+        raise ValueError("missing pinned social font manifest entries")
+    if family.exists() and any(path.name not in SOCIAL_FONTS for path in family.iterdir()):
+        raise ValueError(f"unexpected social font cache entry: {family}")
+    for name, asset in assets.items():
+        source = checked_path(root, STAGING / asset.destination)
+        data = source.read_bytes()
+        verify_asset(data, asset, source)
+        target = checked_path(root, SOCIAL_CACHE / "fonts/Roboto" / name)
+        if target.exists():
+            verify_asset(target.read_bytes(), asset, target)
+        else:
+            family.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+
 class EditLinks(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.urls: list[str | None] = []
+        self.metadata: dict[str, list[str]] = {}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         if tag == "a" and "edit" in (attributes.get("rel") or "").split():
             self.urls.append(attributes.get("href"))
+        if tag == "meta":
+            name = attributes.get("property") or attributes.get("name") or ""
+            self.metadata.setdefault(name, []).append(attributes.get("content") or "")
+
+
+def check_social_png(data: bytes) -> None:
+    """Validate the native renderer's non-interlaced 8-bit RGB/RGBA output."""
+    invalid = "social preview is not a complete 1200 by 630 PNG"
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(invalid)
+    chunks: list[tuple[bytes, bytes]] = []
+    offset = 8
+    while offset < len(data):
+        if len(data) - offset < 12:
+            raise ValueError(invalid)
+        size = struct.unpack(">I", data[offset : offset + 4])[0]
+        end = offset + 12 + size
+        if end > len(data):
+            raise ValueError(invalid)
+        kind = data[offset + 4 : offset + 8]
+        payload = data[offset + 8 : end - 4]
+        if zlib.crc32(kind + payload) != struct.unpack(">I", data[end - 4 : end])[0]:
+            raise ValueError(invalid)
+        chunks.append((kind, payload))
+        offset = end
+    if (
+        len(chunks) < 3
+        or chunks[0][0] != b"IHDR"
+        or len(chunks[0][1]) != 13
+        or chunks[-1] != (b"IEND", b"")
+        or any(kind != b"IDAT" for kind, _ in chunks[1:-1])
+    ):
+        raise ValueError(invalid)
+    width, height, depth, color, compression, filtering, interlace = struct.unpack(
+        ">IIBBBBB", chunks[0][1]
+    )
+    if (width, height, depth, compression, filtering, interlace) != (
+        1200,
+        630,
+        8,
+        0,
+        0,
+        0,
+    ) or color not in (2, 6):
+        raise ValueError(invalid)
+    stride = width * (3 if color == 2 else 4) + 1
+    decoder = zlib.decompressobj()
+    try:
+        pixels = decoder.decompress(
+            b"".join(value for _, value in chunks[1:-1]), stride * height + 1
+        )
+    except zlib.error as error:
+        raise ValueError(invalid) from error
+    if (
+        not decoder.eof
+        or decoder.unused_data
+        or len(pixels) != stride * height
+        or any(pixels[index] > 4 for index in range(0, len(pixels), stride))
+    ):
+        raise ValueError(invalid)
+
+
+def check_social_output(root: Path, parser: EditLinks, page_url: str) -> None:
+    required = (
+        "og:type",
+        "og:title",
+        "og:description",
+        "og:url",
+        "og:image",
+        "og:image:type",
+        "og:image:width",
+        "og:image:height",
+        "twitter:card",
+        "twitter:title",
+        "twitter:description",
+        "twitter:image",
+    )
+    if any(len(parser.metadata.get(key, [])) != 1 for key in required):
+        raise ValueError(f"{page_url}: missing or duplicate social preview metadata")
+    meta = {key: parser.metadata[key][0] for key in required}
+    if (
+        not all(value.strip() for value in meta.values())
+        or meta["og:url"] != page_url
+        or meta["og:type"] != "website"
+        or meta["og:image:type"] != "image/png"
+        or meta["twitter:card"] != "summary_large_image"
+        or any(
+            meta[f"twitter:{key}"] != meta[f"og:{key}"] for key in ("title", "description", "image")
+        )
+    ):
+        raise ValueError(f"{page_url}: invalid social preview metadata")
+    image = urlsplit(meta["og:image"])
+    site = urlsplit(page_url)
+    if (
+        image.scheme != "https"
+        or image.netloc != site.netloc
+        or image.query
+        or image.fragment
+        or not image.path.endswith(".png")
+    ):
+        raise ValueError(f"{page_url}: social image must use the public HTTPS site")
+    project = tomllib.loads((root / "zensical.toml").read_text())["project"]
+    prefix = urlsplit(project["site_url"]).path.rstrip("/") + "/"
+    if not image.path.startswith(prefix):
+        raise ValueError(f"{page_url}: social image escapes site URL")
+    path = checked_path(root, Path(".cache/site") / unquote(image.path[len(prefix) :]))
+    if not path.is_file():
+        raise ValueError(f"{page_url}: missing social preview image: {path}")
+    check_social_png(path.read_bytes())
+    if (meta["og:image:width"], meta["og:image:height"]) != ("1200", "630"):
+        raise ValueError(f"{page_url}: social preview must be 1200 by 630 pixels")
 
 
 def check_output(root: Path) -> None:
@@ -366,6 +557,8 @@ def check_output(root: Path) -> None:
             expected = f"{REPOSITORY}/edit/{SOURCE_REF}/{quote(source, safe='/._-~')}"
             if parser.urls != [expected]:
                 raise ValueError(f"{path}: edit link must point to canonical source {source}")
+            route = path.as_posix().removesuffix("index.html")
+            check_social_output(root, parser, urljoin(project["site_url"], route))
     search = checked_path(root, ".cache/site/search.json")
     if not search.is_file() or not search.stat().st_size:
         raise ValueError("documentation build omitted its search index")

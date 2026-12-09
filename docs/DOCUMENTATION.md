@@ -145,6 +145,34 @@ script. A missing local asset cannot silently fall
 back to Zensical's floating CDN version. Fonts, search and diagram rendering
 need no external requests when browsing the built site over HTTP.
 
+### Link previews
+
+Zensical's native social renderer generates 1200×630 PNG cards and Open Graph
+and Twitter card metadata for each published page. URLs use the canonical
+HTTPS site address. The homepage has an explicit title in its Markdown
+frontmatter; page titles and descriptions remain content inputs, not copies
+in a separate preview template. The site description supplies the fallback.
+
+The renderer uses the Roboto Regular/Bold files and Apache 2.0 license pinned
+by upstream commit, byte length and SHA-256 in `scripts/docs-assets.json`.
+Preparation verifies those files and populates `.cache/docs-social/fonts/Roboto/`
+before rendering, avoiding Zensical's default Google Fonts download. Extra or
+changed cached fonts fail the build. Browser text still uses system fonts.
+The build accepts the native default layout and pinned Roboto family only.
+Page-level `social` overrides and custom layouts are rejected before rendering;
+use ordinary title/description frontmatter for page-specific copy. Changing
+the font or layout requires updating the validated input contract.
+
+The dedicated font cache survives a generator clean build. Card caching is
+disabled because the native cache key does not include font bytes; render
+errors are fatal. Generated PNGs remain in ignored `.cache/site/` output.
+The documentation gate checks every page's social metadata, public image URL
+and image dimensions. Inspect the generated homepage and a nested page's
+card when changing titles, descriptions, fonts or layout. After publication,
+check the live HTML and image responses; a locally rendered card is not proof
+of a particular chat application's unfurl. Chat services can cache earlier
+previews and may need a refresh after the new build is published.
+
 ### Generator choice
 
 | Candidate | Fit for this repository |
