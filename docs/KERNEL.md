@@ -46,7 +46,7 @@ The RNG passed to a transition is temporary; rules should not retain it. Simulat
 
 Rules return a tuple of `Event(kind, fields)` values. `fields` is a tuple of scalar key/value pairs (`str`, `int`, `float`, `bool` or `None`). The engine wraps them as `TickEvent(tick, index, event)` in the returned `TickResult`, using the resulting tick and a zero-based index within that tick. `(tick, index)` identifies order within one simulation history, not across worlds or forks. Empty event tuples are valid. There is no event bus, subscriber lifecycle or retained journal.
 
-These are internal diagnostic structures, not a durable serialization format or player protocol. They may contain authoritative information. The [controller adapter](CONTROLLERS.md) projects only permitted own-action outcomes into separate protocol values; raw events never cross that boundary.
+These are internal diagnostic structures, not a durable serialization format or player protocol. They may contain authoritative information. The [controller adapter](RUNTIME.md) projects only permitted own-action outcomes into separate protocol values; raw events never cross that boundary.
 
 `simulation.snapshot()` captures the world, original seed, caller-supplied ruleset version and current RNG state. `Simulation.from_snapshot(snapshot, ruleset_version=..., transition=...)` resumes or forks this in-memory state; it rejects a different ruleset identifier. The caller must provide the same rule implementation: a matching string does not verify code identity. Snapshots share immutable world data by contract.
 

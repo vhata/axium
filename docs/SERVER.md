@@ -50,7 +50,7 @@ under [Retaining a world](#retaining-a-world).
 
 Except for liveness, readiness and OpenAPI discovery, requests require the
 management Bearer token created during explicit initialization. See
-[access control](PLAYER.md#access-and-knowledge) for credential handling.
+[access control](PLAYER.md#connecting) for credential handling.
 All mutations require JSON, including `{}` for commands without parameters.
 Unknown body fields, invalid types, nonfinite values and unsupported
 intervals return HTTP 422 with `{"error":"invalid_request"}`. The API schema
@@ -83,7 +83,7 @@ are logged privately. An accepted command continues if the HTTP client
 disconnects. A timed-out client must inspect status before deciding whether
 to issue another step: repeated requests are distinct commands, without
 idempotency keys or exactly-once network delivery claims. Deployment commands
-use separate durable operation IDs; see [retry semantics](PLAYER.md#retries-and-failures).
+use separate durable operation IDs; see [retry semantics](PLAYER.md#receipts-and-retries).
 
 Command conflicts use `world_not_paused` (409). Unavailable lifecycle states
 use `world_unavailable` (503), failures during a command use `world_failed`

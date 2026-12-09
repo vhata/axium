@@ -16,10 +16,12 @@ nav = [
   ] },
   { "Play" = [
     { "Your first controller" = "docs/GETTING_STARTED.md" },
+    { "Write your own controller" = "docs/WRITING_CONTROLLERS.md" },
+    { "Your starter world" = "docs/STARTER_WORLD.md" },
+    { "Controller protocol" = "docs/CONTROLLERS.md" },
     { "Player commands and API" = "docs/PLAYER.md" },
     { "CLI and Python SDK" = "packages/client/README.md" },
     { "Starter civilization" = "civilization-starter/README.md" },
-    { "Controller protocol" = "docs/CONTROLLERS.md" },
   ] },
   { "World rules" = [
     { "Movement" = "docs/SPATIAL.md" },
@@ -37,6 +39,7 @@ nav = [
     { "Architecture" = "docs/ARCHITECTURE.md" },
     { "Simulation kernel" = "docs/KERNEL.md" },
     { "Trusted rules" = "docs/RULES.md" },
+    { "Runtime internals" = "docs/RUNTIME.md" },
     { "Persistence internals" = "docs/PERSISTENCE.md" },
     { "Quality and review" = "docs/QUALITY.md" },
     { "Writing documentation" = "docs/DOCUMENTATION.md" },

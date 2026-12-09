@@ -1,470 +1,707 @@
-# Controller protocol and runtime
+# Controller protocol
 
-The runtime executes trusted local software through a filtered JSON boundary.
-`axium-protocol` defines messages without importing engine or rules types.
-`axium-runtime` depends only on protocol and executes a configured command.
-The trusted rules adapter constructs observations and binds proposals; the
-shared trusted `axium_persistence.session` coordinator composes these with
-the existing kernel. The [example](../examples/controller_grid.py) delegates
-to it, and [durable sessions](PERSISTENCE.md) add transactional storage.
-The [server](SERVER.md) provides operational controls and explicit trusted
-starter initialization. [Player management](PLAYER.md) publishes immutable
-standalone software and installs it through the home base's physical service
-boundary. Authoritative snapshots and registries remain trusted
-implementation objects.
+This page is the reference for what a controller receives each tick and
+what it may send back. It describes protocol version 5, the only version
+the server speaks. To learn by building one, start with
+[Write your own controller](WRITING_CONTROLLERS.md) and come back here to
+look things up. [How Axium works](CONCEPTS.md) defines the terms used
+below.
 
-## Run the demonstration
+## How a controller is run
 
-After [development setup](DEVELOPMENT.md), on macOS or Linux:
+A controller is one Python file deployed to one entity. On every tick the
+server starts it as a new process, writes one JSON request to its
+standard input, closes that input, and reads one JSON response from its
+standard output. The process must then exit with status 0.
 
-```bash
-uv run --no-sync python -m examples.controller_grid
+The server runs the file with its own Python 3.12 interpreter:
+
+```text
+<server python> -I -S <your file>
 ```
 
-The `controller-grid-v3` scenario runs twelve logical ticks with `grid-v3`,
-terrain seed 7, simulation seed 11 and two instances of `wander` version `5`.
-The terminal renders the complete world for the developer, alongside each
-instance's filtered outcomes, memory and diagnostics. This render never enters
-a controller request.
+`-I` is Python's isolated mode and `-S` skips site-packages. Together
+they mean:
 
-For the invocation at starting tick 4, the host temporarily deploys an
-`intentional-failure` version `1` fixture to entity 1. Its nonzero exit produces
-a diagnostic; tick 5 commits, that instance retains its memory and the other
-instance continues. The host restores `wander` with the retained memory for
-the next invocation. After tick 12, the example replays its recorded accepted
-inputs from the initial snapshot and checks every authoritative result and
-final RNG state without executing controllers. These records are in memory,
-not a durable journal.
+- Only the Python standard library can be imported. Third-party packages
+  are not available, and neither are other files of your own, so a
+  controller has to be a single file.
+- The working directory is a temporary directory that is deleted when the
+  process exits. Anything written there is gone by the next tick.
+- The environment contains only `PATH`, set to the system default.
+- Nothing carries over between ticks except [memory](#memory).
 
-[wander.py](../examples/controllers/wander.py) is standalone Python using only
-the standard library. Each invocation reads one request, chooses a direction,
-writes one response and exits. It remembers its heading and eight recent own
-positions, turns after rejected moves or revisits, and checks its movement
-capability. It has no map, seed, other-entity data or authority imports. This
-is a small wandering demonstration, not pathfinding, guaranteed exploration
-or evidence of gameplay balance. Controllers can use any language capable of
-the same JSON exchange; runtime tests also exercise a shell executable.
+The server does not sandbox controllers. See
+[Trust and safety](CONCEPTS.md#trust-and-safety) before publishing code
+you did not write.
 
-The separate [camera exploration demonstration](SENSORS.md#headless-comparison)
-compares blind wandering with standalone `explore` software. Navigation and
-remembered terrain live entirely in that player program.
+### Limits
 
-The [resource loop](RESOURCES.md) adds standalone gathering and fabrication
-programs. Their home instructions, resource selection, maps and energy
-policies live in deployment configuration and private controller memory.
-The [communication demonstration](COMMUNICATIONS.md#demonstration) adds
-separate base and expedition programs with heartbeat loss detection and
-an onboard return policy.
-
-## Protocol version 5
-
-Only version 5 is supported. Versions 1–4 and unknown versions are rejected,
-with no negotiation, downgrade or automatic schema migration. Hosts and
-controllers must agree on version 5 even for own-state-only requests.
-An incompatible response is `malformed_output`: no actions, old memory
-retained, and other instances continue. Snapshots require their original
-ruleset version (`grid-v3`, `resource-v1`, `radio-v1` or `combat-v1`
-for the current examples). Durable sessions use explicit versioned records and exact implementation
-checks. The supported [world migration](UPGRADING.md) preserves protocol 5,
-controller bytes and exact private memory between explicitly supported
-implementations. Cross-protocol continuation and cross-version historical
-action replay remain unsupported; broader compatibility work remains in
-[Docket](../TODO.md#needs-triage).
-
-The transport is UTF-8 JSON over stdin/stdout, one new subprocess per request.
-The host writes one JSON object and closes stdin. The controller must write
-exactly one response object to stdout and exit successfully. Whitespace and a
-trailing newline are allowed; logging or a second object on stdout is invalid.
-Use response diagnostics or stderr for diagnostic text.
-
-Envelope fields are required except response `diagnostics`. Observations
-require own `position` and `previous_outcomes`; `camera` is present exactly
-when operational camera hardware and Position exist. Resource and radio fields below
-are conditional.
-Unknown fields are rejected in envelopes, observations, positions, outcomes
-and proposed actions. Memory and action argument objects may contain arbitrary JSON keys;
-game rules separately validate argument semantics. The Python validators in
-[axium-protocol](../packages/protocol/src/axium_protocol/__init__.py) implement
-this language-neutral contract; controllers need not import that package.
-
-| Request field | Meaning |
+| Limit | Value |
 | --- | --- |
-| `protocol_version` | Integer `5`; other versions are rejected. |
-| `tick` | Nonnegative logical starting tick, independent of wall time. |
-| `entity_id` | Positive ID of the entity assigned by the trusted host. |
-| `observation` | Own state, prior outcomes, camera, permitted resource/contact fields and recipient-only radio inbox as described below. |
-| `capabilities` | Array of unique nonempty strings; the authority sorts it. `grid.move` and `grid.camera` describe movement/sensing hardware. `radio.transmit` describes operational radio hardware. `combat.attack`, `combat.recover` and `combat.repair` describe the new interaction hardware. Resource names below describe interaction hardware; only explicitly supported names are exposed. |
-| `memory` | Any JSON value, initially `null` unless deployment supplies one. |
+| Time for the whole exchange, including starting Python | 1 second |
+| Request size | 1,048,576 bytes (1 MiB) |
+| Standard output | 1,048,576 bytes (1 MiB) |
+| Standard error | 65,536 bytes (64 KiB) |
 
-`position` is `null` or exactly `{"x": integer, "y": integer}`. It describes
-the controlled entity only. Units without cameras receive no camera terrain
-or entity view; resource hardware may grant the short-range contacts below.
-No request includes world size, arbitrary internal components, registries,
-authoritative snapshots or RNG state.
+### When a run fails
 
-A `camera` object has exactly these fields:
+If any of the following happens, the entity does nothing on that tick,
+its memory stays as it was before the tick, and its next request has an
+empty `previous_outcomes`. Other entities are not affected, and the
+controller is started again as usual on the next tick.
 
-| Camera field | Meaning |
+| Cause | Typical reason |
 | --- | --- |
-| `range` | Positive interoperable integer; inclusive square radius in cells. |
-| `cells` | Visible terrain, ordered by y then x, without duplicate positions. Each item is exactly `{"position":{"x":integer,"y":integer},"traversable":boolean}`. Includes the observer's traversable cell. |
-| `entities` | Other visible positioned entities, ordered by unique positive ID. Required fields are `entity_id` and `position`; optional fields are `blocking: false` (omission means blocking) and nonempty sorted unique `services`, drawn from `charging`, `deposit`, `manufacturing`, `recovery`, `repair`, `storage`. Optional `hardware` reports only the five public targetable component conditions described below. No self, quantities, capacities, arbitrary components, ownership or software fields. |
+| The process exits with a status other than 0 | An uncaught exception. A valid response printed before the crash is discarded. |
+| The exchange takes longer than 1 second | A slow loop, or a controller that never exits. |
+| Standard output is not exactly one valid response | A stray `print`, invalid JSON, a missing or unknown field, or a `protocol_version` other than 5. |
+| Standard output or standard error exceeds its size limit | A very large memory value, or a lot of logging. |
+| The request would exceed its size limit | Memory has grown too large. The controller is not started at all. See [Memory](#memory). |
 
-Cells have nonnegative coordinates within range. Entities occupy visible
-traversable cells and may share positions, including the observer's cell.
-Trusted spatial validation enforces blocker occupancy. Unknown fields and
-invalid cross-field combinations are rejected. Schema validation cannot establish line of sight or truth without
-a world; trusted rules enforce those through [camera projection](SENSORS.md).
-No camera field is allowed without `grid.camera` and own position. A camera
-without Position advertises hardware presence but has no sensory view.
+## The request
 
-Resource observation fields are explicit DTOs, never serialized components:
+This is a request the starter world's unit received, captured from a real
+run. Entity 2 is the unit, entity 1 is the home base and entity 3 is the
+matter deposit. On the previous tick the unit extracted one matter from
+the deposit. The request is complete except for `memory.cells` and
+`memory.visited`, which the example controller had filled with 44 and 11
+entries and which are cut to two each here. Keys arrive sorted
+alphabetically.
 
-| Observation field | Availability and shape |
+```json
+{
+  "capabilities": [
+    "grid.camera",
+    "grid.move",
+    "resource.charge",
+    "resource.deliver",
+    "resource.extract"
+  ],
+  "entity_id": 2,
+  "memory": {
+    "cells": [
+      {"position": {"x": 1, "y": 5}, "traversable": false},
+      {"position": {"x": 2, "y": 5}, "traversable": false}
+    ],
+    "deposits": [{"amount": 30, "entity_id": 3, "position": {"x": 12, "y": 7}}],
+    "home": {"entity_id": 1, "position": {"x": 1, "y": 7}},
+    "mode": "gather",
+    "policy": "safe",
+    "version": 1,
+    "visited": [{"x": 1, "y": 7}, {"x": 2, "y": 7}]
+  },
+  "observation": {
+    "battery": {"capacity": 24, "charge": 13},
+    "camera": {
+      "cells": [
+        {"position": {"x": 11, "y": 6}, "traversable": false},
+        {"position": {"x": 9, "y": 7}, "traversable": true},
+        {"position": {"x": 10, "y": 7}, "traversable": true},
+        {"position": {"x": 11, "y": 7}, "traversable": true},
+        {"position": {"x": 12, "y": 7}, "traversable": true},
+        {"position": {"x": 13, "y": 7}, "traversable": false},
+        {"position": {"x": 11, "y": 8}, "traversable": false}
+      ],
+      "entities": [
+        {
+          "blocking": false,
+          "entity_id": 3,
+          "position": {"x": 12, "y": 7},
+          "services": ["deposit"]
+        }
+      ],
+      "range": 2
+    },
+    "cargo": {"amount": 1, "capacity": 4},
+    "hardware": [
+      {"component": "battery", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "cargo", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "extractor", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "position", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "structure", "functional": true, "integrity": 1, "maximum": 1},
+      {"component": "walking", "functional": true, "integrity": 1, "maximum": 1}
+    ],
+    "nearby": [
+      {"deposit": {"amount": 29}, "entity_id": 3, "position": {"x": 12, "y": 7}}
+    ],
+    "position": {"x": 11, "y": 7},
+    "previous_outcomes": [
+      {"action": "extract", "index": 0, "reason": null, "status": "applied"}
+    ]
+  },
+  "protocol_version": 5,
+  "tick": 12
+}
+```
+
+All six top-level fields are always present.
+
+| Field | Contents |
 | --- | --- |
-| `battery` | Own Battery: exactly `{"charge":integer,"capacity":integer}`; present with `resource.charge`. |
-| `cargo` | Own Cargo: exactly `{"amount":integer,"capacity":integer}`; present with `resource.deliver`. |
-| `storage` | Own Storage only: exactly `{"amount":integer,"capacity":integer}`. No remote inventory is included here. |
-| `nearby` | Optional ID-sorted contacts within Manhattan distance one, described below. |
+| `protocol_version` | Always the integer `5`. |
+| `tick` | The number of the tick this request describes, starting at 0. |
+| `entity_id` | The ID of the entity this controller is deployed to. |
+| `observation` | What the entity knows right now. See [Observation](#observation). |
+| `capabilities` | What the entity's working hardware allows, as a sorted list of strings. See [Capabilities](#capabilities). |
+| `memory` | The value this controller returned on its previous successful run. See [Memory](#memory). |
 
-Capacities are positive; balances are nonnegative and cannot exceed capacity.
-All values satisfy the protocol's safe-integer bound. `resource.extract`
-comes from Extractor and `resource.manufacture` from Fabricator. These names
-advertise hardware eligibility; energy, proximity and capacities are validated
-when an action is proposed. A depleted battery retains charging capability.
+A request never contains the size of the world, a map, entities out of
+view, or anything about another entity's memory or controller.
+[What a controller can know](CONCEPTS.md#what-a-controller-can-know)
+explains why.
 
-Each nearby contact has `entity_id` and `position`, plus at least one permitted
-field: `deposit: {"amount":integer}` with extraction hardware,
-`storage: {"amount":integer,"capacity":integer}` with cargo hardware, or
-`charger: {"rate":integer}` with battery hardware. Self, duplicates, unknown
-fields, negative amounts, nonpositive rates and out-of-reach coordinates are
-invalid. Contacts are available without a camera but never without matching
-interaction hardware. They do not update remembered distant information.
+## Observation
 
-The optional `radio` observation is present exactly when own operational Radio and
-Position exist. It has exactly `range` (a positive interoperable integer)
-and `messages` (an array, empty when nothing is received). Each message is
-exactly `{"sender": positive_integer, "sent_tick": nonnegative_integer,
-"payload": JSON_value}`. The authoritative sender excludes self and occurs
-at most once in a delivery tick. `sent_tick + 2` equals the request tick.
-Messages follow accepted send order; neither a global index nor remote
-topology or current position is exposed by the radio interface. Camera
-hardware observations are independent of radio message delivery.
+`position` and `previous_outcomes` are always present. Every other key
+appears only while the entity has the working hardware that provides it,
+and is absent otherwise. Check for a key before reading it.
 
-Payloads are at most 1024 canonical UTF-8 bytes and depth eight with root
-at zero. These gameplay limits apply independently of host transport
-bounds. Unknown fields, duplicate senders, self-addressed received
-messages and wrong delivery ticks are invalid protocol requests. The
-rules adapter decodes a fresh payload for the recipient; modifying that
-JSON cannot mutate another view, message state or controller memory.
-See [Communications](COMMUNICATIONS.md) for physical eligibility and
-one-tick inbox retention.
+| Key | Contents | Present when | In the starter world |
+| --- | --- | --- | --- |
+| [`position`](#position) | The entity's own cell. | Always. | Base and unit |
+| [`previous_outcomes`](#previous_outcomes) | Results of the actions this controller sent on the previous tick. | Always. Empty if there were none. | Base and unit |
+| [`camera`](#camera) | Terrain and entities in view. | `grid.camera` is in `capabilities`. | Base and unit |
+| [`battery`](#battery) | Own charge and capacity. | `resource.charge` is in `capabilities`. | Unit |
+| [`cargo`](#cargo) | Matter carried and carrying capacity. | `resource.deliver` is in `capabilities`. | Unit |
+| [`storage`](#storage) | Matter in the entity's own store. | The entity has working storage. | Base |
+| [`nearby`](#nearby) | Entities within one step that the entity can interact with. | At least one such entity exists. | Unit, when next to the base or the deposit |
+| [`radio`](#radio) | Radio range and messages arriving this tick. | `radio.transmit` is in `capabilities`. | No |
+| [`hardware`](#hardware) | Condition of each installed component. | The entity has any components, which every entity does. | Base and unit |
+| [`weapon`](#weapon) | Range, damage and energy cost of the entity's weapon. | `combat.attack` is in `capabilities`. | No |
 
-Own `hardware` is an optional sorted unique list of
-`{component, integrity, maximum, functional}` records. The trusted adapter
-includes only explicitly known built-in keys; arbitrary registered payloads
-remain private. Integrity is a nonnegative integer no greater than the
-positive maximum; `functional` is exactly `integrity > 0`. Capabilities
-agree with operational condition. Installed failed hardware remains visible
-in this own list without retaining its capability or hardware-gated view.
+The examples for `radio`, `weapon`, damaged `hardware` and the combat
+parts of `nearby` were captured from the radio and combat example
+programs in the repository's `examples/` directory, because nothing in the
+starter world carries that hardware.
 
-Camera-entity `hardware` and nearby `repair.hardware` are restricted to
-`camera`, `radio`, `structure`, `walking` and `weapon`. They describe current
-legitimate observations, never remote memory or a complete component dump.
-Own `weapon: {range, damage, energy_cost}` is present with `combat.attack`;
-all three are positive interoperable integers.
+### position
 
-Nearby contacts may also contain `recovery: {amount}` with operational
-recovery and cargo hardware, or `repair: {hardware}` with operational repair
-and storage hardware. The same Manhattan-distance-one and sorted unique-ID
-rules apply. Recovery reports finite wreckage matter; repair identifies
-only public hardware. Self-repair uses own condition instead of a self
-contact. [Combat](COMBAT.md) specifies action eligibility and accounting.
+```json
+"position": {"x": 11, "y": 7}
+```
 
-`previous_outcomes` is an array containing only this instance's actions from
-the immediately preceding committed tick. At tick 0 it is empty. Each item
-has exactly these fields:
+The cell the entity occupies. `x` and `y` are integers counted from 0.
+Several entities can share a cell. The value is `null` for an entity that
+has no place in the world, which does not occur in the starter world.
+[Movement](SPATIAL.md) describes the grid.
 
-| Outcome field | Meaning |
+### previous_outcomes
+
+One entry for each action in the response this controller sent on the
+previous tick, in the same order. This unit sent five actions in one
+response to show every kind of result:
+
+```json
+"previous_outcomes": [
+  {"action": "dance", "index": 0, "reason": "invalid_action", "status": "rejected"},
+  {"action": "move", "index": 1, "reason": "invalid_action", "status": "rejected"},
+  {"action": "extract", "index": 2, "reason": "unavailable", "status": "rejected"},
+  {"action": "attack", "index": 3, "reason": "unavailable", "status": "rejected"},
+  {"action": "move", "index": 4, "reason": null, "status": "applied"}
+]
+```
+
+| Field | Contents |
 | --- | --- |
-| `index` | Nonnegative ordinal local to this instance's submitted actions, starting at zero. It is not a global action/event index. |
-| `action` | Nonempty action name from that proposal. |
+| `index` | Position of the action in the previous response's `actions` list, starting at 0. |
+| `action` | The action name that was sent. |
 | `status` | `applied` or `rejected`. |
-| `reason` | `null` for applied; `blocked`, `unavailable` or `invalid_action` for rejected. |
+| `reason` | `null` when applied. Otherwise `blocked`, `unavailable` or `invalid_action`. See [Outcomes](#outcomes). |
 
-Boundaries, impassable terrain, occupied cells and competing destinations all
-produce `blocked`. Controllers cannot distinguish those causes from an outcome.
-Missing capabilities or position produce `unavailable`. Unknown actions, bad
-arguments and multiple otherwise-valid actions within one allowance produce
-`invalid_action`.
-Unknown future internal rejection reasons map to `unavailable`; arbitrary
-trusted event details never pass through. No events from other entities are
-included. A failed controller proposes nothing and receives no action outcomes
-for that tick. Runtime diagnostics are host records, not these gameplay events.
+Outcomes are reported once. The list is empty at tick 0, after a tick on
+which the controller sent no actions, and after a tick on which it
+failed. It never includes another entity's actions.
 
-| Response field | Meaning |
-| --- | --- |
-| `protocol_version` | Integer `5`. |
-| `actions` | Ordered array of proposals, possibly empty. |
-| `memory` | Complete replacement JSON value, not a patch. |
-| `diagnostics` | Optional array of strings for the host; no gameplay effect. |
-
-Each proposal is exactly `{"action": nonempty_string, "arguments": object}`.
-The explicit adapter supports these argument objects:
-
-| Action | Exactly required argument keys |
-| --- | --- |
-| `move` | Integer `dx`, `dy`; one orthogonal step |
-| `extract` | Positive integer `target` |
-| `deliver` | Positive integers `target`, `amount` |
-| `charge` | Positive integer `target` |
-| `manufacture` | Integer `dx`, `dy`; adjacent spawn from the acting fabricator |
-| `transmit` | Positive integer `recipient`, bounded JSON `payload` |
-| `attack` | Positive integer `target`, string `component` from currently visible public hardware |
-| `recover` | Positive integers `target`, `amount` |
-| `repair` | Positive integer `target`, string public `component` |
-
-The grid-only registry permits movement only; `resource-v1` permits the
-resource actions, `radio-v1` adds `transmit`, and `combat-v1` adds attack,
-recovery and repair. Rules validate semantics,
-energy, hardware, proximity and simultaneous
-claims as specified in [Resources](RESOURCES.md). Remote, absent, self or
-unsuitable resource targets produce the same coarse `unavailable` outcome.
-
-A locally valid `transmit` consumes its own allowance alongside one
-physical action. Its `applied` outcome means local send acceptance, never
-recipient delivery. Missing, self, unequipped, unpositioned and out-of-range
-recipients silently lose the transmission with the same sender outcome.
-Thus an address probe cannot test hidden remote existence or hardware.
-Too many locally valid sends produce `invalid_action`; malformed radio
-payloads also become ordinary action rejections. A player-supplied `sender`
-argument is invalid and cannot override deployment binding.
-
-Unknown action names and bad arguments are structurally valid proposals and
-become normal rejected action outcomes. They do not invalidate an otherwise valid response. An actor or
-entity identity field in an envelope/proposal is a malformed response;
-embedding one in move arguments makes that move invalid. Neither can redirect
-an action. The host always supplies the actor from the deployment.
-
-For example, this request permits only an own-state decision:
+### camera
 
 ```json
-{"protocol_version":5,"tick":0,"entity_id":1,"observation":{"position":{"x":2,"y":2},"previous_outcomes":[]},"capabilities":["grid.move"],"memory":null}
+"camera": {
+  "cells": [
+    {"position": {"x": 11, "y": 6}, "traversable": false},
+    {"position": {"x": 9, "y": 7}, "traversable": true},
+    {"position": {"x": 10, "y": 7}, "traversable": true},
+    {"position": {"x": 11, "y": 7}, "traversable": true},
+    {"position": {"x": 12, "y": 7}, "traversable": true},
+    {"position": {"x": 13, "y": 7}, "traversable": false},
+    {"position": {"x": 11, "y": 8}, "traversable": false}
+  ],
+  "entities": [
+    {
+      "blocking": false,
+      "entity_id": 3,
+      "position": {"x": 12, "y": 7},
+      "services": ["deposit"]
+    }
+  ],
+  "range": 2
+}
 ```
 
-A response proposes eastward movement and remembers a heading:
+| Field | Contents |
+| --- | --- |
+| `range` | How far the camera reaches, in cells, along each axis. A range of 2 covers at most a 5 by 5 square centred on the entity. |
+| `cells` | Every cell within range that the entity has a clear line of sight to, ordered by `y` and then `x`. `traversable` is `true` for floor and `false` for a cell that cannot be entered. The entity's own cell is included. |
+| `entities` | Every other entity standing on a visible floor cell, ordered by ID. The entity itself is not listed. |
+
+Walls block the view, which is why the example lists 7 cells and not 25.
+A cell that is missing from `cells` is unknown, not empty.
+
+Each item in `entities` has these fields:
+
+| Field | Contents |
+| --- | --- |
+| `entity_id`, `position` | Always present. |
+| `blocking` | Present only as `false`, meaning other entities can enter its cell. When the field is absent the entity blocks movement into its cell. |
+| `services` | Present when the entity offers something. A sorted list drawn from `charging`, `deposit`, `manufacturing`, `recovery`, `repair` and `storage`. `recovery` marks wreckage that still holds matter. |
+| `hardware` | Present when the entity has any of the five externally visible components: `camera`, `radio`, `structure`, `walking`, `weapon`. Same shape as own [`hardware`](#hardware). |
+
+This is how the starter unit sees the home base, and how a unit in the
+combat example sees another unit:
 
 ```json
-{"protocol_version":5,"actions":[{"action":"move","arguments":{"dx":1,"dy":0}}],"memory":{"heading":0},"diagnostics":[]}
+{
+  "blocking": false,
+  "entity_id": 1,
+  "hardware": [
+    {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "structure", "functional": true, "integrity": 4, "maximum": 4}
+  ],
+  "position": {"x": 1, "y": 7},
+  "services": ["charging", "manufacturing", "storage"]
+}
 ```
 
-JSON booleans are not integers. Integers must lie within
-`[-9007199254740991, 9007199254740991]`, floats must be finite, and strings must
-contain valid Unicode without unpaired surrogates. Duplicate object keys,
-NaN/Infinity, non-UTF-8 input and trailing values are invalid. Object keys must
-be strings. Maximum JSON nesting depth is 64, with root depth zero. These are
-interoperability and parser bounds, not controller source-size restrictions.
-Byte limits are a separate runtime concern. Encoders use sorted object keys;
-array order is preserved. This encoding is not a durable journal or a
-cross-language state-hashing standard.
+```json
+{
+  "entity_id": 3,
+  "hardware": [
+    {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "radio", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "structure", "functional": true, "integrity": 2, "maximum": 2},
+    {"component": "walking", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "weapon", "functional": true, "integrity": 1, "maximum": 1}
+  ],
+  "position": {"x": 5, "y": 3}
+}
+```
 
-## Managed publishing and local deployment
+The camera never reports quantities such as how much matter a deposit
+holds, and it does not say who owns an entity. The view is of this tick
+only. To remember terrain or sightings, copy them into memory.
+[Cameras and fog of war](SENSORS.md) has the visibility rules.
 
-The authenticated [player workflow](PLAYER.md) publishes a trusted standalone
-Python script with an identity, version and memory-schema label. The server
-checks its syntax without executing it and retains its exact bytes in the
-persistent artifact directory. Each catalog identity/version pair binds one
-content hash and memory-schema label, including after its deployments are
-removed or retired. Republishing different content under that pair is a
-conflict. Publishing alone neither installs the program nor changes a
-controller's active deployment.
+### battery
 
-Managed execution uses the supported Python interpreter with `-I -S` and a
-verified artifact file. Ordinary restarts keep that file and its identity;
-editing a working source file cannot silently update deployed software.
-The durable Store also verifies executable/script pins before continuation.
-The explicit upgrade path retains original bindings and adds verified new
-absolute paths; it never silently selects a different script version or
-transforms memory. Its initial runtime policy requires the same Python build
-and executable bytes. An unsupported deployment causes migration to fail.
-This support covers standalone scripts, not arbitrary dependency/resource
-closures or a hermetic runtime. Protocol 5 remains language-neutral; the
-managed artifact format does not change its wire messages.
+```json
+"battery": {"capacity": 24, "charge": 13}
+```
 
-The initial deployment service operates at the original home base. An
-eligible target must meet all of these conditions at the serialized command
-boundary:
+The entity's own energy. `charge` is between 0 and `capacity`. Moving,
+extracting and attacking spend charge. See [Resources](RESOURCES.md).
 
-- It belongs to the initialized civilization: an original owned entity or
-  an entity manufactured by the home base in verified committed history.
-- It is the home entity itself or appears in the home base's current camera
-  view. Remembered sightings and radio reports do not establish visibility.
-- It and the home have positions, at Manhattan distance at most one. This
-  includes the home and co-located entities, but excludes diagonal neighbors.
-- It is not wreckage. If it has Structure, that component must be functional;
-  absence of Structure does not make an otherwise eligible entity unavailable.
+### cargo
 
-The target list exposes only these currently eligible entities and their
-installed software labels. It is not a global ownership or deployment-health
-query. Radio contact, a known address, or past deployment success cannot
-permit remote installation. Radio loss does not stop deployed software.
-An expedition must return to this local service boundary before a new
-installation request can succeed; wider installation mechanisms remain
-future gameplay work.
+```json
+"cargo": {"amount": 1, "capacity": 4}
+```
 
-Install, replace and remove are explicit management requests. Every request
-selects `memory_mode`: `reset` starts the installed program with supplied
-initial JSON memory, or `null` when omitted; `retain` is allowed only for a
-replacement whose old and new catalog entries name the same memory schema.
-Matching labels express the player's compatibility claim, not an automatic
-migration or proof that arbitrary programs interpret memory identically.
-Removal uses `reset` and discards the active deployment's memory. The API
-never reveals that memory to perform a retention request.
+Matter the entity is carrying, and the most it can carry.
 
-The owner serializes deployment changes with ticking and commits them without
-advancing logical time or invoking a controller. A successful response follows
-the durable commit; the next logical tick uses the committed deployment.
-World state, pending/received messages and previous outcomes remain unchanged.
-Operation IDs and [durable receipts](PERSISTENCE.md#deployment-commits-and-retry-receipts)
-make a successful retry return its original result rather than reset memory
-again. Installation records describe acknowledged intentions, not current
-remote existence, hardware condition or private observations.
+### storage
 
-The player's observation endpoint exposes only the current committed home
-view through the existing rules adapter, without private controller memory.
-With operational home radio it includes only the home's currently received
-inbox. Messages retain their one-committed-tick lifetime; reading does not
-archive them. Remote unit observations, remote memories and historical player
-replay are not provided by this interface.
+```json
+"storage": {"amount": 2, "capacity": 40}
+```
 
-## Deployments and execution
+Matter held in the entity's own store. In the starter world only the home
+base has one. This key describes the entity's own storage. Another
+entity's storage is visible only through [`nearby`](#nearby).
 
-Trusted host code creates `Software(identity, version, command)` and a
-`Deployment(entity_id, software, memory_json="null")`. Identity and version
-are explicit caller-provided provenance labels in this lower-level model.
-The durable entry point additionally pins supported standalone Python
-executable/script artifacts and refuses missing or changed software; see
-[durable software identity](PERSISTENCE.md#software-identity-and-restart).
-The server catalog imposes the stronger managed-publication binding described
-above. Commands are argv tuples, executed without a shell; use absolute paths
-for scripts and non-system executables. Updating software is an explicit new
-deployment value. At this trusted construction boundary, memory defaults to
-`null` unless the caller supplies a value; player requests use the explicit
-retain/reset policy above.
+### nearby
 
-Memory is stored as validated canonical JSON text in each immutable deployment
-and decoded afresh per invocation. Two entities can run the same Software and
-still have independent memories. The coordinator rejects duplicate deployments
-or missing entities before invoking any controller.
+Entities within one step, meaning in the same cell or in one of the four
+cells directly north, south, east or west. Diagonal neighbours do not
+count. An entity is listed only if this entity's working hardware can
+do something with it, and the key is absent when the list would be
+empty. The list is ordered by ID and does not need a camera.
 
-`execute` returns an `Invocation` containing proposed actions, a provisional
-replacement deployment, structured diagnostics and a success flag. It never
-changes a simulation or an existing deployment. Defaults in `ExecutionLimits`:
+The starter unit next to the home base, and next to the deposit:
 
-| Limit | Default |
+```json
+"nearby": [
+  {
+    "charger": {"rate": 6},
+    "entity_id": 1,
+    "position": {"x": 1, "y": 7},
+    "storage": {"amount": 0, "capacity": 40}
+  }
+]
+```
+
+```json
+"nearby": [
+  {"deposit": {"amount": 29}, "entity_id": 3, "position": {"x": 12, "y": 7}}
+]
+```
+
+Each item has `entity_id`, `position` and at least one of these:
+
+| Field | Contents | Needs in `capabilities` |
+| --- | --- | --- |
+| `deposit` | `{"amount": n}`: matter left in a deposit. | `resource.extract` |
+| `storage` | `{"amount": n, "capacity": m}`: the other entity's store. | `resource.deliver` |
+| `charger` | `{"rate": n}`: energy gained per `charge` action. | `resource.charge` |
+| `recovery` | `{"amount": n}`: matter left in wreckage. | `combat.recover` and `resource.deliver` |
+| `repair` | `{"hardware": [...]}`: condition of the other entity's five externally visible components. | `combat.repair`, and own working storage |
+
+From the combat example, a unit next to wreckage and a base with a repair
+tool next to a damaged unit:
+
+```json
+"nearby": [
+  {"entity_id": 3, "position": {"x": 5, "y": 3}, "recovery": {"amount": 2}}
+]
+```
+
+```json
+"nearby": [
+  {
+    "entity_id": 2,
+    "position": {"x": 1, "y": 4},
+    "repair": {
+      "hardware": [
+        {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+        {"component": "radio", "functional": false, "integrity": 0, "maximum": 1},
+        {"component": "structure", "functional": true, "integrity": 3, "maximum": 3},
+        {"component": "walking", "functional": true, "integrity": 1, "maximum": 1},
+        {"component": "weapon", "functional": true, "integrity": 1, "maximum": 1}
+      ]
+    }
+  }
+]
+```
+
+### radio
+
+```json
+"radio": {
+  "messages": [
+    {
+      "payload": {
+        "acknowledged_report": null,
+        "instruction": "gather",
+        "kind": "heartbeat"
+      },
+      "sender": 1,
+      "sent_tick": 0
+    }
+  ],
+  "range": 3
+}
+```
+
+| Field | Contents |
 | --- | --- |
-| Invocation deadline | 1 second |
-| Request | 1 MiB |
-| stdout | 1 MiB |
-| stderr | 64 KiB |
+| `range` | The radio's reach in cells along each axis. |
+| `messages` | Messages addressed to this entity that arrive on this tick. Empty when there are none. |
+| `messages[].sender` | ID of the entity that sent the message. At most one message per sender arrives on a tick. |
+| `messages[].sent_tick` | The tick on which it was sent, always two less than the request's `tick`. |
+| `messages[].payload` | The JSON value the sender supplied. |
 
-The deadline covers writing stdin, concurrently draining bounded stdout and
-stderr, and waiting for exit. A controller that never reads stdin or closes
-its pipes but continues running still times out. The runtime uses a monotonic
-host clock; this never advances simulation time. Instances currently execute
-sequentially, so a tick may take roughly the sum of their deadlines. The live
-[server scheduler](SERVER.md#lifecycle-and-scheduler-policy) skips missed
-opportunities and never catches up world time after downtime.
+The example was received in a request with `tick` 2. A message appears in
+one request only. A controller that needs it later has to copy it into
+memory. [Radio](COMMUNICATIONS.md) covers range and delivery.
 
-`request_limit`, `deadline_exceeded`, `output_limit`, `launch_failed`, `crashed`
-and `malformed_output` are invocation failures: no proposed actions, old memory
-retained. Nonzero exit discards even a valid response. Bounded stderr is a
-`stderr` diagnostic; response messages become `controller_message` diagnostics.
-These records may contain external text and must be escaped when rendered.
-Invalid trusted configuration/requests and unexpected host or rule errors
-raise instead of disguising programming errors as controller failures.
+### hardware
 
-Each invocation uses a disposable working directory, an environment containing
-only the system default PATH, and a new POSIX process group. Cleanup kills the
-group on both failure and direct-child completion, closes pipes and reaps the
-direct child. This is best-effort cleanup on macOS/Linux. Windows is unsupported.
-Process creation and uninterruptible OS cleanup cannot have a hard deadline.
+One entry for each component installed on the entity, sorted by
+component name. This is the starter home base:
 
-**This is not a security sandbox.** Only deploy trusted local code. The process
-still runs as the host user: files, network, CPU/memory and descendants that
-escape its process group are not isolated. A minimal environment and filtered
-JSON reduce accidental sharing; they do not prevent
-a malicious process from accessing the machine. The example and managed scripts use Python
-`-I -S`, but this does not change that trust model. Only publish software the
-operator trusts. HTTP authentication and service-container packaging do not
-provide separate controller isolation or security certification.
+```json
+"hardware": [
+  {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "charger", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "fabricator", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "nonblocking", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "position", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "protection", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "storage", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "structure", "functional": true, "integrity": 4, "maximum": 4}
+]
+```
 
-## Authority, ordering and commit semantics
-
-The pure `axium_rules.controller` adapter depends on protocol plus existing
-rules/engine contracts. It supports the exact grid, resource, radio and combat action sets
-and their approved projections, requiring an explicit conversion before
-another action can become controller-callable. Merely registering a trusted
-definition never grants protocol access. Public capabilities are selected explicitly rather than copied
-from the registry; camera views depend on operational typed hardware.
-Production scheduling and serialized player deployment management belong
-to the outer [server](SERVER.md), without changing the controller protocol.
-The shared session module stages a single tick without storage I/O; the
-SQLite owner adds [durable publication](PERSISTENCE.md#transaction-boundary).
-
-The coordinator builds all observations from tick n, invokes deployments by
-ascending entity ID, preserves each response's action order, then prepares one
-batch for tick n + 1. Resource admission allows one otherwise-valid physical
-action per actor, shares move/spawn destination competition and reserves
-starting matter
-and storage capacity. Incoming transfers or later-created entities cannot
-enable actions already rejected at preparation. [Movement admission](SPATIAL.md)
-rejects all destination contenders; tick-start blocking occupants prevent swaps and
-entry into cells vacated during this tick, and multiple otherwise-valid moves
-from one actor all fail. Invocation order grants no movement initiative.
-Radio admission independently allows one transmission per actor. Endpoint
-positions/ranges use the send-start world, so later movement cannot enable
-or cancel delivery. A send proposed at n becomes pending at committed n+1
-and received at n+2, then expires at n+3. Send acceptance and heartbeat
-replies are different facts; only player software decides that contact
-has been lost. Pending transport progresses even with empty action batches
-or a failed controller invocation. In combat-v1, attacks and repair retain
-starting eligibility, then aggregate damage applies after admitted operations.
-An emitted send survives sender destruction; a received message additionally
-requires surviving positioned receiver radio after damage.
-
-| Result | Memory at the next committed tick |
+| Field | Contents |
 | --- | --- |
-| Entity becomes wreckage | Retire deployment and discard its active memory, regardless of its final response. |
-| Valid response, applied actions, surviving entity | Commit replacement memory. |
-| Valid response, rejected or empty actions | Commit replacement memory. |
-| Controller invocation failure | Retain that instance's previous memory; other controllers proceed. |
-| Trusted rules or projection fail the whole tick | Retain all previous memories, world/RNG state, pending/received messages and previous outcomes. |
+| `component` | One of `battery`, `camera`, `cargo`, `charger`, `deposit`, `extractor`, `fabricator`, `nonblocking`, `position`, `protection`, `radio`, `recovery`, `repair`, `storage`, `structure`, `walking`, `weapon`, `wreckage`. |
+| `integrity` | Remaining condition, from 0 to `maximum`. Damage lowers it and repair raises it. |
+| `maximum` | Condition when undamaged. |
+| `functional` | `true` while `integrity` is above 0. |
 
-`advance` runs a candidate Simulation restored from the starting snapshot and
-returns a replacement immutable Session only after resolution and next-view
-projection succeed. The caller publishes that Session as one value. Snapshots
-share immutable world values rather than copying the map. Controller filesystem
-or network side effects cannot be rolled back, and retrying a failed tick may
-execute software again.
+A component at integrity 0 stays in this list with `functional: false`,
+but its capability and its observation key disappear until it is
+repaired. In the combat example this unit's radio has been shot out, so
+`radio.transmit` is missing from its `capabilities` and its request has
+no `radio` key (the list is cut to three entries here):
 
-A Session contains the engine snapshot (including pending and received radio
-messages), active deployments with software versions and
-memories, and previous internal events needed to rebuild filtered outcomes.
-It supports trusted in-memory continuation with the same implementation.
-The persistence package serializes complete checkpoints, per-tick
-continuation values and non-ticking management records for recovery across
-processes.
-The demonstration returns prepared inputs so tests can replay world state and
-events without invoking controllers. Arbitrary software, scheduling and timeouts
-may be nondeterministic: deterministic simulation replay uses recorded accepted
-inputs, never an assumption that controller reexecution reproduces them. Replay
-of later memory updates additionally needs recorded responses; a Session
-checkpoint restores memory for continuation at that point. Runtime diagnostics
-need separate host records, since responses omit crashes, timeouts and stderr.
-The [persistence contract](PERSISTENCE.md) defines durable checkpoints,
-compact accepted-input records, invocation diagnostics, artifact pins and
-transactional restart behavior. It never reruns controllers to recover
-committed memory. Cross-version compatibility and broader artifact packaging
-remain deferred in [TODO](../TODO.md#needs-triage). Production lifecycle
-management is provided by the server without changing controller semantics.
+```json
+"hardware": [
+  {"component": "position", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "radio", "functional": false, "integrity": 0, "maximum": 1},
+  {"component": "recovery", "functional": true, "integrity": 1, "maximum": 1}
+]
+```
+
+Nothing in the starter world can cause damage, so every entry there stays
+functional. [Damage and repair](COMBAT.md) has the rules.
+
+### weapon
+
+```json
+"weapon": {"damage": 1, "energy_cost": 2, "range": 2}
+```
+
+The entity's own weapon: how far it reaches in cells along each axis,
+how much integrity one hit removes, and the charge each attack spends.
+
+## Capabilities
+
+`capabilities` lists what the entity's working hardware allows on this
+tick. Sending an action without its capability gets the outcome
+`unavailable`.
+
+| Capability | Hardware | Allows | Adds to the observation |
+| --- | --- | --- | --- |
+| `grid.move` | Walking | `move` | |
+| `grid.camera` | Camera | | `camera` |
+| `resource.charge` | Battery | `charge` | `battery` |
+| `resource.deliver` | Cargo | `deliver` | `cargo` |
+| `resource.extract` | Extractor | `extract` | |
+| `resource.manufacture` | Fabricator | `manufacture` | |
+| `radio.transmit` | Radio | `transmit` | `radio` |
+| `combat.attack` | Weapon | `attack` | `weapon` |
+| `combat.recover` | Recovery tool | `recover` | |
+| `combat.repair` | Repair tool | `repair` | |
+
+In the starter world the unit has `grid.camera`, `grid.move`,
+`resource.charge`, `resource.deliver` and `resource.extract`. The home
+base has `grid.camera` and `resource.manufacture`.
+
+A capability says the hardware works. It does not say an action will
+succeed: the entity may still lack energy, matter or a target in reach.
+
+## The response
+
+A response from the starter world's home base controller, captured on the
+tick its store first held enough matter to build a unit:
+
+```json
+{
+  "actions": [{"action": "manufacture", "arguments": {"dx": 0, "dy": 1}}],
+  "memory": {"built": 0, "limit": 1},
+  "protocol_version": 5
+}
+```
+
+| Field | Required | Contents |
+| --- | --- | --- |
+| `protocol_version` | Yes | The integer `5`. |
+| `actions` | Yes | A list of actions, which may be empty. Each is `{"action": name, "arguments": {...}}` with exactly those two keys. |
+| `memory` | Yes | Any JSON value. It replaces the previous memory completely. See [Memory](#memory). |
+| `diagnostics` | No | A list of strings. See [Diagnostics](#diagnostics). |
+
+Any other top-level key, or any other key inside an action, makes the
+whole response invalid and the run [fails](#when-a-run-fails). Whitespace
+and a trailing newline around the object are fine.
+
+### One physical action per tick
+
+An entity can carry out one physical action per tick. Every action except
+`transmit` is physical.
+
+If a response contains two or more physical actions that would each have
+been allowed if sent alone, all of them are rejected with
+`invalid_action` and the entity does nothing. Two moves in one response
+do not move the entity twice. They do not move it at all.
+
+Actions that would have been rejected anyway do not count toward the
+limit. A response holding a move into a wall and a move onto open floor
+gets `blocked` for the first and `applied` for the second. Do not rely on
+this to try alternatives, because a response in which both turn out to be
+possible loses both.
+
+`transmit` has its own limit of one per tick, applied the same way, and
+can be sent alongside one physical action.
+
+### Actions
+
+Argument objects must contain exactly the keys listed. A missing key, an
+extra key or a value of the wrong type gets `invalid_action`. Integers
+must be JSON integers, not `1.0` and not `true`.
+
+| Action | Arguments | Needs | What it does |
+| --- | --- | --- | --- |
+| `move` | `dx`, `dy`: integers, one of them 0 and the other 1 or -1 | `grid.move` | Steps one cell. Costs 1 charge. |
+| `extract` | `target`: ID of a deposit within one step | `resource.extract` | Moves 1 matter from the deposit into cargo. Costs 2 charge. |
+| `deliver` | `target`: ID of an entity with storage within one step; `amount`: integer of 1 or more | `resource.deliver` | Moves `amount` matter from cargo into the target's store. |
+| `charge` | `target`: ID of a charger within one step | `resource.charge` | Adds the charger's `rate` to the battery, up to its capacity. |
+| `manufacture` | `dx`, `dy`: as for `move` | `resource.manufacture` | Spends 6 matter from the entity's own storage and creates a new unit in the adjacent cell. |
+| `transmit` | `recipient`: entity ID; `payload`: any JSON value | `radio.transmit` | Sends the payload by radio. |
+| `attack` | `target`: ID of an entity in the camera view; `component`: one of `camera`, `radio`, `structure`, `walking`, `weapon` | `combat.attack` | Damages that component. Costs the weapon's `energy_cost` in charge. |
+| `recover` | `target`: ID of wreckage within one step; `amount`: integer of 1 or more | `combat.recover` | Moves `amount` matter from the wreckage into cargo. |
+| `repair` | `target`: own ID or the ID of an entity within one step; `component`: as for `attack` | `combat.repair` | Spends 1 matter from the entity's own storage and restores 1 integrity. |
+
+"Within one step" has the same meaning as for [`nearby`](#nearby), and
+the IDs to use are the ones `nearby` and `camera` report. Positive `dx`
+is toward larger `x` and positive `dy` is toward larger `y`.
+
+The actions as they were sent in the captured runs:
+
+```json
+{"action": "move", "arguments": {"dx": 1, "dy": 0}}
+{"action": "extract", "arguments": {"target": 3}}
+{"action": "deliver", "arguments": {"amount": 2, "target": 1}}
+{"action": "charge", "arguments": {"target": 1}}
+{"action": "manufacture", "arguments": {"dx": 0, "dy": 1}}
+{"action": "transmit", "arguments": {"payload": {"acknowledged_report": 0, "instruction": "gather", "kind": "heartbeat"}, "recipient": 2}}
+{"action": "attack", "arguments": {"component": "weapon", "target": 3}}
+{"action": "recover", "arguments": {"amount": 2, "target": 3}}
+{"action": "repair", "arguments": {"component": "radio", "target": 2}}
+```
+
+Some details that apply to single actions:
+
+- A unit made by `manufacture` has no controller and does nothing until
+  one is deployed to it. See
+  [Publishing and deploying](#publishing-and-deploying).
+- A `transmit` payload may be at most 1,024 bytes when written as compact
+  JSON, and nested at most 8 levels deep. `applied` means the message was
+  sent. It does not mean anyone received it: a message to a recipient
+  that is out of range, has no working radio or does not exist is lost,
+  and the sender is not told.
+- The acting entity is always the one the controller is deployed to. An
+  action cannot name a different actor.
+
+The world-rule pages give the full conditions and costs:
+[Movement](SPATIAL.md), [Resources](RESOURCES.md),
+[Radio](COMMUNICATIONS.md) and [Damage and repair](COMBAT.md).
+
+### Timing
+
+Every controller with a deployment is given a request describing the same
+moment, tick n, before any action takes effect. The server then resolves
+all the actions together to produce tick n + 1. The order in which
+controllers run gives none of them an advantage.
+
+| Request | What the starter unit saw and did |
+| --- | --- |
+| `tick` 11 | Cargo 0, deposit at 30. Sent `extract`. |
+| `tick` 12 | `previous_outcomes` reports the `extract` as `applied`. Cargo 1, deposit at 29. |
+
+So the result of an action sent in the request for tick n is visible in
+the request for tick n + 1, both in `previous_outcomes` and in the rest
+of the observation, and `previous_outcomes` does not repeat it after
+that.
+
+A radio message sent in the request for tick n appears in the
+recipient's request for tick n + 2.
+
+## Outcomes
+
+Each entry in [`previous_outcomes`](#previous_outcomes) has `status`
+`applied` with `reason` `null`, or `status` `rejected` with one of three
+reasons.
+
+| `status` | `reason` | Meaning |
+| --- | --- | --- |
+| `applied` | `null` | The action took effect. |
+| `rejected` | `blocked` | A `move` or `manufacture` could not use the destination cell. It is outside the world, it is not floor, an entity that blocks movement stood there at the start of the tick, or another entity tried to enter or build in the same cell on the same tick. When two entities contend for a cell, both are blocked. |
+| `rejected` | `unavailable` | The entity could not do this now. The hardware is missing or broken, the target is not within reach or is the wrong kind of entity, there is not enough charge, matter, cargo space or storage space, the battery is already full, or more entities asked for a resource on this tick than it could supply. |
+| `rejected` | `invalid_action` | The action itself was wrong: an unknown action name, wrong argument keys or types, a `move` that is not exactly one step, an `amount` below 1, a radio payload over its limit, or more than [one physical action](#one-physical-action-per-tick) in the response. |
+
+The reason is deliberately coarse. A controller cannot tell a wall from
+an occupied cell from a lost race, and an action aimed at something it
+cannot see gets the same `unavailable` whether or not the target exists.
+
+A rejected action does not make the run fail. The response's memory is
+still saved.
+
+## Memory
+
+Memory is one JSON value per deployed controller. The server sends it in
+each request and replaces it with the `memory` from each valid response.
+
+- It starts as `null` unless a value is supplied when the controller is
+  deployed.
+- The response's value replaces the old one whole. To keep something,
+  send it back.
+- It is saved whenever the response is valid, even if every action in it
+  is rejected.
+- If the run [fails](#when-a-run-fails), the previous value is kept.
+- It belongs to one entity. Two entities running the same controller have
+  separate memories.
+- It is discarded if the entity is destroyed.
+- No player command reads it.
+
+There is no separate size limit for memory, but it travels inside the
+request and the response, and each of those is limited to 1,048,576
+bytes. A response that is too large fails, and the old memory is kept.
+
+**Warning.** A memory value can fit in a response and still be too large
+for the next request, because the request also carries the observation.
+When that happens the server cannot start the controller: it fails on
+every tick, the entity stops acting, and since it never runs it can never
+shrink its memory. The only way out is to deploy to the entity again with
+its memory reset, which is possible only while the entity is on or
+directly next to the home base. Keep memory far below the limit. Cap any
+list that grows over time, such as visited cells or received messages.
+
+## Diagnostics
+
+A response may include `diagnostics`, a list of strings, and a controller
+may write to standard error. Neither affects the game. This response from
+the starter unit's controller carries one message (`memory` is omitted
+here):
+
+```json
+{
+  "actions": [{"action": "move", "arguments": {"dx": -1, "dy": 0}}],
+  "diagnostics": ["Returning to home charging reach."],
+  "protocol_version": 5
+}
+```
+
+The server stores both, along with the reason for any failed run, but no
+player command can read them yet. For now the way to find out why a
+controller misbehaves is to run it yourself against a saved request. See
+[Debugging](WRITING_CONTROLLERS.md#debugging).
+
+Never print debugging text to standard output. Anything there besides the
+one response object makes the run fail.
+
+## JSON rules
+
+The response must be UTF-8 JSON that satisfies these rules, and the
+request is guaranteed to satisfy them:
+
+- Integers lie between -9007199254740991 and 9007199254740991.
+- Numbers are finite. `NaN` and `Infinity` are not allowed.
+- No object has the same key twice.
+- Values are nested at most 64 levels deep, counting the top-level object
+  as level 0.
+- A boolean is not accepted where an integer is required.
+
+These apply to `memory` as well.
+
+## Publishing and deploying
+
+A controller reaches an entity in two steps. You publish the file to the
+server under a name and version, then deploy that version to your home
+base or to a unit on or directly next to it, choosing whether the
+entity's memory is reset or retained.
+[Player commands and API](PLAYER.md#publishing-controllers) is the
+reference for both steps, for
+[where you can deploy](PLAYER.md#where-you-can-deploy) and for the
+[memory modes](PLAYER.md#memory-reset-or-retain).
+[What exists today](STATUS.md) lists the current limits.

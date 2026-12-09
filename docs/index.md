@@ -36,7 +36,7 @@ the new units your base builds.
 
 | If you want to | Start with | Then |
 | --- | --- | --- |
-| Play: write controllers | [Your first controller](GETTING_STARTED.md) | [Player commands and API](PLAYER.md), [CLI and Python SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
+| Play: write controllers | [Your first controller](GETTING_STARTED.md) | [Write your own controller](WRITING_CONTROLLERS.md), [your starter world](STARTER_WORLD.md), [controller protocol](CONTROLLERS.md), [player commands and API](PLAYER.md) |
 | Learn the rules of the world | [Movement](SPATIAL.md) and [cameras](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md) |
 | Run a server | [Install and run a world](SERVER.md) | [Upgrade from an older world](UPGRADING.md) |
 | Work on Axium itself | [Development setup](DEVELOPMENT.md) | [Architecture](ARCHITECTURE.md), [quality](QUALITY.md) |

@@ -169,7 +169,7 @@ axium ops resume
 The destination retains the source interval and credential. Resume schedules
 ordinary execution one interval later, with no downtime catch-up. Upgrade
 copies the credential deliberately; rotate it afterward only as an explicit
-operator action using the [credential procedure](PLAYER.md#access-and-knowledge),
+operator action using the [credential procedure](PLAYER.md#changing-the-management-token),
 and update clients. Rotating the active token does not erase the private
 historical copy in the retained handoff.
 
