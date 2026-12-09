@@ -1,43 +1,47 @@
 # What exists today
 
 Axium is an early prototype. One small world is playable from the command
-line. This page is the one place that lists what is built and what is
-still an idea, so other pages do not have to repeat it.
+line. This page lists what is built, what the current limits are and what
+is still an idea.
 
 ## What you can do now
 
 - Run a server on macOS or Linux that hosts one world and keeps it on disk
   across restarts. See [Install and run a world](SERVER.md).
-- Play the starter world: a home base, one gathering unit and a deposit
-  with a fixed amount of matter. Follow
+- Play the starter world: a home base, one unit and a deposit holding 30
+  matter. Both the base and the unit start with working example
+  controllers that you can replace. Follow
   [Your first controller](GETTING_STARTED.md).
 - Write controllers in Python, publish versions of them and deploy them to
-  units near your base.
+  your base and to units standing next to it.
 - Read what your home base can see, and pause, step and resume the world's
   clock, from the `axium` command-line client or its Python library.
-- Keep short engineering notes on the server alongside your world.
+- Keep a list of notes with the world (`axium backlog`).
 
 The game rules for movement, cameras, energy, gathering, manufacturing,
 radio and damage are all implemented. The starter world uses movement,
 cameras, energy, gathering and manufacturing. Radios, weapons and repair
-tools exist in the rules and in runnable demonstrations but are not yet
-installed on anything in the starter world. The pages under World rules
-say which is which.
+tools exist in the rules, and in the example programs in the repository's
+`examples/` directory, but are not yet installed on anything in the
+starter world.
 
 ## Limits to know about
 
 - There is no graphical interface. Everything is JSON on the command line.
 - You cannot yet read a deployed controller's error output. If a
-  controller crashes, its unit does nothing that tick and you have to work
-  out why by testing the program yourself.
+  controller crashes or takes longer than a second, its unit does nothing
+  that tick and you have to work out why by testing the program yourself.
 - You can see the present but not the past. There is no history of what
   your base observed on earlier ticks.
 - The starter world is finite. Once the deposit is empty there is nothing
   more to gather.
 - A world is tied to the exact copy of Axium that created it. Updating the
-  code underneath an existing world stops that world from starting. See
+  code underneath an existing world stops that world from starting. Keep
+  that checkout, its Python environment and the world's directory
+  unchanged, and start a new world to try newer code. See
   [Retaining a world](SERVER.md#retaining-a-world).
-- Controllers are not sandboxed and there is one shared credential. See
+- Controllers are not sandboxed, and a server has one player and one
+  credential. See
   [Trust and safety](CONCEPTS.md#trust-and-safety).
 
 ## Planned

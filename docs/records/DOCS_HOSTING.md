@@ -1,7 +1,8 @@
-# Documentation hosting and tooling record
+# Documentation hosting
 
 This page records how the documentation site is built and published, and
-why. It is for whoever maintains the site and its domain. To write or
+why, as of December 2026. It is for whoever maintains the site and its
+domain. To write or
 preview documentation, read [Writing documentation](../DOCUMENTATION.md)
 instead.
 
@@ -34,12 +35,12 @@ and environments. Generated inputs, site files and downloaded vendor assets
 stay ignored; publication does not commit them to a source branch. The
 workflow uses commit-pinned official actions and no personal access token.
 
-Repository configuration is managed under **Settings → Pages**:
+Repository configuration is managed under **Settings > Pages**:
 
 - Source: **GitHub Actions**.
 - Custom domain: **axium.vhata.net**.
 - **Enforce HTTPS** once GitHub has issued the domain's certificate.
-- Under **Settings → Environments → github-pages**, allow deployment from
+- Under **Settings > Environments > github-pages**, allow deployment from
   the **main branch only**, with no tag rule. The workflow's deployment
   environment links to the URL returned by the Pages deployment action.
 
@@ -74,7 +75,7 @@ DNS-only so these checks reach GitHub Pages directly.
 
 ### Inspect, retry and roll back
 
-The **Actions → Documentation** run records validation, artifact upload and
+The **Actions > Documentation** run records validation, artifact upload and
 deployment separately. A failed build cannot replace the published site;
 validation failure logs are retained for seven days. From an authenticated
 operator checkout, inspect runs or request a fresh main build:
@@ -109,7 +110,7 @@ should depend on the old `/axium/` prefix.
 
 ## Link previews
 
-Zensical's native social renderer generates 1200×630 PNG cards and Open Graph
+Zensical's native social renderer generates 1200x630 PNG cards and Open Graph
 and Twitter card metadata for each published page. URLs use the canonical
 HTTPS site address. The homepage has an explicit title in its Markdown
 frontmatter; page titles and descriptions remain content inputs, not copies
@@ -154,7 +155,7 @@ maps repository paths to site paths without maintaining duplicate documents. See
 
 ## Build internals
 
-The wrapper derives `.cache/zensical.yml` from `zensical.toml` so Zensical's
+`scripts/docs-build.sh` derives `.cache/zensical.yml` from `zensical.toml` so Zensical's
 clean operation cannot delete the prepared sources. It selects polling
 file watching to avoid empty builds observed with the native watcher on
 macOS. The build also verifies every expected page, asset, canonical edit

@@ -12,9 +12,9 @@ in that audience's part of the navigation.
 | Reader | They want to | Their pages |
 | --- | --- | --- |
 | Newcomer | Find out what Axium is and whether to try it | [Home](index.md), [How Axium works](CONCEPTS.md), [What exists today](STATUS.md) |
-| Player | Write controllers and play | [Your first controller](GETTING_STARTED.md), [Player commands and API](PLAYER.md), [CLI and SDK](../packages/client/README.md), [Controller protocol](CONTROLLERS.md), the world rules ([movement](SPATIAL.md), [cameras](SENSORS.md), [resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md)) |
+| Player | Write controllers and play | [Your first controller](GETTING_STARTED.md), [Player commands and API](PLAYER.md), [CLI and SDK](../packages/client/README.md), [Starter civilization](../civilization-starter/README.md), [Controller protocol](CONTROLLERS.md), the world rules ([movement](SPATIAL.md), [cameras](SENSORS.md), [resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md)) |
 | Operator | Install a server and keep a world safe | [Install and run a world](SERVER.md), [Upgrade from an older world](UPGRADING.md) |
-| Contributor | Change Axium itself | [Development setup](DEVELOPMENT.md), [Architecture](ARCHITECTURE.md), [Kernel](KERNEL.md), [Rules](RULES.md), [Persistence](PERSISTENCE.md), [Quality](QUALITY.md) |
+| Contributor | Change Axium itself | [Development setup](DEVELOPMENT.md), [Architecture](ARCHITECTURE.md), [Kernel](KERNEL.md), [Rules](RULES.md), [Persistence](PERSISTENCE.md), [Quality](QUALITY.md), this page |
 | Anyone curious about direction | See where the game is going | [Vision](VISION.md), [Game design](DESIGN.md), [Scenarios](GAMEPLAY_SCENARIOS.md), [Roadmap](ROADMAP.md), [Open questions](OPEN_QUESTIONS.md) |
 
 **Project records** are a separate kind of page: the
@@ -26,9 +26,10 @@ pages link to them instead of quoting them.
 
 ## Rules for reader pages
 
-These apply to every page that is not a project record.
+These apply to every page that is not a project record. The repository's
+root `README.md` follows them too.
 
-1. **Open with what the reader can do on this page.** Do not open with an
+1. **Open with what the page is for.** Do not open with an
    increment number, a milestone, a decision ID, a package name or what
    changed recently. Project status lives on [What exists today](STATUS.md)
    and history lives in the records.
@@ -37,9 +38,9 @@ These apply to every page that is not a project record.
    not define, add it there.
 3. **Every command comes with three things:** the directory it is run
    from, what it does, and what the reader should see. Show real output,
-   trimmed. Use the same install steps and the same way of invoking a
-   tool on every page. If a command changes or deletes something, say so
-   before the command.
+   trimmed, wherever the output matters to the next step. Invoke each
+   tool the same way on every page. If a command changes or deletes
+   something, say so before the command.
 4. **Explain numbers and names.** If an example uses entity `4`, seed
    `11` or a limit of six, say where it comes from.
 5. **Write rule pages from the player's side.** Say what a controller
@@ -52,23 +53,29 @@ These apply to every page that is not a project record.
    `docs/records/`. The reader page states the rule and links to the
    evidence in one line.
 7. **Say a limit once, where the reader needs it.** Do not repeat the
-   trust warning, or lists of features that do not exist, on every page.
-   Link to [Trust and safety](CONCEPTS.md#trust-and-safety) and
+   full trust warning, or lists of features that do not exist, on every
+   page. One sentence with a link is enough: link to [Trust and safety](CONCEPTS.md#trust-and-safety) and
    [What exists today](STATUS.md).
 8. **A picture has to carry information.** Use a diagram when it shows
    something the text cannot show as clearly. Do not add decorative
    images, captions that only disclaim, or links to view an image at full
-   size. Give every diagram a sentence that says what to notice.
+   size. Give every diagram a sentence that says what to notice, and
+   every image a text alternative. If a diagram is a simplification,
+   say so once in that sentence.
 9. **One home for each instruction.** There is one tutorial and one
    install procedure. Other pages link to them.
-10. **Reader pages do not link to agent workflow files** such as
-    `TODO.md`, `AGENTS.md` or anything under `docket/`. Describe the
-    limit in plain words instead.
-11. **Give the page's H1 the same wording as its navigation label.**
+10. **Newcomer, player and operator pages do not link to agent workflow
+    files** such as `TODO.md`, `AGENTS.md` or anything under `docket/`.
+    Describe the limit in plain words instead. Contributor pages may
+    link to them.
+11. **Give the page's H1 the same wording as its navigation label.** The
+    home page is the exception.
 12. **End with where to go next** when the page is a step on a path.
 
-Record pages are exempt from rules 1, 5 and 6, but still define their
-terms and still say when something they describe has since changed.
+Project records follow only rules 2, 4, 8 and 11, and say when something
+they describe has since changed. Do not confuse the player's in-game
+notes (`axium backlog`) with this repository's deferred-work queue when
+writing about either.
 
 ## When behavior changes
 
@@ -79,12 +86,15 @@ something, add or update the record. Keep decisions in the
 [Open questions](OPEN_QUESTIONS.md).
 
 When a tutorial or operator command changes, run the page's commands
-again from a clean shell against a disposable world before review.
+again from a clean shell against a disposable world before review. Player
+steps use only what a player can legitimately see; do not reach into the
+server's database to make a tutorial work.
 
 ## Build and preview the site
 
 The site is built with Zensical 0.1.5 from the Markdown in this
-repository. You need Python 3.12 and uv 0.12.17, as for
+repository. You need Python 3.12 and uv 0.12.17 or a later 0.12
+release, as for
 [development](DEVELOPMENT.md#setup-and-checks). Run these from the
 repository root:
 
@@ -104,7 +114,8 @@ These scripts install the `docs` dependency group into the repository's
 renderer and fonts. A later `bash scripts/check.sh` removes the docs
 group again, so the next docs command reinstalls it.
 
-The preview picks up edits to Markdown as you save. To use another port,
+The preview picks up edits to Markdown as you save, and restarts itself
+when the theme or configuration changes. To use another port,
 run `bash scripts/docs-serve.sh --dev-addr 127.0.0.1:8002`. The game
 server normally uses port 8000.
 
@@ -138,9 +149,8 @@ are generated and ignored.
 
 ### Checking your work
 
-A passing build shows the site renders. It does not show the instructions
-are right. For any change to content, navigation or styling, open the
-preview and:
+A passing build only shows that the site renders. For any change to
+content, navigation or styling, open the preview and:
 
 - Read the page from the top as its intended reader would, following its
   links.
@@ -148,6 +158,9 @@ preview and:
 - Narrow the window to phone width. Text should stay readable, and wide
   tables or diagrams should scroll on their own.
 - Search for a term the page uses and follow a result.
+- Move through the page with the keyboard alone, including the skip link,
+  search and the mobile menu.
+- Follow one link that leads to a source file on GitHub.
 
 The `Documentation` workflow runs `bash scripts/docs-check.sh` on every
 pull request and on `main`, and publishes the site from `main`. See the

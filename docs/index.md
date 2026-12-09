@@ -5,36 +5,36 @@ title: Axium
 # A world run by your software
 
 Axium is a game you play by writing programs. A server runs a small
-persistent world. Each unit in it is driven by a **controller**, a Python
-program you write that is run once per tick, reads what its unit can
-observe and decides what the unit does next. Your controllers keep
-working while you are away. You come back, look at what happened and
-improve them.
+persistent world on your machine. In it you have a home base and units
+that move around, gather matter and bring it home. Each
+of them is driven by a **controller**: a Python file you write, run once
+per tick (one step of world time, five seconds by default), that reads
+what its unit can observe and decides what the unit does next.
 
-The engineering is the game. A unit must budget energy for the trip home.
-A report can arrive late. A damaged camera changes what a program knows.
-Your controllers have to cope with all of that using only what their own
-unit can see.
+Your controllers keep working while you are away. You come back, look at
+what happened and improve them. A controller only knows what its own unit
+can see a couple of cells around it, and every move costs battery, so the
+work is in writing software that makes good decisions with little
+information and gets its unit home before the energy runs out.
 
-There is no score and no fixed objective yet. In the starter world the
-natural goals are to keep your gatherer alive, bring matter home and use
-it to build a second unit, then decide for yourself what a better
-civilization looks like.
+There is no score and no fixed objective yet. The starter world gives you
+a base, one unit and a deposit of 30 matter, with simple example
+controllers already running. Reasonable goals are to replace them with
+your own, collect all the matter without stranding a unit, and program
+the new units your base builds.
 
 ## Start here
 
 1. Read [How Axium works](CONCEPTS.md). It is short and explains the
    terms everything else uses.
 2. Follow [Your first controller](GETTING_STARTED.md). You will start a
-   world on your own machine, look at it through your home base, and
-   deploy a controller that manufactures a new unit.
-
-[How Axium works](CONCEPTS.md){ .md-button .md-button--primary }
-[Your first controller](GETTING_STARTED.md){ .md-button }
+   world, look at it through your home base, and deploy a controller that
+   manufactures a new unit. You need Git, Python 3.12 and uv on macOS or
+   Linux; the tutorial covers installation.
 
 ## Find your way
 
-| You want to… | Start with | Then |
+| If you want to | Start with | Then |
 | --- | --- | --- |
 | Play: write controllers | [Your first controller](GETTING_STARTED.md) | [Player commands and API](PLAYER.md), [CLI and Python SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
 | Learn the rules of the world | [Movement](SPATIAL.md) and [cameras](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md) |
@@ -44,9 +44,8 @@ civilization looks like.
 
 ## Before you install
 
-Axium is an early prototype that runs on your own macOS or Linux machine.
-Controllers are ordinary Python programs run with your user's
-permissions; there is no sandbox and no multi-user service. Run it
-locally and only with code you trust. [Trust and safety](CONCEPTS.md#trust-and-safety)
-has the details, and [What exists today](STATUS.md) lists what is built
-and what is not.
+Axium is an early prototype for one player on their own machine. The
+server runs your controllers with your user's permissions and does not
+sandbox them, so run it locally and only with code you trust.
+[Trust and safety](CONCEPTS.md#trust-and-safety) has the details, and
+[What exists today](STATUS.md) lists what is built and what is not.

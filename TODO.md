@@ -20,6 +20,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: Controller stderr, protocol diagnostics and failure codes are stored only in the SQLite journal. No player route, client command or server log exposes them, so a player whose deployed controller crashes or times out cannot find out why. docs/CONTROLLERS.md tells authors to write diagnostics that nothing can read.
   - Recommendation: Define what a player may legitimately see about their own deployments (failure code, tick, bounded diagnostic text) and expose it through the player API and client. Decide whether a unit out of reach of home reports failures at all; do not leak another entity's memory or authoritative state.
   - Starting point: packages/persistence/src/axium_persistence/store.py journal diagnostics; packages/server/src/axium_server/app.py player routes.
+  - Related: `define-player-knowledge-retention`
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `report-publication-error-detail` — **Tell the player why a publication or request was rejected.**
@@ -41,9 +42,10 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `handle-memory-exceeding-request-limit` — **Define what happens when a controller's memory grows past the request size limit.**
-  - Concern: Memory is sent in each request, which is capped at 1 MiB. A controller whose memory outgrows the cap fails with `request_limit` on every later tick while the old memory is retained, so the unit is stuck until someone resets it at home. Nothing warns the author as memory approaches the limit.
+  - Concern: Memory is sent in each request and returned in each response, both capped at 1 MiB. A response over the cap fails as `output_limit`. A controller whose memory then pushes the request over the cap fails with `request_limit` on every later tick while the old memory is retained, so the unit is stuck until someone resets it at home. Nothing warns the author as memory approaches the limit.
   - Recommendation: Confirm the behaviour with a test, then choose a policy: reject an oversized memory at the response that produces it, expose memory size to the controller, or document the cap as a deliberate constraint.
   - Starting point: packages/runtime/src/axium_runtime/runtime.py limits; docs/CONTROLLERS.md failure codes.
+  - Related: `evaluate-controller-memory-growth`
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `report-world-version-in-inspect` — **Show a world's schema and implementation identity in `inspect` and `validate`.**
@@ -53,7 +55,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `provide-world-backup-restore-and-relocation` — **Give operators a supported way to back up, restore and move a world.**
-  - Concern: A world records the absolute paths of its data directory and Python interpreter and fingerprints the installed source. Restoring to another path, another machine or a re-created virtual environment fails, and the token file has ownership and link-count requirements that ordinary copy tools can break. The documentation can only describe a manual copy back to the identical location.
+  - Concern: A world records the absolute paths of its data directory and Python interpreter and fingerprints the installed source. Restoring to another path, another machine or a re-created virtual environment fails, and the token file has permission and link-count requirements that ordinary copy tools can break. The documentation can only describe a manual copy back to the identical location.
   - Recommendation: Define backup and restore commands or a documented procedure that verifies a copy, and decide whether relocation is supported through an explicit re-pinning step.
   - Starting point: packages/persistence/src/axium_persistence/identity.py; packages/server/src/axium_server/auth.py and ownership.py.
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
@@ -65,7 +67,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `configure-server-logging` — **Give the server deliberate log output.**
-  - Concern: Logging is not configured. Failures reach stderr only through Python's last-resort handler, access logging is off, and nothing is written to a file. Operators are told to inspect logs that mostly do not exist.
+  - Concern: Axium's own loggers are not configured. Uvicorn prints its start-up and shutdown lines, but server failures reach stderr only through Python's last-resort handler, access logging is off, and nothing is written to a file. Operators are told to inspect logs that mostly do not exist.
   - Recommendation: Configure a format and level for the server process, log lifecycle events (start, ready, pause, resume, failure with error code), and document where output goes natively and under Docker.
   - Starting point: packages/server/src/axium_server/cli.py uvicorn settings; packages/server/src/axium_server/coordinator.py logger.
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
