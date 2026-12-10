@@ -74,6 +74,12 @@ hardware.
 | Cargo | Carry up to 4 matter |
 | Extractor | Take 1 matter from a deposit on or next to its cell, for 2 energy |
 
+Each unit's observation also lists a `structure` entry under `hardware`:
+1 out of 1 for the starting unit, 3 out of 3 for a manufactured one, and
+4 out of 4 for the base. Structure is how much damage an entity can take.
+Nothing in this world can deal damage, so the difference has no effect
+here. [Damage and repair](COMBAT.md) explains it.
+
 The starting unit begins with a full battery. A newly manufactured unit
 begins with an empty one, so the first thing its controller has to do is
 ask the base to charge it. Four charges fill it.

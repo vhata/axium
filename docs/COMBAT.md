@@ -1,253 +1,462 @@
-# Damage, combat and recovery
+# Damage and repair
 
-`axium_rules.combat` implements `combat-v1`, composing resource and radio
-mechanics with physical damage. The kernel remains unaware of combat.
-The world supplies interactions and consequences; player software chooses
-objectives. There is no universal alive, defeated or victory field.
+Hardware can be damaged. A unit with a weapon can shoot at one part of
+another entity it can see, and a part that is shot down to nothing stops
+working. An entity that loses its structure is destroyed and leaves
+wreckage. A repair tool mends damaged parts at the cost of matter, and a
+recovery tool collects the matter left in wreckage.
 
-## Installed and operational hardware
+Nothing in the starter world has a weapon, a recovery tool or a repair
+tool, and units cannot yet be built with them. Manufacturing always
+produces the same [unit](STARTER_WORLD.md#units). So nothing in a starter
+world can be damaged, and a
+starter-world controller never needs the actions on this page. The rules
+are implemented all the same, and the [example program](#see-it-run) at
+the end shows them running.
 
-Every installed component carries `integrity` and `max_integrity`, defaulting
-to one. Both are strict interoperable integers; the maximum is positive and
-integrity lies between zero and that maximum. Integrity greater than zero
-is operational. Partial damage above zero does not reduce performance.
+One part of these rules does show up in a starter world. Every
+controller's observation has a [`hardware`](CONTROLLERS.md#hardware)
+list giving the condition of each of its entity's parts, and one of
+those parts is `structure`. The starter scenario gives your base a
+structure of 4 and your first unit a structure of 1, and every unit the
+base manufactures gets a structure of 3. Your base also lists
+`protection`, which means it cannot be attacked. Since nothing in the
+starter world can do damage, none of these values ever changes there.
 
-`get_component` queries installation; `get_operational_component` queries
-functioning hardware. Capabilities come only from operational providers.
-Position and physical obstruction remain properties of the installed body:
-losing locomotion does not make a unit disappear or become nonblocking.
-Resource affordability still depends on balances, not only capabilities.
-A depleted but intact battery can charge; a failed battery cannot.
+## Parts and their condition
 
-Trusted payload replacement preserves condition. Explicit damage or repair
-changes integrity. Component removal detaches the installed component;
-zero integrity leaves failed hardware installed and potentially repairable.
-Neither operation creates a transferable inventory item.
+Each part installed on an entity has a condition, written as two whole
+numbers: `integrity`, which is what it has left, and `maximum`, which is
+what it has when undamaged. Most parts have a maximum of 1.
 
-Structure is an optional component. Its integrity is the integrity of that
-body, not a mandatory entity hit-point field. Computational hardware,
-execution budgets and storage penalties are not modeled. A damaged radio
-or camera never stops otherwise functioning local software.
+A part works fully while its integrity is above 0. A structure at 1 of 3
+is as good as one at 3 of 3; the number only says how much more damage
+it can take. At 0 the part stops working. It stays installed, it is still
+listed, and it can be repaired.
 
-## Components and operations
+Five parts can be damaged. Batteries, cargo holds, extractors, storage,
+chargers and fabricators are never hit.
 
-| Component | Contract |
+| Part | What the entity loses when it reaches 0 |
 | --- | --- |
-| `Structure` | Optional structural failure boundary; zero integrity destroys the active composition. |
-| `Weapon(range, damage=1, energy_cost=2)` | Grants `combat.attack`; positive Chebyshev range and damage, positive energy cost. |
-| `Protection` | Explicit attack immunity for the designated central base; not inferred from service hardware. |
-| `Recovery` | Grants `combat.recover`; requires operational cargo for material transfer. |
-| `Repair` | Grants `combat.repair`; a stationary service spending its own stored matter. |
-| `Wreckage(amount)` | Stationary nonblocking remains with finite recoverable matter. |
+| `camera` | The `camera` key and the `grid.camera` capability. The unit no longer sees terrain or other entities. It also cannot attack, because a target has to be in its own camera view. |
+| `radio` | The `radio` key and the `radio.transmit` capability. The unit cannot send, and a message due to arrive while the radio is at 0 is [lost](#messages-to-and-from-damaged-entities). |
+| `walking` | The `grid.move` capability. The unit cannot move. It still occupies its cell and still blocks it. |
+| `weapon` | The `weapon` key and the `combat.attack` capability. |
+| `structure` | Everything. The entity is [destroyed](#destruction-and-wreckage). |
 
-All numeric fields reject Booleans, fractional values and values outside
-the protocol's safe integer range. Trusted composition validation rejects
-invalid world state before player actions run. Structured compositions bound
-the sum of cargo/storage capacities and deposit matter to one interoperable
-integer, so destruction can always produce a valid single wreckage amount.
+Losing a camera or a radio does not stop the controller. It is still run
+every tick, with whatever the remaining hardware provides. `position`,
+`hardware`, `nearby` and its own battery and cargo readings do not depend
+on the camera.
 
-| Action | Admission and effect |
-| --- | --- |
-| `attack(target, component)` | Own operational Weapon, Camera and Battery; sufficient energy; distinct visible target within weapon range; installed functioning public target component; no Protection. Consume weapon energy and accumulate weapon damage. |
-| `recover(target, amount)` | Own operational Recovery and Cargo; positive amount; distinct wreckage within Manhattan distance one, sufficient starting matter and cargo capacity. Transfer exactly that amount; no energy cost. |
-| `repair(target, component)` | Own operational Repair and Storage; own or adjacent public hardware below maximum; at least one stored matter. Spend one matter to restore one integrity; no energy cost. |
+## Attacking
 
-The initial targetable set is `camera`, `radio`, `structure`, `walking`
-and `weapon`. Attacks require the same current camera visibility used by
-observations, including terrain occlusion. A guessed private key, hidden
-entity or unseen hardware cannot identify a target through detailed
-rejection messages. Target condition must be observed again to learn the
-result; an applied attack outcome does not report damage, a kill or private
-state. The authority's detailed damage events are developer diagnostics.
+An `attack` names a target entity and one of the five parts. All of these
+must hold at the start of the tick:
 
-The central base in the encounter explicitly has Protection. This grants
-attack immunity to its composition, including its services. Other storage,
-charging or manufacturing installations receive no automatic immunity.
-Omitting Protection permits an optionally vulnerable configuration.
+- The attacker has a working weapon, and enough energy to fire it. In the
+  example program a shot costs 2 energy.
+- The attacker has a working camera and the target is in its view this
+  tick. Remembering where something was is not enough.
+- The target is within the weapon's range, measured as a camera's range
+  is: the larger of the east-west and north-south distances. A weapon of
+  range 2 reaches anything in the 5 by 5 square around the attacker.
+- The target has that part, and the part is still working. A part already
+  at 0 cannot be shot again.
+- The target is not protected.
 
-## Tick-start admission and deferred damage
+An attack that meets them always hits. It removes the weapon's `damage`
+from the part's integrity, which is 1 point per shot for the weapons in
+the example program. If several attackers hit the same part on the same
+tick, their damage is added together. Integrity never goes below 0.
 
-All controllers observe tick n before any operation resolves. Attack,
-recovery and repair share the existing one-physical-operation allowance;
-one radio transmission may accompany that operation. Invalid proposals
-do not consume an allowance. Multiple otherwise-valid physical proposals
-from one actor all fail.
+The energy is spent only when the attack happens. A refused attack costs
+nothing.
 
-Existing move/spawn destination and resource reservations remain in force.
-Tick-start blockers prevent entry even if they move or are destroyed later
-that tick. Deliveries cannot fund same-tick manufacture or repair, and
-spending matter cannot free delivery capacity. Recoveries reserve finite
-starting wreckage matter. Oversubscribed recoveries or repairs reject all
-contenders instead of choosing an actor by ID or submission order.
+The rules have no idea of sides. A weapon can be aimed at any entity that
+meets the conditions, including one of your own units. Deposits and
+wreckage have none of the five parts, so there is nothing on them to aim
+at.
 
-Admitted operations complete using their starting eligibility. Attack
-visibility, range and energy eligibility do not change when a target moves.
-Repair precedes new damage. Damage to each target component is accumulated
-and applied after admitted operations; integrity is clamped at zero.
-Consequently mutually lethal attacks both apply, and an entity can move,
-operate or emit a final radio message before losing the relevant hardware.
-New observations and capabilities reflect the committed damage.
+### Protection
 
-Expected refusals preserve resources and RNG. Unexpected trusted failures
-discard the entire candidate tick, including damage, transport, allocation,
-outcomes and replacement controller memories. Accepted-input replay and
-in-memory snapshots use this same specialized transition. The separate
-[persistence package](PERSISTENCE.md) stores durable sessions and accepted
-inputs without adding a general phase framework or another combat path.
+An entity with the `protection` part cannot be attacked at all. Every
+attack on it is refused, whichever part is named. Your home base in the
+starter world has it, and so does the base in the example program.
+Protection belongs to that one entity. It does not cover units standing
+on or beside it.
 
-### Mixed-action resolution
+## When damage lands
+
+Everything sent on one tick is judged against the world as it stood at
+the start of that tick, and damage is applied last.
 
 ```mermaid
 flowchart TD
-  A[Shared tick-start filtered observations] --> B[Prepare intents and reservations]
-  B --> C[Complete admitted physical operations and radio sends]
-  C --> D[Apply accumulated damage]
-  D --> E[Convert failed structures to wreckage]
-  E --> F[Filter delivery by surviving receiver hardware]
-  F --> G[Publish committed world and surviving controller memory]
+  A["Every controller is shown the same moment, tick n"] --> B["All accepted actions take effect: moves, deliveries, repairs, recoveries, radio sends. Attackers pay their energy"]
+  B --> C["The damage from every attack is added up and applied"]
+  C --> D["Each entity whose structure is now 0 becomes wreckage"]
+  D --> E["Radio messages due this tick go to recipients that still have a working radio"]
+  E --> F["Tick n + 1: controllers see the result"]
 ```
 
-This is the specialized combat-v1 contract, not a universal engine phase
-framework. Mutually lethal admitted attacks both take effect. Losing
-locomotion or a weapon alone does not cause structural loss.
+Notice that damage comes after the actions. An entity that is destroyed
+on a tick still completes the action it sent on that tick. Three things
+follow.
 
-```mermaid
-flowchart LR
-  A[Installed hardware] --> B{Integrity positive?}
-  B -->|Yes| C[Operational]
-  B -->|No| D[Installed but nonfunctional]
-  D -->|Repair where eligible| C
-  A -->|Trusted removal| E[Detached]
-  D -->|Failed Structure only| F[Composition becomes wreckage]
+- Two units that shoot each other on the same tick both hit. Shooting a
+  weapon does not stop the shot that weapon fired on the same tick.
+- A unit can move, deliver its cargo or send a last radio message on the
+  tick it is destroyed.
+- An attack is aimed at where the target was when the tick began. A
+  target that steps out of range on that tick is hit anyway, and if it is
+  destroyed, its wreckage lies in the cell it stepped into.
+
+A repair sent on the same tick as an attack on the same part is applied
+first, and the damage after it.
+
+## Destruction and wreckage
+
+When an entity's structure reaches 0, the entity is destroyed. It does
+not vanish. It becomes wreckage: an entity with the same ID, in the cell
+where it ended the tick, with no hardware left. Wreckage does not block
+movement, cannot act, cannot be attacked and cannot be repaired.
+
+Wreckage holds matter, and only the matter the entity was holding when it
+was destroyed: what was in its cargo, plus what was in its own storage if
+it had one. The hardware is not turned into matter, so a unit destroyed
+with empty cargo leaves wreckage holding 0. The energy in its battery is
+lost.
+
+The destroyed entity's controller is never run again, and its memory is
+discarded. Nothing can read that memory afterwards. It is not shown the
+outcome of the last actions it sent. You can no longer
+[deploy](PLAYER.md#where-you-can-deploy) to it.
+
+Nobody is told. Other controllers find out that an entity was destroyed
+only by seeing its wreckage, or by no longer hearing from it.
+
+### Messages to and from damaged entities
+
+Radio messages take two ticks to arrive (see [Radio](COMMUNICATIONS.md)),
+so damage can land while one is on its way.
+
+- **The sender's fate does not matter.** A message that has been sent
+  still arrives if the sender's radio is broken afterwards, or the
+  sender is destroyed.
+- **The recipient needs a working radio twice:** at the start of the tick
+  the message is sent, and on the tick it arrives. If its radio is at 0 on
+  the arrival tick, or it has been destroyed, the message is lost. The
+  sender is not told. A radio repaired later does not bring the message
+  back.
+
+## Recovering matter from wreckage
+
+`recover` moves matter from wreckage into the unit's cargo.
+
+- The unit needs a working recovery tool and working cargo.
+- The wreckage must be within one step: on the same cell or one of the
+  four cells sharing an edge with it.
+- The action names an amount of 1 or more. The wreckage must hold at
+  least that much and the cargo must have room for all of it. Otherwise
+  nothing is moved.
+- It costs no energy.
+- If several units ask on the same tick for more than the wreckage holds
+  in total, none of them gets anything.
+- Wreckage made on this tick can be recovered from the next tick on.
+
+## Repairing
+
+`repair` restores 1 point of integrity to one part.
+
+- The repairer needs a working repair tool. Only a stationary entity with
+  its own storage, such as a base, can carry one.
+- The target is the repairer itself or an entity within one step.
+- The part must be one of the five that can be damaged, and below its
+  maximum. A part at 0 can be repaired, and works again from the next
+  tick.
+- Each point costs 1 matter, taken from the repairer's own storage. This
+  is the same store that units deliver into. Matter delivered on this
+  tick cannot be spent until the next.
+- It costs no energy.
+- One repair is one point, and a repair is a physical action, so a
+  repairer restores at most one point per tick.
+- If more repairs are aimed at one part on one tick than it has points
+  missing, all of them are refused.
+
+A destroyed entity cannot be repaired. Repair has to reach a unit before
+its structure runs out.
+
+## What your controller observes
+
+**Own condition.** `hardware` lists every part recorded for the entity,
+with its condition. This is the example program's unit one tick after its
+radio was shot:
+
+```json
+"hardware": [
+  {"component": "battery", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "cargo", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "extractor", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "position", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "radio", "functional": false, "integrity": 0, "maximum": 1},
+  {"component": "recovery", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "structure", "functional": true, "integrity": 3, "maximum": 3},
+  {"component": "walking", "functional": true, "integrity": 1, "maximum": 1},
+  {"component": "weapon", "functional": true, "integrity": 1, "maximum": 1}
+]
 ```
 
-The diagram is conceptual: transferable detached hardware, physical
-computation and richer salvage are future directions. Current combat
-does not expose a general component-removal action.
+`functional` is `true` while `integrity` is above 0. In the same request
+`radio.transmit` was missing from `capabilities` and the observation had
+no `radio` key.
 
-## Structural loss, messages and recovery
+Not every entry is a piece of equipment. The list holds everything the
+game records about how the entity is made up, and that includes
+`position` (the entity has a place on the map), `nonblocking` (other
+entities can share its cell) and `protection`. These are listed in the
+same form as real hardware, but only `camera`, `radio`, `structure`,
+`walking` and `weapon` can be damaged, so every other entry always reads
+1 of 1 and `functional: true`.
 
-When Structure reaches zero, the active composition becomes nonblocking
-Wreckage at the same position and identity. Old hardware is removed from
-that composition; the ID is not reassigned and the allocator is unchanged.
-Other components reaching zero do not destroy the entity.
+**Own weapon.** An entity with a working weapon has a `weapon` key:
 
-The remaining cargo, storage and deposit matter becomes the wreckage's
-finite matter amount. Battery charge dissipates, with its quantity recorded
-in developer events. No material is created from component counts or
-integrity. Zero-amount wreckage may remain; repeated recovery cannot extract
-more than the remaining balance. Newly created wreckage cannot be recovered
-by an action admitted before it existed.
+```json
+"weapon": {"damage": 1, "energy_cost": 2, "range": 2}
+```
 
-Accounting for a closed scenario is:
+**Other entities.** A camera shows the condition of the five parts that
+can be damaged, for each entity in view that has any of them. This is how
+the example's unit saw the unit guarding the deposit, after shooting out
+its weapon and its walking:
 
-- Deposit + cargo + storage + wreckage matter + matter spent on
-  manufacturing and repair equals initial matter.
-- Battery energy + energy spent + energy dissipated equals initial energy
-  plus successful external charging input.
+```json
+{
+  "entity_id": 3,
+  "hardware": [
+    {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "radio", "functional": true, "integrity": 1, "maximum": 1},
+    {"component": "structure", "functional": true, "integrity": 2, "maximum": 2},
+    {"component": "walking", "functional": false, "integrity": 0, "maximum": 1},
+    {"component": "weapon", "functional": false, "integrity": 0, "maximum": 1}
+  ],
+  "position": {"x": 5, "y": 3}
+}
+```
 
-These are host checks, not player observations. The initial repair service
-does not restore destroyed entities, detach hardware, transfer energy or
-rescue a stranded unit. Richer salvage and recovery remain future work.
+That is all a camera tells you about another entity's equipment. It does
+not show its energy, its cargo, its other parts or anything about its
+controller. A part that is not installed is left out, so an entity with
+no `weapon` entry is unarmed.
 
-Structural failure retires the entity's deployment from the committed
-Session. Its active local memory is discarded. Earlier trusted Session
-checkpoints may retain it for debugging and continuation, but there is no
-player memory-recovery or software-scanning API. Remaining controllers and
-empty Sessions continue ticking. Invalid deployments naming never-existing
-entities remain configuration errors.
+Wreckage appears in a camera view with `"blocking": false`, with
+`"services": ["recovery"]` and with no `hardware` list. It keeps the
+`recovery` label after its matter is gone. An entity with a repair tool
+has `repair` in its `services`.
 
-Radio send eligibility uses operational endpoints and range at tick start.
-Already-emitted pending messages survive sender destruction or radio loss.
-At delivery, the receiver must still be positioned with operational radio
-after that tick's damage; otherwise delivery is silently lost. Range is
-not checked again. Inboxes remain recipient-only and expire after one
-committed tick. A failed sender/receiver never produces an authoritative
-remote-destruction notice or delivery acknowledgement.
+**Within one step.** `nearby` does not need a camera. A unit with a
+recovery tool and cargo sees how much matter wreckage holds, and an
+entity with a repair tool and storage sees the condition of the five
+parts on each neighbour. From the example program:
 
-## Protocol 5 observations
+```json
+"nearby": [
+  {"entity_id": 3, "position": {"x": 5, "y": 3}, "recovery": {"amount": 2}}
+]
+```
 
-The [controller contract](CONTROLLERS.md) uses deliberate version 5, with
-older versions rejected. Own `hardware` contains known installed component
-conditions as `{component, integrity, maximum, functional}`. It does not
-serialize arbitrary registered payloads. Capabilities, camera/radio views
-and resource access follow operational hardware. Own weapon metadata gives
-range, damage and energy cost.
+```json
+"nearby": [
+  {
+    "entity_id": 2,
+    "position": {"x": 1, "y": 4},
+    "repair": {
+      "hardware": [
+        {"component": "camera", "functional": true, "integrity": 1, "maximum": 1},
+        {"component": "radio", "functional": false, "integrity": 0, "maximum": 1},
+        {"component": "structure", "functional": true, "integrity": 3, "maximum": 3},
+        {"component": "walking", "functional": true, "integrity": 1, "maximum": 1},
+        {"component": "weapon", "functional": true, "integrity": 1, "maximum": 1}
+      ]
+    }
+  }
+]
+```
 
-Current camera entities may expose conditions for the five public target
-components, including failed installed parts. This identifies legitimate
-component targets without exposing cargo, battery charge, internal modules,
-software or private memory. Camera service labels advertise recovery and
-repair without remote material quantities.
+[Controller protocol](CONTROLLERS.md#hardware-not-in-the-starter-world)
+has the field-by-field reference for all of these.
 
-Nearby `recovery: {amount}` requires operational recovery and cargo hardware.
-Nearby `repair: {hardware}` requires operational repair and storage hardware
-and exposes only public component conditions. These are local interaction
-observations within Manhattan distance one; they work without a camera.
-They do not refresh remembered remote information.
+## What it can send
 
-## Executable encounter
+The three actions as the example controllers sent them:
 
-Run after [setup](DEVELOPMENT.md):
+```json
+{"action": "attack", "arguments": {"component": "weapon", "target": 3}}
+{"action": "recover", "arguments": {"amount": 2, "target": 3}}
+{"action": "repair", "arguments": {"component": "radio", "target": 2}}
+```
+
+| Action | Needs in `capabilities` | Cost | Reach |
+| --- | --- | --- | --- |
+| `attack` | `combat.attack` | The weapon's `energy_cost` in energy | In the attacker's camera view and within the weapon's `range` |
+| `recover` | `combat.recover`, and cargo, which shows as `resource.deliver` | Nothing | Within one step |
+| `repair` | `combat.repair` | 1 matter from own storage | Itself, or within one step |
+
+All three are physical actions and count toward the limit of
+[one per tick](CONTROLLERS.md#one-physical-action-per-tick). A radio
+`transmit` can go in the same response.
+
+## What can come back
+
+| Outcome | When |
+| --- | --- |
+| `applied` | The action happened. For an attack, the shot hit and its damage was counted. |
+| `unavailable` | The world did not allow it. Every case in the list below. |
+| `invalid_action` | The action was malformed: wrong argument keys or types, a `target` that is not a whole number of 1 or more, a `recover` amount below 1, or more than one physical action in the response. |
+
+These actions are never `blocked`.
+
+Every refusal that depends on the state of the world is `unavailable`:
+
+- `attack`: no working weapon; not enough energy; the target is not in
+  the attacker's camera view (which covers a broken camera, an ID that
+  does not exist and the attacker's own ID); the target is out of weapon
+  range; the named part is not one of the five, is not installed on the
+  target or is already at 0; the target is protected.
+- `recover`: no working recovery tool or cargo; the target is not
+  wreckage or is not within one step; the amount is more than the
+  wreckage holds or more than the cargo has room for; several units asked
+  for more than was there.
+- `repair`: no working repair tool; the target is not within one step;
+  the part is not one of the five, is not installed or is already at its
+  maximum; the storage is empty; more repairs were aimed at the part than
+  it had points missing.
+
+A controller cannot tell these apart from the outcome. An attack on an
+entity it cannot see gets the same answer whether that entity is hidden
+behind a wall, is protected, or never existed.
+
+`applied` on an attack does not report the result. It does not say what
+condition the part is in now, or whether the target was destroyed. To
+find out, look at the target in the next camera view.
+
+## Timing
+
+An action sent in the response to the request for tick n shows its
+effects in the request for tick n + 1. These rows are from the example
+program. Entity 2 is the visiting unit and entity 3 is the guard, one
+cell apart.
+
+| Request | Entity 2 | Entity 3 |
+| --- | --- | --- |
+| `tick` 1 | `charge` 29, radio working. Sent `attack` on entity 3's `weapon`, and a `transmit` to its base. | Weapon working. Sent `attack` on entity 2's `radio`. |
+| `tick` 2 | Both actions `applied`. `charge` 27. Own `hardware` shows `radio` at 0, and the `radio` key and `radio.transmit` are gone. The camera shows entity 3's `weapon` at 0. | The attack `applied`. Own `hardware` shows `weapon` at 0, and the `weapon` key and `combat.attack` are gone. |
+
+Both shots landed, though each was aimed at the other's means of
+replying. The message entity 2 sent at tick 1 went out before its radio
+failed, and its base received it at tick 3.
+
+## Planning notes
+
+- **Check what you have on every tick.** Keys disappear when parts fail.
+  A controller that reads `observation["camera"]` without checking for it
+  will crash on the first tick after its camera is shot, and a
+  controller whose run fails does nothing at all. Read `capabilities` and
+  `hardware`, and have a plan for each missing part.
+- **A blind unit can still get home.** `position`, `nearby` and memory
+  keep working without a camera. A unit that has stored the floor it has
+  seen can walk back over it. In the example, the unit loses its camera
+  and its radio, then recovers matter, extracts, walks home and delivers
+  using its remembered map and `nearby`.
+- **`combat.attack` in `capabilities` is not enough to attack.** The
+  capability says the weapon works. An attack also needs a working
+  camera with the target in view, and the energy for the shot.
+- **Disarming does not protect you this tick.** A shot at a weapon stops
+  the shots after this tick's. If the other unit fired on the same tick,
+  that shot lands too.
+- **Send what matters before you might be destroyed.** A destroyed
+  unit's memory is gone for good. Anything it learned that the base
+  should know has to go by radio first, and a message sent on the unit's
+  last tick still arrives.
+- **Silence is all the base gets.** There is no notice of destruction. A
+  destroyed unit, a unit with a broken radio and a unit that has walked
+  out of range all look the same from the base. The reports stop.
+  [Radio](COMMUNICATIONS.md#planning-notes) covers how to work with old
+  reports.
+- **Repairs compete with building.** Repair matter comes out of the same
+  storage that manufacturing draws on, one point and one tick at a time,
+  and the damaged unit has to be within one step of the repairer the
+  whole time.
+- **Wreckage is worth what its owner was carrying.** Destroying a unit
+  with empty cargo yields nothing, and what it was carrying only helps if
+  the recovering unit has cargo room for it.
+- **Wreckage does not block.** A corridor is not closed by a destroyed
+  unit. A unit that has only lost its walking is a different matter. It
+  blocks its cell until it is repaired.
+
+## See it run
+
+[`examples/controllers/combat_controller.py`](../examples/controllers/combat_controller.py)
+holds three small controllers in one file, chosen by a command-line
+argument: a visiting unit, a guard that shoots at armed units coming near
+its post, and a base that repairs.
+
+A demonstration program runs them against each other.
+
+Run it from the root of an Axium checkout whose dependencies are
+installed. The checkout the [tutorial](GETTING_STARTED.md) made at
+`$AXIUM_TUTORIAL/server` works, and [Development](DEVELOPMENT.md)
+covers setting one up otherwise.
 
 ```bash
 uv run --no-sync python -m examples.combat_grid
 ```
 
-The example uses independent standalone controller invocations and private
-memories. The host supplies scenario configuration and deployment-time
-instructions; decisions consume only legitimate observations and messages.
-Avoidance, incapacitation and destruction policies share starting hardware
-and world conditions. Their material, energy, damage and mission outcomes
-are scenario metrics, not an engine victory classification.
+The program builds a small room of its own with a protected base, an
+armed visiting unit, and an armed guard standing on a deposit. It plays
+the same 32 ticks four times and prints what happened in each. It takes
+about ten seconds and changes nothing on disk. In the first three runs
+only the visiting unit's instructions differ: `avoid` turns back on
+seeing the guard, `incapacitate` shoots out the guard's weapon and
+walking and then mines the deposit, and `destroy` shoots the guard's
+structure and then collects from its wreckage. The fourth run, `lethal`,
+gives the guard a weapon that does 3 damage and has it aim at structure.
 
-`guarded-deposit-v1` uses `combat-v1`, protocol 5, simulation seed 11 and
-32 ticks per policy. Its fixed 9×9 terrain has floor at x=1..7, y=1..5.
-The protected repair/radio base is at (1,3), the expedition starts at (3,3),
-and an autonomous guard and deposit share (6,3). The guard's own policy
-patrols within one cell of its instructed post and challenges observed
-weapon-bearing entrants. It receives no player-state query or enemy ID.
+Everything printed is the program's own view of the whole world, which no
+controller gets. Each run prints a summary line and some detail. These
+are the four summary lines:
 
-Software is `combat-base`, `combat-expedition` and `combat-guard` version 1,
-with memory schema 1. The three starting snapshots and other deployments
-are identical; only expedition policy memory changes. The base starts with
-six matter for repairs. The guard carries two matter; the deposit holds
-finite material. Normal weapons have range two, damage one and cost two.
-The expedition has three structural integrity and one-point camera/radio;
-the guard has two structural integrity. Camera-known terrain and retained
-contact information support navigation after sensor loss.
+```text
+avoid         survived=True guard_intact=True delivered=0 recovered=0 extracted=0 expedition_energy_spent=1 repair_matter=0
+incapacitate  survived=True guard_intact=True delivered=4 recovered=0 extracted=4 expedition_energy_spent=21 repair_matter=1
+destroy       survived=True guard_intact=False delivered=4 recovered=2 extracted=2 expedition_energy_spent=17 repair_matter=2
+lethal        survived=False guard_intact=True delivered=0 recovered=0 extracted=0 expedition_energy_spent=3 repair_matter=0
+```
 
-| Policy | Delivered | Recovered from wreckage | Extracted | Expedition energy spent | Repair matter |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Avoid | 0 | 0 | 0 | 1 | 0 |
-| Incapacitate | 4 | 0 | 4 | 21 | 1 |
-| Destroy | 4 | 2 | 2 | 17 | 2 |
+`survived` and `guard_intact` say whether the visiting unit and the guard
+still had their structure at the end. `delivered` is matter brought back
+to the base, `recovered` is matter taken from wreckage, `extracted` is
+matter taken from the deposit, and `repair_matter` is what the base spent
+on repairs.
 
-Avoidance returns without hardware loss. Incapacitation disables the guard's
-weapon and locomotion while leaving it structurally intact; the expedition
-loses radio but completes fourteen physical actions without it, collects
-material and returns for repair. The guard retains camera, radio, charging
-and cargo capabilities. Destruction leaves finite wreckage; the expedition
-loses camera and radio, completes thirteen physical actions without radio
-and twelve without a camera, recovers material and returns for two repairs.
-The surviving expedition's operational capabilities are restored at base.
+In the `destroy` run, the detail lines show the rules above at work:
 
-A separate `guarded-deposit-lethal-v1` exposure uses a guard with damage
-three and structure-first targeting; it is explicitly outside the matched
-comparison. The expedition is destroyed, its deployment retires and its
-remaining battery energy dissipates. Its final report describes observation
-1, arrives at base at tick 3 and remains aged thirty ticks at observation 31.
-The base retains that legitimate old report; it receives no destruction
-notification or recovered private memory.
+```text
+  expedition losses=('camera', 'radio'); final capabilities=('combat.attack', 'combat.recover', 'grid.camera', 'grid.move', 'radio.transmit', 'resource.charge', 'resource.deliver', 'resource.extract')
+  physical actions without radio=13, without camera=12; retired deployments=(3,)
+```
 
-The executable prints damage by hardware and remaining capabilities,
-expedition versus all-entity energy, dissipated energy and dated base
-reports. It checks matter/energy conservation and every accepted-input
-replay, including continuation from a pending-message checkpoint. Tests
-also continue complete damaged Sessions with their private memories.
-These are four fixed synthetic trials, three matched and one lethal.
+The visiting unit lost its camera and its radio on the way, carried out
+12 actions with no camera, and ends with every capability back because
+the base repaired both parts. `retired deployments=(3,)` is the guard's
+controller, which stopped being run when the guard was destroyed.
 
-Fixed synthetic encounters establish the interaction contracts. They do not
-establish balance across generated worlds, competitive ownership, durable
-recovery, gameplay enjoyment or untrusted-code isolation. Controller
-processes remain trusted local software rather than a security sandbox.
+In the `lethal` run the visiting unit is destroyed by the guard's first
+shot.
+The last line of that run shows what its base knows at the end: one
+report, describing tick 1, by then 30 ticks old.
+
+The [combat encounter experiment record](records/experiments/COMBAT_ENCOUNTER.md)
+has the full set-up, every measurement and the checks behind them.

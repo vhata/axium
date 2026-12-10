@@ -1,284 +1,347 @@
-# Radio and disconnected autonomy
+# Radio
 
-`axium_rules.radio` composes the resource rules with direct addressed
-radio in `radio-v1`. The engine has no communications knowledge. Radio
-is simulated hardware; controller processes cannot use host networking,
-shared files or another controller's memory as legitimate gameplay APIs.
-The trusted local runtime is still not a security sandbox.
+A radio lets an entity send a small JSON message to one other entity that
+is close enough. The message arrives two
+[ticks](CONCEPTS.md#the-world-and-its-clock) later. Controllers do not
+share [memory](CONTROLLERS.md#memory), so radio is the one channel the
+game gives them for passing data to each other.
 
-## Hardware and addressing
+Nothing in the starter world has a radio, and units cannot yet be built
+with one. Manufacturing always produces the same
+[unit](STARTER_WORLD.md#units). So a controller in a starter world never
+has `radio` in its observation and never receives a message.
+The rules on this page are implemented all the same, and the
+[example program](#see-it-run) at the end shows them running.
 
-`RADIO` holds `Radio(range)` and grants `radio.transmit`. Range must be an
-integer from 1 through 9007199254740991. Booleans, fractions, infinities,
-NaN and values outside that interval are invalid. Hardware discovery
-reports operational availability, not connectivity. Position is required to transmit or
-receive; a positionless Radio still advertises its installed capability.
-Radio has no energy cost in this ruleset, including at zero battery
-charge. A failed installed radio grants no transmission or inbox view;
-its controller still executes locally. [Combat](COMBAT.md) defines damage
-and additional receiver-survival checks.
+## Who can reach whom
 
-`transmit(recipient, payload)` addresses one distinct world-local entity
-ID. There is no directory, broadcast, neighbor discovery, global mailbox,
-network graph or connected-to-base flag. Controllers learn addresses
-through legitimate observations, received messages or initial deployment
-instructions. IDs retain the existing allocation-sequence limitation
-recorded in [TODO](../TODO.md); radio does not expose allocation counters.
+Both ends need a working radio. Each radio has a range, counted in cells.
 
-Both sender and recipient must have Position and operational Radio at the send
-tick's start. Delivery eligibility requires:
+The distance between two entities is counted the way a camera's range is:
+take how far apart they are east to west and how far apart they are north
+to south, and use the larger of the two. A diagonal neighbour is at
+distance 1, and two entities on the same cell are at distance 0. A radio
+of range 3 therefore covers a 7 by 7 square centred on its entity.
 
-```text
-max(abs(sender.x - recipient.x), abs(sender.y - recipient.y))
-    <= min(sender.range, recipient.range)
+A message can be delivered when that distance is no more than the
+*smaller* of the two radios' ranges. A radio of range 5 cannot reach a
+radio of range 3 that is 4 cells away, in either direction. Walls and
+other entities do not get in the way.
+
+Range is judged once, from where the two entities stood at the start of
+the tick in which the message was sent. If either of them moves after
+that, it makes no difference: a message sent in range still arrives after
+the recipient has walked out of range, and a message sent out of range is
+lost even if the two are side by side by the time it would have arrived.
+
+## Addressing
+
+A message goes to one entity, named by its ID. There is no broadcast, no
+list of who has a radio and no way to ask who is in range. A controller
+learns IDs from its camera view, from `nearby`, from the `sender` of a
+message it received, or from the memory it was deployed with.
+
+The recipient can be any other entity with a working radio. An entity
+cannot send to itself.
+
+[Entity IDs can be guessed](SENSORS.md#entity-ids-can-be-guessed). A
+message can be addressed to an ID the sender has never seen, and it
+arrives if an entity with that ID has a working radio in range. Do not
+treat an ID as a secret, and do not assume that a message is friendly
+because it arrived.
+
+## What a message can hold
+
+The payload is any JSON value: an object, a list, a string, a number,
+`true`, `false` or `null`. Two limits apply.
+
+- **Size.** At most 1,024 bytes, measured on the payload written as
+  compact JSON (no spaces, UTF-8).
+- **Nesting.** At most 8 levels deep, counting the payload itself as
+  level 0. Eight lists inside one another around a string is the deepest
+  shape allowed.
+
+The payload must also follow the protocol's
+[JSON rules](CONTROLLERS.md#json-rules).
+
+## Sending does not use up the unit's action
+
+An entity can carry out [one physical action per
+tick](CONTROLLERS.md#one-physical-action-per-tick). `transmit` is the one
+action that does not count toward that limit. A response can hold one
+physical action and one `transmit`, and both take effect, so a unit can
+report while it walks, extracts or delivers.
+
+`transmit` has its own limit of one per tick. If a response holds two or
+more transmits that would each have been accepted alone, all of them are
+rejected with `invalid_action` and nothing is sent. The physical action in
+the same response is not affected. So an entity can speak to one
+recipient per tick.
+
+Sending costs no energy. A unit with an empty battery can still transmit.
+
+## Messages that do not arrive
+
+A message is lost when, at the start of the tick it was sent in, any of
+these is true:
+
+- no entity has the recipient's ID;
+- the recipient is the sender;
+- the recipient has no working radio;
+- the recipient is out of range.
+
+It is also lost if the recipient's radio is broken, or the recipient is
+destroyed, before the message arrives.
+[Damage and repair](COMBAT.md#messages-to-and-from-damaged-entities) has
+that rule.
+
+In every one of these cases the message disappears without trace. The
+sender is not told, the game does not try again, and the recipient never
+learns that anything was sent.
+
+A delivered message is shown to the recipient's controller once. If the
+entity has no controller, or its controller's run
+[fails](CONTROLLERS.md#when-a-run-fails) on that tick, the message is
+gone all the same.
+
+## What your controller observes
+
+An entity with a working radio has `radio.transmit` in its `capabilities`
+and a `radio` key in its observation. This is what the unit in the
+example program received in its request for tick 2. Entity 1 is the
+example's base.
+
+```json
+"radio": {
+  "messages": [
+    {
+      "payload": {
+        "acknowledged_report": null,
+        "instruction": "gather",
+        "kind": "heartbeat"
+      },
+      "sender": 1,
+      "sent_tick": 0
+    }
+  ],
+  "range": 3
+}
 ```
 
-Range includes its boundary and permits co-located entities. Terrain and
-other entities do not interfere. There is no routing or probabilistic
-failure. A receiver need not currently have deployed software; eligible
-messages still expire normally if no controller consumes their view.
+`range` is the entity's own radio range. `messages` holds what arrived on
+this tick, at most one message from each sender, in order of sender ID.
+`sender` and `sent_tick` are filled in by the game and cannot be faked.
+`payload` is exactly what the sender wrote, and the game does not check
+that anything in it is true.
 
-## Transmission and physical actions
+When nothing arrived, the list is empty. The same unit, out of range at
+tick 10:
 
-The radio ruleset grants one transmission allowance separate from the
-existing one-physical-action allowance. Move, extract, deliver, charge and
-manufacture retain the [resource admission rules](RESOURCES.md): starting
-balances and capacity, shared movement/spawn contention, and tick-start
-blocking occupancy. Radio cannot fund, reorder or otherwise enable them.
+```json
+"radio": {"messages": [], "range": 3}
+```
 
-Within each allowance, multiple otherwise-valid candidates all fail.
-Malformed or locally unavailable proposals do not consume an allowance.
-For example, one valid move and one valid transmission can both apply;
-two valid transmissions fail while that move can still succeed. Two
-valid physical actions fail while one transmission can still proceed.
+A controller is shown its own inbox only. It cannot see another entity's
+messages, another radio's range, or whether anyone is in range.
+[Controller protocol](CONTROLLERS.md#radio) has the field-by-field
+reference.
 
-Recipient eligibility is evaluated using the send tick's starting world,
-regardless of where either endpoint moves during that tick or while the
-message is pending. Moving out of range does not cancel an eligible send;
-moving into range does not rescue an ineligible send. In combat-v1, already-emitted
-messages survive sender loss, while delivery requires a positioned receiver
-with operational radio after damage; failed receivers silently lose delivery. An entity created
-later in the tick cannot receive an earlier addressed transmission.
+## What it can send
 
-An `applied` transmission outcome confirms only local acceptance. Unknown,
-self, unpositioned, unequipped and out-of-range recipients all cause silent
-loss. No delivery acknowledgement or failure reason comes from the engine.
-These cases consume the same transmission allowance, so changing a target
-cannot expose hidden existence through batch admission. Invalid arguments
-or exceeding the allowance yield `invalid_action`; missing own hardware
-or position yields `unavailable`. Player software can implement replies
-and acknowledgements, but silence alone does not identify its cause.
+`transmit` takes a `recipient` (an entity ID) and a `payload`. This is
+the whole `actions` list the example's unit sent at tick 2: one step east
+and one report to its base in the same response.
 
-## Payloads, time and retention
+```json
+[
+  {"action": "move", "arguments": {"dx": 1, "dy": 0}},
+  {
+    "action": "transmit",
+    "arguments": {
+      "payload": {
+        "cargo": 0,
+        "contact_lost": false,
+        "discovery": null,
+        "energy": 24,
+        "kind": "telemetry",
+        "known_cells": 6,
+        "losses": 0,
+        "mode": "gather",
+        "observed_tick": 2,
+        "position": {"x": 1, "y": 7},
+        "recontacts": 0
+      },
+      "recipient": 1
+    }
+  }
+]
+```
 
-Payloads are JSON values, including scalars, arrays and objects, with the
-protocol's finite-number, interoperable-integer and Unicode requirements.
-The maximum is 1024 bytes of canonical UTF-8 JSON, with a maximum nesting
-depth of eight (root depth zero). This bounds each gameplay transmission;
-the runtime's separate request/output limits protect the real host.
+The keys inside `payload` are this controller's own invention. The game
+gives them no meaning.
 
-| Logical state | Message state |
+A `transmit` needs `radio.transmit` in `capabilities`, which means a
+working radio. It costs no energy and no matter. The limit is one per
+tick, in addition to one physical action.
+
+## What can come back
+
+The outcome appears in the sender's next `previous_outcomes`, like any
+other action's. The unit above saw this at tick 3:
+
+```json
+"previous_outcomes": [
+  {"action": "move", "index": 0, "reason": null, "status": "applied"},
+  {"action": "transmit", "index": 1, "reason": null, "status": "applied"}
+]
+```
+
+| Outcome | When |
 | --- | --- |
-| Observation n | Sender proposes a transmission; nobody can receive it yet. |
-| Committed n+1 | The locally accepted send is resolved; an eligible message is pending. |
-| Committed n+2 | The pending message becomes recipient-visible. |
-| Committed n+3 | That received message expires. |
+| `applied` | The message was accepted for sending. |
+| `unavailable` | The entity has no working radio. |
+| `invalid_action` | The action was malformed: `recipient` is not a whole number of 1 or more, the payload is too large or too deeply nested, the argument keys are wrong, or the response held more than one acceptable `transmit`. |
 
-Eligible sends follow accepted proposal order. The coordinator submits
-actors in ID order and retains each response's action order. There are no
-global sequence numbers in player views and no engine retries or duplicate
-delivery. Repeating a send on a later tick creates a distinct transmission;
-application sequence numbers and deduplication belong to player software.
+`applied` says nothing about delivery. A transmit to an ID that does not
+exist, to an entity with no radio, or to a recipient far out of range is
+`applied` too. This is deliberate: if the outcome differed, a controller
+could find out which IDs exist and who has a radio by sending messages
+and reading the results. A controller cannot tell a delivered message
+from a lost one, and cannot tell the kinds of loss apart.
 
-Inbox retention is one committed tick, including when the recipient's
-controller fails or is absent. This is a lossy radio interface, not durable
-mail. A failed trusted tick publishes nothing: pending/received messages,
-world, RNG, previous outcomes and all controller memories stay at the
-previous committed state. Retrying that tick therefore does not duplicate
-committed delivery. Empty ticks still progress and expire radio messages.
+`transmit` is never `blocked`.
 
-Immutable pending and received tuples reside in authoritative world state.
-Snapshots preserve both, and accepted-input replay reproduces transport
-without rerunning controllers. A Session checkpoint additionally preserves
-each deployment's private memory for continuation. The separate
-[persistence package](PERSISTENCE.md) commits this same state atomically
-with the tick and verifies it during process restart. Cross-version
-compatibility is not implied. The radio transition is a small ruleset-specific operation; it
-does not introduce a general scheduler or gameplay phase framework.
+## Timing
 
-### Message lifetime at a glance
+A message sent in the response to the request for tick n is in the
+recipient's request for tick n + 2, and in no other request. These rows
+follow the first report the example's unit (entity 2) sent to its base
+(entity 1).
 
-```mermaid
-flowchart LR
-  A["Observation n: propose send"] --> B["Commit n+1: pending"]
-  B --> C["Commit n+2: recipient inbox"]
-  C --> D["Commit n+3: expired"]
-```
+| Request | What happened |
+| --- | --- |
+| `tick` 0 | Entity 2 sent `transmit` to entity 1. |
+| `tick` 1 | Entity 2's `previous_outcomes` reported the transmit as `applied`. The message was on its way and nobody could read it. |
+| `tick` 2 | Entity 1's `radio.messages` held the message, with `sent_tick` 0. |
+| `tick` 3 | The message was no longer in entity 1's list. |
 
-Eligibility uses send-start geometry; combat adds the surviving receiver
-check at delivery. A locally accepted send is not a delivery acknowledgement.
-See [Combat](COMBAT.md) for damage semantics.
+So everything a controller learns by radio is at least two ticks old when
+it arrives, and a question and its answer take at least four ticks.
 
-### Why disconnected autonomy matters
+## Planning notes
 
-```mermaid
-flowchart TD
-  A[Base exchanges reports with expedition] --> B[Expedition leaves physical radio reach]
-  B --> C[Base ages last known report]
-  B --> D[Onboard software misses heartbeats]
-  D --> E[Wait for contact]
-  D --> F[Return using remembered terrain]
-  E --> G[Operational deadlock if moving is needed to reconnect]
-  F --> H[Physical reach restored]
-  H --> I[Delayed messages restore knowledge]
-```
+- **Give every unit something to do when it hears nothing.** Out of range
+  means no orders reach the unit and no reports reach the base, for as
+  long as it lasts. A unit whose controller waits for instructions will
+  wait for ever if it has to move to get back in range. Decide in advance
+  what a unit does alone: finish the job, or turn for home after a set
+  number of silent ticks.
+- **What the receiver knows is as old as the last message.** A report
+  describes the sender as it was when the report was written. While
+  reports keep arriving, that is two ticks ago. Once they stop, the
+  base's picture of the unit stops with them and gets older every tick,
+  while the unit goes on moving and spending energy. Store the tick with
+  each report you keep (`sent_tick` gives it), and work out its age from
+  the current `tick` before acting on it. Walking back into range changes
+  nothing at the base by itself. Its picture of the unit stays old until
+  a message sent from inside range arrives. The
+  [example program](#see-it-run) prints one such trip.
+- **Do not read `applied` as "received".** If a controller needs to know
+  that a message got through, the recipient has to say so in a message
+  of its own. The example's base does this by putting the tick of the
+  newest report it holds into `acknowledged_report` in every message it
+  sends. Even then, silence does not say why: out of range, a broken
+  radio and a destroyed recipient all look the same.
+- **Copy what you need into memory.** A message is in one request only.
+  Keep the list you store short, because memory has to fit inside the
+  request and the response (see [Memory](CONTROLLERS.md#memory)).
+- **Check what you receive.** Anyone in range who guesses your ID can
+  send to you. The example controllers ignore messages whose `sender` is
+  not the entity they expect, and ignore payloads that are not shaped
+  the way they expect.
+- **One recipient per tick.** A base with several units in the field can
+  speak to only one of them each tick. If it takes turns, each unit hears
+  from it once every few ticks, and a unit's "I have heard nothing"
+  timeout has to be longer than that gap.
+- **The last message sent before leaving range still arrives.** Range is
+  judged when the message is sent, so a unit that reports and steps out
+  of range on the same tick is heard.
 
-This is a conceptual rendering of the matched experiment below, not
-authoritative connectivity supplied to controllers. The waiting unit is
-still powered and able to move. Its failure is a software policy failure,
-not an engine-imposed defeat.
+## See it run
 
-## Controller boundary
+Two example controllers use radio.
+[`examples/controllers/base.py`](../examples/controllers/base.py) runs on
+a base: every tick it sends one unit an instruction, and it keeps each
+unit's newest report together with the tick the report describes.
+[`examples/controllers/expedition.py`](../examples/controllers/expedition.py)
+runs on a unit: it gathers matter, reports home every tick, and counts
+the ticks since it last heard from the base.
 
-[Protocol version 5](CONTROLLERS.md) exposes own radio range and only that
-entity's received messages. Each message has authoritative `sender`,
-`sent_tick` and a fresh decoded `payload`. Player-supplied payload data is
-untrusted application content: an embedded sender or telemetry claim is
-not an authority field. The action has no sender argument; the host binds
-its actor from the deployment. The radio interface adds no remote ranges, inboxes, positions or memories.
-A current camera view may independently identify public radio condition
-under the [combat observation policy](COMBAT.md#protocol-5-observations).
+A demonstration program runs the two together.
 
-The base must timestamp received telemetry and distinguish the report's
-observation time from reception time and present time. Even a newly
-received report describes an earlier state. Losing contact cannot stop
-deployed controllers from running. Heartbeat thresholds, acknowledgements,
-fallback navigation and retaining reports are independent player policies.
-
-## Player management boundary
-
-The authenticated [player interface](PLAYER.md) exposes the current committed
-home-base observation through the same rules adapter. If the home has
-operational positioned Radio, that view includes only its currently received
-messages. It does not expose another entity's inbox, pending/undelivered
-messages, remote private observations or controller memory. A payload's
-telemetry remains a dated claim by player software, not a live authority
-query about its sender.
-
-HTTP observation reads neither consume messages nor extend their lifetime.
-The same inbox can be read while its committed tick remains current, then
-expires on the next successful logical tick even if no player read it.
-There is no message-history endpoint or automatic player-visible archive.
-A controller may retain reports in its own private memory, but management
-does not provide a convenience read of that memory. Historical projections
-remain separate 0.9d work.
-
-The server can publish immutable trusted standalone software, but publication
-does not install it remotely. [Deployment eligibility](PLAYER.md#where-you-can-deploy)
-is restricted to the home itself and currently home-camera-visible owned
-entities within Manhattan distance one. Ownership comes from initialization
-or verified home manufacturing, and targets must not be wreckage; installed
-Structure must be functional when present. A remembered address, telemetry
-report or working radio link does not expand this physical service reach.
-There is no radio-carried software installation or remote in-game update
-mechanism. Manufacturing retains its existing recipe without a radio;
-scenario setup can compose radio-equipped entities directly.
-
-Deployment activation commits at the current logical tick and leaves pending
-and received transport untouched. It does not deliver a message early or
-refresh an inbox. Explicit memory reset can discard a controller's retained
-reports; retaining memory requires matching declared memory-schema labels.
-The deployed program continues to make its own communication and fallback
-decisions using only legitimate observations and private memory.
-
-## Demonstration
-
-Run the communicating expedition after [setup](DEVELOPMENT.md):
+Run it from the root of an Axium checkout whose dependencies are
+installed. The checkout the [tutorial](GETTING_STARTED.md) made at
+`$AXIUM_TUTORIAL/server` works, and [Development](DEVELOPMENT.md)
+covers setting one up otherwise.
 
 ```bash
 uv run --no-sync python -m examples.communication_grid
 ```
 
-`communication-expedition-v1` uses `radio-v1`, protocol 5, simulation seed
-11 and two independent 40-tick trials on the same fixed 15x15 map. There
-is no terrain-seed selection: floor occupies `(1, 7)` through `(12, 7)`.
-The base at `(1, 7)` has radio range three, storage capacity 40 starting
-empty, and charging rate six. The expedition starts there with radio
-range three, camera range two, 24 energy and empty capacity-four cargo.
-Deposits at `(4, 7)` and `(11, 7)` hold one and 30 matter respectively.
-The base has no camera. Software is `base` version 2 and `expedition`
-version 2, with memory schema 1. Only the expedition's fallback selector
-differs between trials; the engine, mission, resources and hardware match.
+The program builds a small world of its own, runs it twice for 40 ticks
+and prints a comparison. It takes a few seconds and changes nothing on
+disk. The world is a corridor with a base at its west end and a unit
+starting on the base. Both have a radio of range 3. One deposit is in
+range of the base and another, much larger, is 10 cells away, far out of
+range. The two runs differ in one setting of the unit's controller: what
+to do after more than 6 ticks without a message from the base. In the
+`resilient` run it turns for home. In the `wait` run it stays where it is
+until it hears from the base again.
 
-The base knows the expedition's initial address and sends a heartbeat
-with gathering instructions. It retains reports only from that known
-sender, records both observation and reception ticks, and marks a report
-missing when its observation age exceeds six ticks. Its return instruction
-after receiving cargo uses its own local storage. It never queries the
-expedition's true state, radio reach or memory.
+The lines marked `DEVELOPER` show the whole world, which no controller
+gets. The first block compares the two runs:
 
-The expedition uses camera observations and resource contacts to gather
-and build its own map. It retains discovered deposit locations, last-seen
-times and separately dated quantities; camera sightings do not refresh an
-old quantity. Both policies reserve a known route to charging reach plus
-two energy, and remember the latest authenticated base heartbeat's send
-tick. A gap exceeding six ticks is the software's suspicion of loss,
-not an authoritative network condition.
+```text
+policy delivered energy out_of_range disconnected_actions missing loss recontacts cargo final_mode
+resilient         2     21           12                    8 14      14            1     0 complete
+wait              0     13           32                    0 14      14            0     2 wait_contact
+```
 
-The resilient policy then latches a return decision, navigating observed
-floor with current occupancy, cargo and energy checks. A delayed gathering
-heartbeat cannot cancel that return. The comparison policy waits where
-it is and continues attempting contact. Reports rotate retained deposit
-discoveries so information learned beyond radio range can reach home
-after reconnection. Neither policy can inspect a remote peer's live state.
+`delivered` is matter that reached the base, `energy` is energy the unit
+spent, `out_of_range` is the number of ticks it began out of the base's
+radio range, and `cargo` is what it was carrying at the end.
+`disconnected_actions` counts the physical actions the unit carried out
+after its controller had decided contact was lost. `missing` is the first
+tick at which the base's controller marked the unit's reports as missing,
+and `loss` is the first tick at which the unit's controller decided it
+had lost contact. `recontacts` counts the times the unit heard from the
+base again after that. `final_mode` is the name the unit's controller
+gave to what it was doing at the end.
 
-| 40-tick result | Resilient return | Wait for contact |
-| --- | --- | --- |
-| Matter delivered | 2 | 0 |
-| Energy spent | 21 | 13 |
-| Tick-start positions outside range | 12 | 32 |
-| Physical actions while software suspects loss | 8 | 0 |
-| First missing base report / onboard loss detection | 14 / 14 | 14 / 14 |
-| Software-observed reconnections | 1 | 0 |
-| Final cargo / energy | 0 / 24 | 2 / 12 |
-| Final onboard mode | complete | wait_contact |
+The resilient unit spent 12 ticks out of range, came back and delivered 2
+matter. The waiting unit stopped beside the far deposit with 2 matter in
+its cargo, and was still there, out of range, when the run ended. Nothing
+was wrong with it. It was waiting for a message that could not reach it.
+It sent a report on each of its 32 ticks out of range. Every one was
+`applied`, and none arrived.
 
-The timeline demonstrates distinct physical and information states:
+The second block follows the resilient run. A line is printed whenever
+something changes. These are four of its seven lines. `developer_x` is where the unit really was,
+`report_tick` is the tick described by the newest report the base held,
+and `age` is how old that report was.
 
-1. At observation tick 2, initial instructions and telemetry arrive.
-2. At tick 8, the unit is outside physical coverage with gathered cargo.
-3. At tick 14, both programs independently detect missing messages. The
-   resilient expedition is at x=10 with two matter and turns home using
-   its onboard map. Its physical actions keep advancing the world while
-   the base's report remains stale.
-4. At tick 20, it is physically back in range at x=4, but the base still
-   holds the tick-7 report, now age 13. Restored reach is not immediate
-   knowledge of reconnection.
-5. At tick 22, messages restore software-observed contact; the unit is at
-   x=2 and delivers. At tick 23 its onboard mode becomes complete, and it
-   recharges and continues reporting.
+```text
+tick= 8 developer_x= 5 developer_in_range=False | report_tick=6    age=2    recent_report   | gather
+tick=14 developer_x=10 developer_in_range=False | report_tick=7    age=7    missing         | fallback_return
+tick=20 developer_x= 4 developer_in_range=True  | report_tick=7    age=13   missing         | fallback_return
+tick=22 developer_x= 2 developer_in_range=True  | report_tick=20   age=2    recent_report   | fallback_return
+```
 
-The final base panel comes from the decision at observation 39, while the
-developer world snapshot has committed tick 40. Its most recent report
-describes tick 37, received at 39, age two. It can include the distant
-deposit's retained amount 29 measured at tick 14 and last seen at tick 15;
-that quantity is explicitly old, even in a freshly received report.
-The wait policy's unit remains alive and powered with cargo. Its failure
-is an operational deadlock caused by waiting for contact it cannot regain
-without moving, not destruction or energy exhaustion. Its final energy
-is 12: 24 initially, minus 13 spent, plus one charged at tick 4.
+At tick 14 the base's newest report still put the unit where it had been
+at tick 7, while the unit was 6 cells further east and about to turn
+round. At tick 20 the unit was back in range, and the base's report was
+13 ticks old. The base caught up at tick 22, when the report sent at tick
+20 arrived.
 
-Developer world/network diagnostics are labelled separately from the
-base's message-derived last-known telemetry. They are measured after
-controller execution and never supplied to either program. Every trial
-checks matter/energy accounting and replays accepted inputs from the
-initial state and a pending-message checkpoint without executing software.
-Tests also resume complete Sessions, preserving private memories.
-
-These two local synthetic trials demonstrate one policy trade-off, not
-general superiority or gameplay balance. Fixed six-tick timeouts are
-suitable for this one-expedition example; a larger round-robin roster
-needs coordinated heartbeat periods. The return route can become blocked,
-and a unit without a known clear path or sufficient energy can still fail.
-Aggregate receive limits, fleet scheduling, dynamic routes and protocol
-migration remain [queued concerns](../TODO.md).
+The [radio expedition experiment record](records/experiments/RADIO_EXPEDITION.md)
+has the full set-up, every measurement and the checks behind them.

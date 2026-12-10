@@ -1,251 +1,447 @@
-# Base, energy and resources — increment 0.6
+# Resources and manufacturing
 
-`axium_rules.resources` defines the first acquisition loop as the trusted
-`resource-v1` ruleset. It composes the existing grid and camera mechanics
-with finite matter, batteries and a small manufacturing recipe. The kernel
-has no resource, spatial, base or controller knowledge.
+A unit runs on the energy in its battery, and a base builds new units out
+of matter. This page has the rules for both: what moving and extracting
+cost, how a unit takes matter from a deposit, carries it home and
+recharges, and how a base turns stored matter into another unit.
 
-## Components and spatial fixtures
+The starter world uses every rule on this page. Its whole economy is this
+loop: spend energy to reach the deposit, extract, walk back, deliver,
+charge, and manufacture when the base has enough.
+[Your starter world](STARTER_WORLD.md) gives that world's own numbers,
+which the examples here also use: a unit's battery holds 24 energy and
+its cargo 4 matter, the base stores up to 40 matter and charges 6 energy
+at a time, and the deposit starts with 30 matter.
 
-A base is an entity assembled from Position, Nonblocking, Storage, Charger
-and Fabricator. A camera can support its own controller. A deposit is an
-entity with Position, Nonblocking and Deposit. A mobile gatherer combines
-Position, Walking, Camera, Battery, Cargo and Extractor. These are example
-configurations, not entity classes or kernel exceptions.
+## Energy and matter
 
-Positioned entities block movement by default. Nonblocking fixtures can
-share a traversable cell with each other and one blocking entity. Every
-position must still be in bounds and on traversable terrain. The current
-policy rejects Walking combined with Nonblocking: moving fixtures and
-multiple mobile occupants need separate movement rules. Resource services
-and deposits are stationary, positioned, nonblocking fixtures. See
-[Spatial rules](SPATIAL.md) for occupancy and destination competition.
+**Energy** is what a unit's battery holds. Only two actions spend it.
 
-The resource ruleset defines no damage actions. In [combat-v1](COMBAT.md),
-the central base explicitly installs Protection; storage, charging and
-manufacturing hardware alone grants no immunity. Trusted scenario-editing
-APIs are implementation tools, not player powers.
+| Action | Energy cost |
+| --- | --- |
+| `move` | 1 |
+| `extract` | 2 |
+| `deliver`, `charge`, `manufacture` | 0 |
 
-| Component | Fields and constraints | Public capability |
+Waiting costs nothing, and so do looking through the camera and running
+the controller. A battery never drains by itself, so a unit that stands
+still keeps its energy for as long as it likes. An action that is
+rejected costs nothing either.
+
+Energy enters the world in one way: a unit asks a charger for it. In the
+starter world the only charger is your home base. A unit cannot pass
+energy to another unit.
+
+**Matter** is the one material in the game. It is counted in whole units
+and exists in three places: in a deposit, in a unit's cargo, and in a
+base's storage. Extracting moves 1 matter from a deposit to cargo,
+delivering moves it from cargo to storage, and manufacturing uses up 6
+matter from storage. A deposit never refills.
+
+## Reach
+
+Extracting, delivering and charging all need the other entity to be
+**within one step**: in the same cell as the acting entity, or in one of
+the four cells that share an edge with it. A diagonal cell is too far.
+
+A camera does not extend reach. A unit whose camera shows a deposit two
+cells away still has to walk next to it before it can extract.
+
+Deposits and bases do not block movement, so a unit may stand on the
+same cell as one or beside it. Either position is within one step.
+[Movement](SPATIAL.md) has the rules for which cells a unit can enter.
+
+## What your controller observes
+
+Three keys of the observation report the entity's own resources. Each is
+present only if the entity has that hardware. These come from the starter
+world, the first two from the unit and the third from the base:
+
+```json
+"battery": {"capacity": 24, "charge": 13}
+```
+
+```json
+"cargo": {"amount": 1, "capacity": 4}
+```
+
+```json
+"storage": {"amount": 2, "capacity": 40}
+```
+
+`charge` is the energy the battery holds at the moment, and `capacity` is
+the most it can hold.
+
+A fourth key, `nearby`, lists the entities within one step that this
+entity can do something with. It is how a controller learns the ID to aim
+an action at, and it is the only place another entity's quantities ever
+appear. This is what the starter unit is given when it is within one step
+of the home base, and then of the deposit:
+
+```json
+"nearby": [
+  {
+    "charger": {"rate": 6},
+    "entity_id": 1,
+    "position": {"x": 1, "y": 7},
+    "storage": {"amount": 0, "capacity": 40}
+  }
+]
+```
+
+```json
+"nearby": [
+  {"deposit": {"amount": 29}, "entity_id": 3, "position": {"x": 12, "y": 7}}
+]
+```
+
+What a unit is told about a neighbour depends on the unit's own hardware:
+
+| Part | What it says | The observing entity needs |
 | --- | --- | --- |
-| Battery | `charge`, `capacity`; `0 <= charge <= capacity` | `resource.charge` |
-| Cargo | `amount`, `capacity`; `0 <= amount <= capacity` | `resource.deliver` |
-| Extractor | Empty marker | `resource.extract` |
-| Deposit | Nonnegative `amount` | Observable deposit service |
-| Storage | `amount`, `capacity`; `0 <= amount <= capacity` | Observable storage service; own inventory |
-| Charger | Positive `rate` | Observable charging service |
-| Fabricator | Empty marker | `resource.manufacture` |
+| `deposit` | Matter left in the deposit | An extractor |
+| `storage` | Matter in the other entity's store, and its capacity | Cargo |
+| `charger` | Energy one `charge` action gives | A battery |
 
-Balances, capacities and rates are strict integers within the protocol's
-safe integer range. Booleans and fractions are invalid. Capacities and
-rates must be positive. Component constructors enforce their field
-invariants; ruleset validation also enforces fixture composition and
-spatial invariants. Invalid trusted state raises, rather than becoming a
-normal rejected player action.
+`nearby` does not need a camera. It is absent when nothing within one
+step qualifies, so read it with a default of an empty list.
 
-Capabilities describe operational hardware, not a promise that an action
-is currently affordable. A zero-charge unit remains present, retains its
-memory and camera, and can still charge or deliver. It cannot move or
-extract. Removing or disabling hardware removes its capability. Installed payloads
-remain available to trusted accounting even when the hardware fails;
-[Combat](COMBAT.md) defines damage, repair and structural loss.
+The camera reports less. It shows that an entity offers something, in a
+`services` list, and never how much. This is the deposit as the starter
+unit's camera reports it:
 
-## Accounting and interactions
+```json
+{
+  "blocking": false,
+  "entity_id": 3,
+  "position": {"x": 12, "y": 7},
+  "services": ["deposit"]
+}
+```
 
-There is one material, matter, measured in indivisible integer units.
-Interaction targets must be distinct from the actor and within Manhattan
-distance one at tick start: the same cell or one orthogonal neighbor.
-Diagonal adjacency is insufficient. Camera range does not extend action
-reach. Targets are explicit entity IDs; a controller cannot substitute
-another actor's identity.
+The service names are `deposit`, `storage`, `charging` and
+`manufacturing`. To find out how much matter the deposit holds, the unit
+has to go and stand within one step of it.
 
-| Action | Requirements and successful effect | Energy cost |
-| --- | --- | --- |
-| `move(dx, dy)` | Walking, Position and Battery; one orthogonal step into admissible floor | 1 |
-| `extract(target)` | Extractor, Cargo and Battery; transfer exactly one matter from a nearby nonempty Deposit into cargo with free capacity | 2 |
-| `deliver(target, amount)` | Cargo; transfer the requested positive amount into nearby Storage, with sufficient cargo and destination capacity | 0 |
-| `charge(target)` | Battery and nearby Charger; add `min(rate, capacity - charge)` | 0 |
-| `manufacture(dx, dy)` | The actor's Fabricator and Storage; spend six matter and create the documented component configuration at an adjacent admissible floor cell | 0 |
+Nothing reports quantities at a distance. Once a unit walks away from the
+deposit or the base, the last amount it saw is all it knows, and it stays
+that way until the unit comes back. Save what you need in memory.
 
-Charging is an explicit external energy source at a stationary base,
-not a transfer from another battery. Only a successful charge may inject
-energy. A full battery cannot charge. Manufacturing also reserves the remaining protocol-safe entity IDs; if
-otherwise-valid manufacturers exceed them, all such requests are rejected.
-Rejected actions change no balances,
-consume no energy and allocate no IDs. There is no passive drain and no
-energy cost for waiting, camera observation or controller execution.
-Delivery and manufacturing have no additional energy charge in this first
-ruleset; the operational decisions are travel, extraction and returning
-to the charging infrastructure. Power generation, source depletion and
-richer manufacturing costs remain future work.
+The [observation reference](CONTROLLERS.md#observation) describes every
+field.
 
-For a run without trusted scenario edits:
+## What it can send
 
-- Deposit matter + cargo matter + stored matter + matter spent on
-  manufacturing remains constant.
-- Battery energy + energy spent = initial battery energy + successful
-  charging input. New manufactured batteries start empty.
+Each action below is one physical action, and an entity can carry out
+[one physical action per tick](CONTROLLERS.md#one-physical-action-per-tick).
+A unit cannot extract and step away in the same tick.
 
-These equations are developer validation tools. They do not grant player
-software access to distant inventories or the authoritative journal.
+Moving is covered on [Movement](SPATIAL.md). The one resource rule about
+it is the cost: each step takes 1 energy, and a unit with no energy
+cannot move.
 
-## Simultaneous admission and resolution
+### extract
 
-All controllers observe tick n. Every proposal is validated against that
-same starting world before any effect runs. Resource admission is an
-explicit conservative policy, distinct from illustrative sequential rules:
+```json
+{"action": "extract", "arguments": {"target": 3}}
+```
 
-1. Preserve invalid proposals' original rejections. If an actor has more
-   than one otherwise-valid action, reject all its candidates. An invalid
-   proposal cannot consume that actor's one valid-action opportunity.
-2. Reject every contender for a shared move or manufacturing destination.
-   Tick-start blockers also prevent entry, including a blocker moving away
-   this tick. Swaps, rotations and following into vacated cells remain
-   blocked. Nonblocking fixtures do not reserve cells.
-3. If accepted candidates collectively request more extraction than a
-   deposit's starting matter, reject all those extraction requests.
-4. If incoming delivery requests collectively exceed a storage's starting
-   free capacity, reject all those deliveries. Manufacturing does not free
-   capacity for same-tick deliveries, and deliveries cannot fund same-tick
-   manufacture. Each manufacturing actor uses its own starting inventory.
+Takes 1 matter from a deposit and puts it in the unit's cargo. It costs 2
+energy. `target` is the deposit's entity ID, taken from `nearby` or the
+camera.
 
-The separate [radio ruleset](COMMUNICATIONS.md) applies these reservations
-to physical actions and allows one transmission alongside them. Its
-transmission eligibility does not change resource admission. The original
-`resource-v1` ruleset has no radio action.
+It works when all of these are true at the start of the tick: the unit
+has an extractor, the deposit is within one step, the deposit has at
+least 1 matter, the cargo has room for 1 more, and the battery holds at
+least 2 energy.
 
-There is no partial fill and no winner chosen by entity ID, arrival order
-or RNG. Independent sufficient claims all succeed. Charging services have
-no shared power budget; each eligible battery receives its own bounded
-charge. This initial policy can stall repeated contention, which is
-recorded as deferred work rather than hidden by an arbitrary priority.
+One action extracts one unit of matter. Filling a cargo of 4 takes four
+ticks and 8 energy.
 
-The registry applies admitted effects in submission order with its normal
-current-state rechecks. Starting reservations and one action per actor
-make admitted balance and position updates independent; event order and
-new entity ID allocation follow the submitted trace. The controller
-coordinator submits actors in ID order and preserves each response's
-proposal order. This defines deterministic allocation, not a scarce
-resource initiative advantage. Prepared inputs retain all refusal choices
-for [accepted-input replay](RUNTIME.md#replay).
+### deliver
 
-A newborn ID does not exist during preparation, so proposals for it are
-rejected even if an earlier effect will create it. Expected failures
-produce ordinary outcomes. Unexpected validation, effect or observation
-errors roll back the entire candidate tick, including world, RNG,
-allocator, outcomes and controller memory.
+```json
+{"action": "deliver", "arguments": {"amount": 2, "target": 1}}
+```
 
-## Manufacturing and deployment
+Moves `amount` matter from the unit's cargo into another entity's
+storage. It costs no energy. `target` is the ID of the entity with the
+storage, which in the starter world is your home base, entity 1.
 
-The single recipe costs six stored matter and creates a composition with
-Walking, a range-two Camera, a capacity-24 Battery with zero charge, a
-capacity-four Cargo with zero matter, and Extractor at the selected
-position. No recipe argument can install arbitrary components or code.
-The destination must be one orthogonal step from the fabricator and empty
-of blockers at tick start. It competes with move and other spawn requests
-under the same destination rule. Nonblocking fixtures may share it.
+It works when the storage is within one step, the unit is carrying at
+least `amount`, and the storage has room for all of `amount`. `amount`
+must be a whole number of 1 or more. A delivery is all or nothing: if the
+store has room for 1 and you send 2, nothing moves. To deliver part of a
+load, send the smaller number.
 
-Accumulated deliveries fund the fixed recipe and enable more collection
-capacity. Constants are deliberately small for a short
-headless demonstration, not permanent balance values or a technology tree.
-The empty battery prevents manufacturing from creating free usable energy;
-a new unit must charge at the adjacent base before travel.
+### charge
 
-Controller software is not a manufactured component. The trusted local
-example explicitly opts in to assigning chosen software and home memory
-from committed `manufactured` events. It creates deployments only in the
-next Session, after the creation tick has committed. Without this local
-host policy, a new unit is idle and merely eligible for deployment.
-Existing software instances keep independent memories. This is not a
-remote deployment, ownership or communication service.
+```json
+{"action": "charge", "arguments": {"target": 1}}
+```
 
-## What controllers can know
+Adds energy to the unit's battery from a charger. It costs nothing.
+`target` is the ID of the entity with the charger.
 
-The version-five [protocol](CONTROLLERS.md) exposes permitted own Battery,
-Cargo and Storage values. Remote inventories and other entities' private
-components or memories are never projected. Cameras may advertise a
-visible entity's deposit, storage, charging or manufacturing service and
-whether it blocks movement, but do not reveal quantities or capacities.
-Seeing a deposit does not reveal how much matter it holds.
+It works when the charger is within one step and the battery is not
+already full. One action adds the charger's `rate`, or less if that would
+overfill the battery. With a rate of 6, a battery at 3 goes to 9, and a
+battery at 20 goes to 24 and stops there. An empty battery of 24 takes
+four actions, so four ticks, to fill.
 
-Local contact observations require corresponding hardware and Manhattan
-distance at most one: Extractor permits a deposit's current amount, Cargo
-permits storage's current amount/capacity, and Battery permits a charger's
-rate. These are onboard interaction interfaces and work without a camera.
-There are no empty target placeholders or global counts. A remembered
-remote deposit or home base receives no updates while out of contact.
-Own-state-only units retain their existing observations. Resource target
-failures are coarse and must not reveal an unseen target's existence,
-components, quantities or location.
+Charging a battery that is already full is rejected. A charger has no
+limit on how many units it serves: several units can charge from it on
+the same tick and each gets the full rate.
 
-Initial home identity and location are legitimate instructions supplied
-when the local host deploys gathering software. They are not a live feed
-of home inventory. The controller must discover deposits and routes from
-its observations and retain any map in its own instance memory.
+### manufacture
 
+```json
+{"action": "manufacture", "arguments": {"dx": 0, "dy": 1}}
+```
 
-## Headless expedition
+Spends 6 matter from the acting entity's own storage and creates a new
+unit one step away. It costs no energy. Only an entity with a fabricator
+can do it, which in the starter world means your home base.
 
-After [setup](DEVELOPMENT.md), run:
+`dx` and `dy` say where the new unit appears, relative to the base, and
+follow the same rule as a `move`: one of them is 0 and the other is 1 or
+-1. The example puts the unit one cell south of the base. The chosen cell
+has to be floor that a unit could step into, with nothing blocking it at
+the start of the tick.
+
+The new unit always has the same hardware: walking, a camera with a range
+of 2, a battery that holds 24, cargo for 4, and an extractor. There is no
+choice of design. Its `hardware` list also has a `structure` entry, which
+[Damage and repair](COMBAT.md) explains and which has no effect in the
+starter world.
+
+The new unit starts with an empty battery, empty cargo and **no
+controller**. It does nothing until you deploy a controller to it, and
+that controller's first job is to charge. This is what a controller
+deployed to the starter world's first manufactured unit is given, apart
+from its camera view and hardware list:
+
+```json
+"battery": {"capacity": 24, "charge": 0},
+"cargo": {"amount": 0, "capacity": 4},
+"nearby": [
+  {
+    "charger": {"rate": 6},
+    "entity_id": 1,
+    "position": {"x": 1, "y": 7},
+    "storage": {"amount": 0, "capacity": 40}
+  }
+],
+"position": {"x": 1, "y": 8}
+```
+
+[Give the new unit a controller](GETTING_STARTED.md#give-the-new-unit-a-controller)
+walks through deploying to it, and
+[Where you can deploy](PLAYER.md#where-you-can-deploy) has the conditions.
+A new unit meets them for as long as it stays beside the base.
+
+### A unit with no energy
+
+A unit at 0 energy still exists, still sees, and its controller still
+runs. It can `charge` and it can `deliver`, because neither costs energy.
+It cannot `move` or `extract`. If it is within one step of a charger it
+can recover. If it is anywhere else it stays where it is.
+
+## What can come back
+
+The result of each action arrives on the next tick in
+[`previous_outcomes`](CONTROLLERS.md#previous_outcomes). An action that
+worked has `status` `applied`. One that did not has `status` `rejected`
+and one of three reasons, which [Outcomes](CONTROLLERS.md#outcomes)
+defines. For the actions on this page:
+
+| Situation | Outcome |
+| --- | --- |
+| `extract`, `deliver` or `charge` aimed at an entity that is more than one step away, does not exist, is the acting entity, or is the wrong kind of entity | `unavailable` |
+| `extract` with full cargo | `unavailable` |
+| `extract` from a deposit with nothing left | `unavailable` |
+| `extract` with less than 2 energy, or `move` with none | `unavailable` |
+| `deliver` of more than the unit is carrying | `unavailable` |
+| `deliver` of more than the store has room for | `unavailable` |
+| `charge` with a full battery | `unavailable` |
+| `manufacture` with less than 6 matter in storage | `unavailable` |
+| Any action the entity has no hardware for, such as a unit sending `manufacture` | `unavailable` |
+| More asked of a deposit or a store on one tick than it can give or take (see the next section) | `unavailable`, for every entity involved |
+| `manufacture` into a cell that is outside the world, is not floor, had a unit on it at the start of the tick, or is also wanted by a moving unit or another build on the same tick | `blocked` |
+| `extract`, `deliver` or `charge` with a `target` below 1 | `invalid_action` |
+| `deliver` with an `amount` of 0 or less | `invalid_action` |
+| `manufacture` with `dx` and `dy` that are not exactly one step | `invalid_action` |
+| Missing or extra argument keys, or a value that is not a JSON integer | `invalid_action` |
+| Two physical actions in one response that would each have worked alone | `invalid_action`, for both |
+
+Every refusal that concerns energy, matter, space or reach is the same
+`unavailable`. From the outcome alone a controller cannot tell an empty
+deposit from a full cargo from a target that is out of reach from a lost
+contest with another unit. The server does this on purpose, so that an
+outcome never reveals anything about an entity the controller could not
+otherwise observe.
+
+The observation that arrives with the outcome usually settles it. The
+controller can read its own `battery` and `cargo`, and if the target is
+within one step, `nearby` gives the deposit's amount or the store's room.
+If all of those look fine, the likely cause is another entity asking for
+the same thing on the same tick.
+
+A `manufacture` is checked for its destination before its matter. A base
+with too little matter that also aims at a wall gets `blocked`.
+
+A rejected action changes nothing. No energy is spent and no matter
+moves.
+
+## When several entities want the same thing
+
+All controllers act on the same tick at once, so two units can ask one
+deposit for its last unit of matter. The game does not pick a winner.
+
+- **Extracting.** If the units extracting from one deposit on a tick ask
+  for more matter in total than it held at the start of the tick, every
+  one of those extractions is rejected. Two units extracting from a
+  deposit that holds 1 both get `unavailable` and the deposit keeps its 1.
+  If it holds 2 or more, both succeed.
+- **Delivering.** If the deliveries to one store on a tick add up to more
+  than the room it had at the start of the tick, every one of them is
+  rejected. Two units each delivering 2 to a store with room for 3 both
+  keep their cargo. With room for 4, both deliveries go in.
+- **Building.** A build and a move into the same cell, or two builds into
+  the same cell, are all `blocked`. [Movement](SPATIAL.md) states the rule
+  for contested cells.
+- **Charging.** There is no contest. Every unit that asks gets its charge.
+
+Nothing is filled partly and nobody gets priority from a lower ID or from
+answering first. Requests that fit together all succeed.
+
+Everything is judged against the amounts at the start of the tick.
+Matter delivered on a tick cannot pay for a `manufacture` on that same
+tick: a base holding 4 that receives 2 and tries to build has its build
+rejected and holds 6 afterwards. In the same way, a build does not make
+room in the store for a delivery arriving on the same tick.
+
+## Timing
+
+An action sent in the request for tick n takes effect in tick n + 1, and
+that request shows both the outcome and the new amounts.
+[Timing](CONTROLLERS.md#timing) has a worked example with `extract`.
+
+For a base this means a delay of one tick between matter arriving and
+being spent. In the starter world the third delivery takes effect on tick
+73, which brings the store to 6. The base's controller sees 6 in its
+request for tick 73 and sends `manufacture`, and the new unit exists from
+tick 74.
+
+## Planning notes
+
+**Budget the trip before you leave.** Energy only comes from the charger,
+so a trip has to be paid for in advance. In the starter world a unit that
+charges one step east of the base and extracts one step west of the
+deposit walks 9 cells each way. That is 18 energy out of 24, which leaves
+6: three extractions with nothing to spare, or two with 2 left over.
+
+**Keep enough to get home, and check before every step.** The example
+gatherer works out the shortest route it knows back to within one step
+of the charger, counts 1 energy per cell, and adds a reserve of 2. It
+makes that check before each move away from home and before each
+extraction, and it turns back with a part-filled cargo if one more
+extraction would eat into the reserve. Home is any cell within one step
+of the charger. The unit does not need to stand on it.
+
+**A reserve only covers what it covers.** The route home is the one the
+unit remembers. If another unit is standing in the corridor, waiting
+costs nothing, so a blocked unit loses no energy. A detour costs 1 per
+extra cell, and a reserve of 2 pays for two.
+
+**A unit that runs out away from a charger is stuck for good.** Nothing
+can carry energy to it, and you cannot deploy a new controller to it,
+because deploying only reaches units beside the base. It keeps whatever
+is in its cargo. It also goes on blocking its cell, which in a corridor
+one cell wide closes the route for every other unit.
+
+**Charging takes ticks.** At 6 per action a nearly empty battery of 24
+needs four ticks at the base before the unit can leave again. A
+controller that leaves with a part-charged battery gets a shorter trip.
+
+**Do not retry a contested request blindly.** If two of your units each
+ask a deposit for its last unit of matter, both are refused. If both
+controllers respond by sending the same action again, both are refused
+again, every tick, for as long as they keep it up. Give units a way to
+take turns: for example, read the deposit's amount from `nearby` and let
+only one unit extract when it is low, or have a refused unit wait a
+number of ticks based on its own ID. The same applies to deliveries when
+the store is nearly full.
+
+**Deliver what fits.** Read the store's `amount` and `capacity` from
+`nearby` and send the smaller of your cargo and the room left. Asking for
+more than fits moves nothing.
+
+**Choose the build cell from the camera.** A build is blocked by a unit
+that stood on the chosen cell at the start of the tick, even one that
+walks away during it, and by a unit that tries to step into the cell on
+the same tick. The example base controller looks at its camera and picks
+the first cell beside it that is floor with no unit on it.
+
+**A new unit is not ready to work.** It has no energy and no controller.
+Plan for someone to deploy to it while it is still beside the base, and
+for its first four ticks to go on charging.
+
+## See it run
+
+Two example controllers use these rules, and the starter world runs both
+of them.
+
+- [`examples/controllers/gather.py`](../examples/controllers/gather.py)
+  runs on a unit. It finds a deposit with its camera, walks there,
+  extracts while it can still afford the walk home, returns, delivers and
+  recharges. Its energy check is the one described under planning.
+- [`examples/controllers/manufacture.py`](../examples/controllers/manufacture.py)
+  runs on a base. When its own storage holds 6 matter it builds a unit on
+  a free cell beside it, and it counts its builds so that it stops at a
+  limit.
+
+A demo program runs both on the starter world's map and compares the
+gatherer with and without its energy reserve.
+
+Run it from the root of an Axium checkout whose dependencies are
+installed. The checkout the [tutorial](GETTING_STARTED.md) made at
+`$AXIUM_TUTORIAL/server` works, and [Development](DEVELOPMENT.md)
+covers setting one up otherwise.
 
 ```bash
 uv run --no-sync python -m examples.resource_grid
 ```
 
-`resource-expedition-v1` uses `resource-v1`, protocol 5, simulation seed 11
-and a fixed hand-authored 15×15 map. There is no terrain-seed selection:
-a corridor connects a small base room at `(1, 7)` with a deposit at
-`(12, 7)`. The deposit starts with 30 matter, base storage with zero of
-40 capacity, and the charger supplies six energy per successful charge.
-The first unit starts at the base with 24 energy, capacity-four cargo
-and a range-two camera. Software is `gather` version 3 and `manufacture`
-version 3. Each policy runs for 100 ticks from an independent identical
-starting state. Two synthetic trials demonstrate a decision, not balance
-or general superiority across worlds.
+It runs two worlds for 100 ticks each, which takes about ten seconds, and
+changes nothing on disk. In the first the gatherer keeps its reserve
+(`safe`). In the second it ignores it (`reckless`): it fills its cargo
+and sets off home without checking that it can get there. The program
+prints a few lines describing the set-up, then one line per world:
 
-The gatherer discovers deposits through camera services and local
-contacts. It stores terrain, visits and last-known deposits in its own
-JSON memory, then searches known floor for a deposit or unvisited cells.
-The safe policy reserves the shortest currently known path to home
-charging reach plus two energy, checking this before both travel and
-extraction. It accepts a partial load when further extraction would
-consume the reserve. It returns, delivers and recharges before leaving
-again. The reckless comparison disables that return reserve, fills its
-cargo and runs out of energy on the return route. Neither controller
-receives the authoritative terrain, deposit quantity at a distance or
-aggregate metrics.
+```text
+policy delivered consumed returns failed stranded manufactured child_actions
+safe             6      108       3      0        0            1            26
+reckless         0       25       0      0        1            0             0
+```
 
-| Policy | Matter delivered | Energy spent | Returns | Rejected actions | Stranded | Manufactured | Successful child actions |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Safe | 6 | 108 | 3 | 0 | 0 | 1 | 26 |
-| Reckless | 0 | 25 | 0 | 0 | 1 | 0 | 0 |
+`delivered` is matter that reached the base and `consumed` is energy
+spent. `returns` counts deliveries, `failed` counts rejected actions and
+`manufactured` counts units the base built. The safe gatherer made three deliveries of 2, which was enough for
+the base to build one unit. The reckless gatherer extracted 4 matter and
+ran out of energy three cells from the base, two short of the charger's
+reach, and stayed there for the rest of the run with its cargo full.
+`stranded` counts units left with no energy out of reach of a charger.
 
-These are local results on the documented Python toolchain. Energy spent
-sums successful movement and extraction across all units, including the
-manufactured worker. A return is a positive delivery action in this
-scenario. Stranded means a zero-charge positioned unit outside every
-charger's interaction reach at the end; it does not predict all possible
-future deadlocks or count a newborn waiting beside its charger. The
-reckless controller stops proposing movement once depleted, so stranding
-is possible with zero rejected actions. The program checks matter and
-energy conservation and replays every accepted trace without invoking
-controllers again.
+In this program, unlike the game, a newly built unit is given a copy of
+the gatherer automatically. `child_actions` counts what that second unit
+did.
 
-The base's own software manufactures once after its starting inventory
-reaches six matter. The new worker receives a separate instance of the
-same gathering software only after creation commits, then charges and
-moves. This proves additional operational capacity; it does not establish
-fleet coordination. Dynamic occupancy can block a remembered return
-route or leave multiple gathering units waiting. The reserve assumes the
-known route remains usable; it is not a universal safety guarantee.
+Below the table the program draws three maps for the safe gatherer: the
+whole world, the cells its camera could see on the last tick, and the
+terrain it had remembered. The second and third are all the controller
+ever had to work with.
 
-The terminal labels the developer's complete map, the first gatherer's
-last delivered camera view and its remembered map separately. Panels use
-the last delivered starting tick; aggregate metrics include the final
-committed tick. Player-view extents come only from observed/remembered
-cells. The complete map and accounting totals are host diagnostics, never
-controller inputs. The separate [radio demonstration](COMMUNICATIONS.md) adds physical
-communications and disconnected fallback. The [combat ruleset](COMBAT.md) also reserves recovery and repair, retains
-matter in wreckage, and explicitly accounts for dissipated battery energy.
-Its manufactured gathering units additionally carry Structure. No full laboratory, server,
-durable records or remote deployment is implemented.
+The set-up, the meaning of each column and the checks the program makes
+are in the
+[resource expedition experiment record](records/experiments/RESOURCE_EXPEDITION.md).
