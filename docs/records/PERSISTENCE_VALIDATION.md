@@ -125,7 +125,7 @@ installation required`.
 
 ### Docker path
 
-Run with Docker Engine 29.10.1 under Colima and Compose 5.8.1. The old
+Run with Docker client 29.10.1 and engine 29.5.2 under Colima and Compose 5.8.1. The old
 world was created with the old checkout's Compose file and stepped to
 tick 6. Two things differed from the page so that the test could not
 collide with other Docker objects on the machine: every image, volume,

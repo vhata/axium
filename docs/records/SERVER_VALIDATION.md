@@ -97,3 +97,35 @@ on macOS 26.7.3 arm64 and Python 3.12.12. It completed, reporting 20
 ticks during the unattended stretch, a last committed tick of 32 and
 three server processes. That short run confirms the command still works;
 it is not a replacement for the recorded measurements.
+
+## Growth and start-up measurements
+
+Measured on 2026-12-09 on macOS arm64 with CPython 3.12.12, for the
+figures quoted in [Install and run a world](../SERVER.md). The world was
+an unmodified `starter-v1` world with its two starting controllers,
+running at a 0.01 second interval.
+
+| Tick | Size of `world.sqlite3` in bytes |
+| --- | --- |
+| 0 | 53,248 |
+| 85 | 1,445,888 |
+| 325 | 5,492,736 |
+| 642 | 10,850,304 |
+
+Between ticks 85 and 642 the database grew by 16,884 bytes per tick. A
+second run during review reached 7,270,400 bytes at tick 427, about
+17,000 bytes per tick. The earlier run in
+[Development history](../DEVELOPMENT_HISTORY.md#09b--production-session-coordination)
+recorded about 16,096. At one tick every 5 seconds (17,280 ticks a day),
+17 KB per tick is about 290 MB a day.
+
+Time from starting `serve` to `/readyz` answering 200: 0.4 seconds for a
+world at tick 2, 3.8 seconds for the world at tick 644, and 2.5 seconds
+for the review run's world at tick 427. Each was a single timing.
+
+These are small single runs of one workload. They show the order of
+magnitude and do not bound growth for worlds with more units.
+
+The bind-mounted data directory described in the guide was run under
+Colima on macOS only, where file sharing maps ownership to the host
+user. It was not run on a Linux host.

@@ -194,8 +194,8 @@ named `.upgrade-incomplete` there stops `Store.open` until the upgrade
 has validated the whole new world.
 
 The server adds tables of its own when it initializes a world. They hold
-the pause state, tick interval, interruption marker, published
-controller catalog and player backlog, apart from the journal.
+the pause state, tick interval, interruption marker, player
+configuration, published controller catalog and player backlog, apart from the journal.
 Deployment and memory changes go through `Store.manage`. The server runs
 every connection and every `Store` call on one owner thread. See
 [Install and run a world](SERVER.md) for the server's side.
@@ -309,7 +309,7 @@ from its own configuration.
 | Controller continuation | Entity and software labels, exact memory JSON and previous events are kept. Only the interpreter and script paths are relocated. All old content hashes and the new interpreter's bytes are verified. |
 | Past software | Original pins are kept, and a verified pin at the new path is added for every version ever deployed, including removed and retired ones. The whole published catalog and its files are kept, including files that were written but never entered the catalog. |
 | Retries and knowledge | Original operation IDs, normalized requests, hashes, results, revisions and ticks are inherited. Duplicate or conflicting IDs across the boundary are rejected. The initial installations and the receipts of retired ones are kept. |
-| Ownership and player metadata | The home entity and original ownership records are kept. The new world's ownership list starts from the old world's verified list of units manufactured at home. Backlog entries keep their timestamps. |
+| Ownership and player metadata | The home entity and original ownership records are kept. The new world's ownership list starts from the old world's verified list of units manufactured at home. Backlog entries keep their creation and update ticks. |
 | Operations | Tick interval and management token are kept. The old pause and interruption flags are recorded in the handoff, but the new world always starts paused with no interrupted-tick marker. |
 | Old records | The complete handoff is kept under `history/schema2/`, including the unmodified old database, artifacts and token. It is private operator data. |
 

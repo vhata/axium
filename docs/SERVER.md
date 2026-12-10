@@ -25,8 +25,9 @@ need one.
 
 ## Three things to know first
 
-**The server is not a sandbox.** Controllers that players publish run as
-ordinary programs with your user's permissions. Anyone who has the world's
+**The server is not a sandbox.** [Controllers](CONCEPTS.md#controllers),
+the programs that players upload to drive their units, run as ordinary
+programs with your user's permissions. Anyone who has the world's
 management token can run code on your machine. Run a server only for people
 you trust, and leave it listening on your own machine only, which is the
 default. [Trust and safety](CONCEPTS.md#trust-and-safety) has the full
@@ -272,7 +273,7 @@ docker compose ps
 docker compose logs --tail 20 axium
 ```
 
-After about half a minute the `STATUS` column of `docker compose ps` reads
+Within half a minute the `STATUS` column of `docker compose ps` reads
 `Up ... (healthy)`. Healthy means the world is open and able to tick. A
 paused world is healthy.
 
@@ -298,7 +299,9 @@ the world, untouched. Only removing the volume deletes the world.
 | `docker compose down` | Removes the container. The world is kept, and `docker compose up -d` brings it back |
 | `docker compose down --volumes` | **Deletes the world.** There is no confirmation and no undo |
 
-The server is published on `127.0.0.1:8000` of your machine only.
+The server is published on `127.0.0.1:8000` of your machine only. The log
+line `Uvicorn running on http://0.0.0.0:8000` refers to the inside of the
+container.
 
 ### Control it
 
@@ -332,7 +335,7 @@ Stop the server first. A copy taken while it is running may be unusable.
 
 ```bash
 docker compose stop
-docker compose run --rm -T --entrypoint tar axium -czf - -C /data . > "$AXIUM_HOME/world-backup.tgz"
+(umask 077; docker compose run --rm -T --entrypoint tar axium -czf - -C /data . > "$AXIUM_HOME/world-backup.tgz")
 docker compose start
 ```
 
@@ -382,8 +385,8 @@ user, for example with `sudo chown 10001:10001 /full/path/to/world`. On
 macOS, Docker's file sharing takes care of ownership. Use a directory on a
 local disk, not a network share.
 
-This arrangement was tried on macOS with Colima. The named volume is the
-better-tested choice.
+This arrangement has been run on macOS with Colima only. The named volume
+is the better-tested choice.
 
 ### Check a stopped world
 
@@ -466,6 +469,8 @@ mv "$AXIUM_HOME/world" "$AXIUM_HOME/world-broken"
 cp -a "$AXIUM_HOME/backups/world-20261209" "$AXIUM_HOME/world"
 ```
 
+Use the name of your own backup directory in place of `world-20261209`.
+
 Then start the server and check `ops status`. The world resumes from the
 tick it had when the backup was taken; everything after that is gone.
 
@@ -476,18 +481,19 @@ the controller files from the original.
 
 ### Disk space and start-up time
 
-The database keeps the full history of the world and never shrinks. In the
-starter world it grew by about 17 KB per tick in a run of 640 ticks. At
-the default interval of 5 seconds that would be roughly 290 MB a day if
-the growth stays the same, which it may not as a world gets busier. There
-is no command to trim the history. Pause a world you are not using, or
-choose a longer interval.
+The database keeps the full history of the world and never shrinks. In
+runs of the starter world it grew by about 17 KB per tick. At the default
+interval of 5 seconds that would be roughly 290 MB a day if the growth
+stays the same, which it may not as a world gets busier. There is no
+command to trim the history. Pause a world you are not using, or choose a
+longer interval.
 
 Each time the server starts it re-reads that history to check it, so
-start-up gets slower as the world ages. A new world was ready in under a
-second on a laptop and the 640-tick world took about four seconds. Until
-the check finishes, `ops status` reports `initializing` and commands
-return `world_unavailable`.
+start-up gets slower as the world ages. A new world is ready in under a
+second; worlds a few hundred ticks old took a few seconds on a laptop.
+Until the check finishes, `ops status` reports `initializing` and commands
+return `world_unavailable`. The measurements are in the
+[server validation record](records/SERVER_VALIDATION.md#growth-and-start-up-measurements).
 
 ### Check a world without starting it
 
@@ -523,7 +529,7 @@ files.
 Do this if the token may have leaked. Stop the server, then:
 
 ```bash
-(umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$AXIUM_HOME/world/management.token.new")
+(umask 077; "$AXIUM_HOME/server/.venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$AXIUM_HOME/world/management.token.new")
 mv "$AXIUM_HOME/world/management.token.new" "$AXIUM_HOME/world/management.token"
 ```
 
@@ -540,10 +546,11 @@ can read.
 A server that is stopped with Ctrl-C, `kill` or `docker compose stop`
 finishes its current tick first. One that is killed outright, or loses
 power, may be interrupted in the middle of a tick. The world is not
-damaged: the unfinished tick is discarded or completed as a whole. The
-next start prints `Recovered an interrupted tick; world is paused for
-operator resume` and comes up paused whatever it was doing before. Look at
-`ops status`, then `ops resume` when you are satisfied.
+damaged: the unfinished tick is discarded or completed as a whole. When
+that happens the next start prints `Recovered an interrupted tick; world
+is paused for operator resume` and comes up paused whatever it was doing
+before. Look at `ops status`, then `ops resume` when you are satisfied. A
+server killed between ticks starts again as it was.
 
 ## Retaining a world
 
@@ -552,7 +559,7 @@ created.
 
 | What | In a direct install | In Docker |
 | --- | --- | --- |
-| The Axium code | The files under `$AXIUM_HOME/server/packages/`. Any change counts, including one made by `git pull`, `git checkout` or an editor | Inside the image |
+| The Axium code | The Python files under `$AXIUM_HOME/server/packages/`, apart from the client's. Any change to them counts, including one made by `git pull`, `git checkout` or an editor | Inside the image |
 | The Python interpreter | The Python 3.12 that uv found or installed. Replacing it with another build changes it | Inside the image |
 | The path of the program | `$AXIUM_HOME/server`. The world records the full path of `.venv/bin/python` inside it | Inside the image |
 | The path of the data directory | `$AXIUM_HOME/world`, as given to `init` | `/data` |
@@ -573,11 +580,15 @@ one older format only.
 ### Getting back after a change
 
 These changes are reversible. Put things back and the world opens again.
+A world that failed to open comes back paused, even if it was running
+before, so finish with `ops resume`.
 
 - **The code changed.** Return the checkout to the version you recorded
   at install time: `git -C "$AXIUM_HOME/server" checkout VERSION`, where
-  `VERSION` is the output of `git rev-parse HEAD` from then. If you made
-  edits, `git -C "$AXIUM_HOME/server" status` lists them.
+  `VERSION` is the output of `git rev-parse HEAD` from then.
+- **Files were edited.** `git -C "$AXIUM_HOME/server" status` lists them.
+  `git -C "$AXIUM_HOME/server" restore .` puts every file back as it was
+  and discards the edits, so copy anything you want to keep first.
 - **The program was deleted or `.venv` was removed.** Clone the recorded
   version into the same path and run the same `uv sync` command. The
   failure this repairs is `controller executable is missing`.
@@ -589,10 +600,10 @@ These changes are reversible. Put things back and the world opens again.
 
 This is not a supported operation, and it has not been tested between
 machines. It can only work when the new machine has the same operating
-system and processor type, the same Python build, the same Axium version, and both directories at the
-same full paths. If you
-try it, keep the original, and run `validate` on the new machine before
-relying on the copy. With Docker, moving the saved image and a volume
+system and processor type, the same Python build, the same Axium version,
+and both directories at the same full paths. If you try it, keep the
+original, and run `validate` on the new machine before relying on the
+copy. With Docker, moving the saved image and a volume
 backup together is the closest equivalent, with the same caution.
 
 ## Remove Axium
@@ -628,15 +639,17 @@ you fix the cause and restart the server. No command resets it.
 | `initialization_required` | `No such file or directory: '.../.owner.lock'` | The `--data-dir` directory does not exist | Check the path. If there is no world yet, run `init` |
 | `initialization_required` | `No such file or directory: '.../management.token'` | The token file is missing | [Restore](#restore) it from a backup, or [write a new one](#change-the-management-token) |
 | `persistence_failure` | `unable to open database file` | The directory exists but holds no world | Check the path, or run `init` |
+| `persistence_failure` | `unsupported SQLite schema version; explicit migration required` | The world was created by an older Axium with a different storage format | [Upgrade from an older world](UPGRADING.md) |
 | `persistence_failure` | `implementation identity changed; migration or original installation required` | The Axium code or Python is not what created the world | [Getting back after a change](#getting-back-after-a-change) |
 | `invalid_initialization` | `incompatible player initialization` | The server's own code is not what created the world | The same |
 | `invalid_initialization` | `management token must be a private regular file` | Other users can read `management.token`, or it has a second name | `chmod 600` the file. If it is a hard link, replace it with a plain copy |
 | `invalid_initialization` | `invalid management token` | The token is too short, too long or has other characters in it | [Change the management token](#change-the-management-token) |
 | `invalid_initialization` | `database must be a regular file without aliases` | `world.sqlite3` is a symbolic link or has a hard link | Restore from a plain copy |
-| `software_unavailable` | `controller artifact is missing or unreadable` | The data directory was moved, or a file in `artifacts/` is gone | Move the directory back, or [restore](#restore) |
+| `software_unavailable` | `controller artifact is missing or unreadable` | The data directory was moved | Move it back |
+| `software_unavailable` | `managed artifact unavailable` | A file in `artifacts/` is gone | [Restore](#restore) from a backup |
 | `software_unavailable` | `managed artifact bytes changed` | A file in `artifacts/` was edited | [Restore](#restore) from a backup |
 | `software_unavailable` | `controller executable is missing` | `$AXIUM_HOME/server` or its `.venv` was moved or deleted | [Getting back after a change](#getting-back-after-a-change) |
-| `software_unavailable` | `durable software must use the current Python interpreter` | Python is not the one the world was created with | [Getting back after a change](#getting-back-after-a-change) |
+| `software_unavailable` | `durable software must use the current Python interpreter` | The server was started from a different copy of Axium than the one that created the world | [Getting back after a change](#getting-back-after-a-change) |
 | `world_in_use` | `world already has a process owner` | Another server, or an `inspect` or `validate`, has this world open | Stop the other process |
 | `stale_owner` | `session head advanced; reopen before continuing` | Something else wrote to the database while the server was running | Stop whatever it was, then restart the server |
 | `transition_failure` | `Permission denied: '.../.owner.lock'` | Your user cannot read or write the data directory | Fix the directory's owner or permissions |
@@ -647,14 +660,15 @@ Other things that go wrong:
 | What you see | Cause | What to do |
 | --- | --- | --- |
 | `error: Failed to spawn: axium-server` | `.venv/` does not contain the server | Run `uv sync --locked --all-packages --python 3.12` in `$AXIUM_HOME/server` |
-| `ModuleNotFoundError: No module named 'axium_server'` | The same | The same |
+| `No module named axium_server` | The same | The same |
 | `error while attempting to bind on address ... address already in use`, and the server exits | Another program, perhaps another Axium server, is using the port | Stop it, or pass `--port` |
 | `axium-server: WEB_CONCURRENCY must be 1; Axium supports exactly one server process` | Your environment sets `WEB_CONCURRENCY`, `UVICORN_WORKERS` or `UVICORN_RELOAD` | Unset the variable |
 | The client prints `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Start the server, or correct the address |
+| The client prints `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that is missing or that you cannot read | Correct the path. If the data directory moved, move it back |
 | The client prints `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set, or points to a token for a different world | Point it at this world's `management.token` |
 | The client prints `"error": "management_unavailable"` | The server could not read its own token when it started | Look at `/readyz` and the table above |
 | The client prints `"error": "world_unavailable"` | The world is still opening, is shutting down, or has failed | Wait a few seconds and look at `ops status` |
-| `docker compose ps` shows `(unhealthy)` | The server is up but the world has failed | `docker compose logs axium`, then the table above |
+| `docker compose ps` shows `(unhealthy)`, about a minute after starting | The server is up but the world has failed | `docker compose logs axium`, then the table above |
 | The server exits with status 143 after printing `Application shutdown complete.` | Nothing. That is how a normal stop by `kill` or `docker compose stop` is reported. Ctrl-C exits with 0 | |
 
 [Server reference](SERVER_REFERENCE.md) has the full list of server

@@ -31,7 +31,7 @@ already there.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--data-dir PATH` | required | Where to create the world. The directory and any missing parents are created, readable by you only. |
+| `--data-dir PATH` | required | Where to create the world. The directory is created, readable by you only, along with any missing parents. |
 | `--scenario NAME` | `starter-v1` | Which world to create. `starter-v1`, described in [Your starter world](STARTER_WORLD.md), is the only choice. |
 | `--seed INTEGER` | `11` | Seed for the world's random number generator. The map is the same for every seed. |
 | `--interval SECONDS` | `5.0` | Seconds between ticks while the world runs, from `0.01` to `86400` (one day). |
@@ -246,7 +246,7 @@ curl -s -X POST \
 ```
 
 The server reads the token file once, when it starts.
-[Changing the management token](PLAYER.md#changing-the-management-token)
+[Change the management token](SERVER.md#change-the-management-token)
 gives the rules for the file and how to replace it.
 
 ### The status object
@@ -417,7 +417,8 @@ Ctrl-C or `SIGTERM` starts an orderly shutdown:
 1. The server stops accepting new connections and waits up to 30 seconds
    for requests already being answered to finish. Ticks that come due
    during this wait still run.
-2. Requests still waiting in line are refused with `world_unavailable`.
+2. Requests still waiting in line after that are refused with
+   `world_unavailable`.
 3. A tick or request already under way finishes and is saved. No new
    tick starts.
 4. The server closes the data directory and exits.

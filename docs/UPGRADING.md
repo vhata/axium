@@ -80,23 +80,29 @@ print(sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version").fetchone()[0])
 | Output | Meaning |
 | --- | --- |
 | `2` | An older world. This page applies. |
+| `0` | There is no world at that path. Check `AXIUM_SOURCE_WORLD`, and delete the empty `world.sqlite3` the check may have created there. |
 | `3` | A world in the current format. This page does not apply, and there is nothing to upgrade to yet. Keep running it from the checkout that created it, unchanged. |
 
 For a world in Docker, run the check in
 [step 2 of the Docker section](#2-find-the-old-image-and-volume).
 
-The current server also tells you. Given an older world, its `serve`,
-`inspect` and `validate` commands all stop with:
+The current server also tells you. Given an older world, its `inspect`
+and `validate` commands stop with:
 
 ```text
 axium-server: unsupported SQLite schema version; explicit migration required
 ```
 
+`serve` keeps running but reports the world as `failed` with
+`persistence_failure`, and prints the same message in its output.
+
 Format `2` alone is not enough. The old installation must also still be
-the build that created the world. If nobody has changed the old checkout,
-`git -C "$AXIUM_SOURCE_CHECKOUT" log -1 --format=%h` prints `6505202`.
-The export step makes the real check, and refuses to run from any other
-build.
+the build that created the world, with its game code unchanged. An
+untouched checkout usually shows `6505202` for
+`git -C "$AXIUM_SOURCE_CHECKOUT" log -1 --format=%h`, though a few
+neighbouring commits carry identical game code and also qualify. The
+export step makes the real check, by comparing the code itself, and
+refuses to run from any other build.
 
 ## What the upgrade keeps
 
@@ -614,18 +620,20 @@ shows the paused world. Use `docker compose stop` and
 
 Nothing on this page changes the old world, so a failed step can be
 repeated. `export` and `upgrade` refuse to write into a path that exists,
-so repeat them with a new `AXIUM_HANDOFF` or `AXIUM_NEW_WORLD`.
+so repeat them with a new `AXIUM_HANDOFF` or `AXIUM_NEW_WORLD`. In the
+Docker procedure, remove and recreate the volume the failed step wrote
+to before repeating it.
 
 | Message | What it means and what to do |
 | --- | --- |
 | `world already has a process owner` | A server still has that world open. Stop it and wait for the process or container to exit. Do not delete `.owner.lock`. |
 | `axium-export: unsupported source implementation; use the preserved 6505202 runtime` | The export was not run by the build that created the world. Use the old installation's Python, and check that the old checkout has not been updated. |
 | `axium-export: [Errno 17] File exists` or `axium-server: [Errno 17] File exists` | The output path exists, perhaps from an earlier attempt. Keep it for inspection and choose a new path. |
-| `axium-export:` followed by another message | The old world failed its own verification, for example because a published controller file is missing or changed. Nothing was written. Restore the missing piece or the backup, then export again. |
+| `axium-export:` followed by another message | The old world failed its own verification, for example because a published controller file is missing or changed. Restore the missing piece or the backup, then export again. |
 | `upgrade Python runtime (interpreter upgrades unsupported) mismatch` or `upgrade exact Python executable mismatch` | The new installation's Python differs from the old one's. Reinstall the new checkout with the `--python` option in step 1. |
 | `upgrade target gameplay, protocol and runtime sources mismatch` | The new checkout's rules differ from the old build's. Use the commit named in step 1. |
 | `incomplete migration destination; activation is forbidden` | An earlier `upgrade` stopped part-way and left `.upgrade-incomplete` in the new directory. Do not delete that file. Run `upgrade` again into a new directory. |
-| Another message that starts with `upgrade` | The handoff does not pass its checks, usually because a file in it is missing or changed. Export again to a new path. |
+| Another `axium-server:` message from `upgrade` | The handoff does not pass its checks, usually because a file in it is missing or changed. Export again to a new path. |
 
 If `upgrade` was interrupted and you cannot tell whether it finished, run
 `validate` on the new directory. If it prints the status line, the
