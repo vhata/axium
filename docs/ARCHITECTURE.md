@@ -1,190 +1,403 @@
-# Architecture — ratified direction
+# Architecture
 
-The twelve architectural decisions below were accepted on December 5, 2026. Specific wire formats, schemas, conflict rules and dependency versions remain implementation choices. Do not build a generic engine before building gameplay.
+This page is for contributors who are about to change Axium's code. It
+shows the packages that exist and what each one is responsible for,
+follows one tick from the server's scheduler down to the database, and
+maps the terms on [How Axium works](CONCEPTS.md) to the modules that
+implement them. The parts of the architecture that are planned and not
+built are kept apart, in [Planned direction](#planned-direction).
 
-## Simulation kernel
+For setting up a checkout and running the checks, read
+[Development setup](DEVELOPMENT.md) first.
 
-Use logical ticks and explicit state transitions. Given the same initial snapshot, ruleset, random seeds and accepted action sequence, the world should reproduce the same outcomes. Define deterministic ordering for simultaneous actions, component updates, events and RNG use. Do not let wall-clock time leak into simulation rules. Live scheduling determines when ticks run, not what they mean.
+## The packages
 
-Player code itself may be nondeterministic; replay must therefore record accepted inputs/actions, not rely solely on rerunning arbitrary code. Version rules, scenarios, controller builds and state schemas. Benchmarking controllers may additionally require seeded controller randomness and controlled external inputs.
+Axium is one repository holding seven Python packages under `packages/`.
+They are libraries that import one another inside one server process.
+They are not separate services. The client is the exception: it is a
+separate program that shares no code with the others and reaches the
+server only over HTTP.
 
-Keep the simulation headless, with a lightweight server scheduler, persistence and interfaces around it. Both the live world and laboratory should use the same transition machinery where possible. A lab model can use a deliberately different ruleset representing player knowledge. Laboratory runs must never mutate the live world or leak hidden live-world information.
-
-## Components and rules
-
-Entities have stable identities, state and attached components. Components advertise capabilities, define action validation and produce effects or events through a governed interface. Prefer a small registry and explicit contracts over an elaborate generic ECS framework at this stage. Avoid game-specific classes such as Scout or Tank in the kernel.
-
-The authority validates actions against current component availability, energy, range, ownership and other applicable rules. A declared capability is not proof that its invocation will succeed. Controllers must cope with damage and changes between observation and action.
-
-The [trusted rules layer](RULES.md) provides stable entity IDs, typed component composition, fixed definitions and prepared action batches. Its illustrative actions validate against tick-start state and resolve in submission order with current-state rechecks. Increment 0.3 adds a separate [grid movement ruleset](SPATIAL.md): immutable terrain in rules state, Position and Walking components, and batch rejection of movement conflicts. Movement uses tick-start occupancy; all destination contenders lose, and swaps or moves into just-vacated cells are blocked. The surviving effects are independent. Stationary Nonblocking fixtures separate position from occupancy. The
-[resource ruleset](RESOURCES.md) adds finite deposits, energy, transfers and
-manufacturing, reserving starting resources and rejecting oversubscribed
-pools and move/spawn destinations before effects. It admits at most one
-otherwise-valid physical action per actor. The [radio ruleset](COMMUNICATIONS.md)
-adds a separate one-transmission allowance, with eligibility evaluated from
-send tick-start positions. Accepted sends expose no delivery result; delayed
-pending and received messages are immutable world state. The [combat ruleset](COMBAT.md) adds tick-start attacks and repair, then
-applies accumulated damage and structural failure after admitted operations.
-It retains explicit recovery reservations and receiver survival checks.
-Mutable terrain remains undefined; topology stays outside the kernel. The rules adapter exposes own state plus component-granted camera observations and binds each proposal to its trusted deployment entity. [Camera visibility](SENSORS.md) is trusted square-grid gameplay logic, with no sensor knowledge in the kernel. Multiplayer ownership remains undefined.
-
-Build standard mechanics through a coherent extension interface, but do not expose unrestricted rule code to players. Future player-authored mechanics will require versioning, resource accounting, isolation, validation, permissions and a migration policy. Do not implement that system before gameplay demonstrates a need.
-
-## Boundaries and data flow
-
-```mermaid
-flowchart TD
-  P[Player or coding agent] --> S[Deployment and management API]
-  S --> C[Controller runtime]
-  C -->|Proposed actions| E[Authoritative simulation]
-  E -->|Filtered observations| C
-  E --> W[World snapshots and event journal]
-  E --> V[Player-visible telemetry projection]
-  V --> UI[Browser spectator and analysis UI]
-  V --> P
-  L[Laboratory runner] --> M[Isolated scenario simulation]
-  P --> L
-  M --> R[Experiment reports]
-  R --> P
-```
-
-The UI is not a privileged channel into hidden state during normal play. Debug tooling for game developers is distinct from the player interface. Enforce observation permissions on the server, not merely by hiding fields in the client. Controller-to-base messaging is subject to simulated communication constraints. Distinguish simulation execution location from logical location: a unit controller can run on a server while receiving only onboard observations.
-
-### Implemented package boundaries (0.9c)
-
-The arrows below mean imports/dependencies, not separate services.
-The independent client communicates with the server only over HTTP.
+In this diagram a solid arrow means "imports". Notice that every arrow
+points downward: the engine and the protocol import nothing from Axium,
+and nothing below the server knows the server exists.
 
 ```mermaid
 flowchart TD
   Client[axium_client] -. HTTP .-> Server[axium_server]
   Server --> Persistence[axium_persistence]
   Server --> Rules[axium_rules]
-  Server --> Protocol[axium_protocol]
   Server --> Runtime[axium_runtime]
+  Server --> Protocol[axium_protocol]
   Server --> Engine[axium_engine]
-  Persistence --> Engine[axium_engine]
   Persistence --> Rules
   Persistence --> Runtime
   Persistence --> Protocol
+  Persistence --> Engine
   Rules --> Engine
   Rules --> Protocol
   Runtime --> Protocol
 ```
 
-The planned laboratory and spectator are not implemented packages.
-A civilization source repository is distinct from these implementation
-packages; it uses legitimate client and controller interfaces.
+Each package's directory is `packages/<name>/`, with its source under
+`src/` and its tests under `tests/`.
 
-## Controller runtime
+| Package (import name) | What it is responsible for | Imports | Read more |
+| --- | --- | --- | --- |
+| `engine` (`axium_engine`) | The kernel: a tick counter, one seeded random number generator, and a loop that calls a transition function once per tick. It knows nothing about the game. One module, `kernel.py`. | Standard library only | [Simulation kernel](KERNEL.md) |
+| `protocol` (`axium_protocol`) | The JSON request and response a controller exchanges with the server, with strict validation of every field. One module, `__init__.py`. | Standard library only | [Controller protocol](CONTROLLERS.md), [Runtime internals](RUNTIME.md#protocol-versions-and-encoding) |
+| `runtime` (`axium_runtime`) | Starts one controller process, sends it one request, reads one response within time and size limits, and reports what happened. It never sees world state. One module, `runtime.py`. | `axium_protocol` | [Runtime internals](RUNTIME.md) |
+| `rules` (`axium_rules`) | The game: entities, components, actions and the four rulesets (movement and cameras, resources, radio, combat). Its `controller.py` module is the adapter that turns world state into an observation and a controller's response into rule intents. | `axium_engine`, `axium_protocol` | [Trusted rules](RULES.md), [Ruleset internals](RULESETS.md) |
+| `persistence` (`axium_persistence`) | Stores a world in SQLite and recovers it. `session.py` stages one tick (observe, run controllers, resolve); `store.py` wraps that in a transaction; `codec.py` is the stored format; `identity.py` fingerprints the code and pins controller files. | `axium_engine`, `axium_rules`, `axium_protocol`, `axium_runtime` | [Persistence internals](PERSISTENCE.md) |
+| `server` (`axium_server`) | The `axium-server` program: creates the starter world, schedules ticks, serves the HTTP API, checks the management token, stores published controllers and decides what the player may deploy where. | All five above, FastAPI, Uvicorn | [Install and run a world](SERVER.md), [Server reference](SERVER_REFERENCE.md) |
+| `client` (`axium_client`) | The `axium` command-line tool and the Python SDK the player uses. | Standard library only | [CLI and Python SDK](../packages/client/README.md), [Player commands and API](PLAYER.md) |
 
-The narrow [controller contract](CONTROLLERS.md) uses version-5 JSON in the independent protocol package, bounded trusted local subprocesses in runtime, and an explicit own-state/camera/local-contact/radio adapter in rules. Runtime depends only on protocol and never receives authoritative objects. The small trusted `axium_persistence.session` coordinator builds all views from one starting tick, invokes controllers in entity order and resolves one existing prepared batch; examples delegate to this same path. Rules depends on protocol for explicit conversion; the server owns production scheduling and authority composition. This is a concrete dependency choice, not a new service or generic orchestration framework.
+The import directions are declared in each package's `pyproject.toml`
+and are the same as the imports in the source. Three of them are worth
+knowing before you add an import:
 
-The implemented request exposes tick, own entity identity and position, explicit public capabilities, filtered previous outcomes, instance memory and optional component-granted camera observations of visible terrain and entities,
-permitted own condition and operational battery/cargo/storage, current
-camera-identifiable public target hardware, local resource/recovery/repair
-contacts and
-recipient-only radio messages. The base retains last-known reports in its
-own memory; no authority-provided remote connectivity or live telemetry
-is projected. Heartbeat loss and autonomous fallback are player software.
-Visible service labels never include remote inventory; remembered maps
-and resource-return policies remain player software. The host commits valid replacement memory even for rejected actions, retains old memory after controller failures, and publishes no world/message/memory/outcome changes after a failed trusted tick. Candidate simulation snapshots provide staging; the SQLite owner commits the complete tick before publishing it. Destroyed compositions retire their active deployment and memory in the
-same transaction. Earlier checkpoints are trusted artifacts, not player
-salvage. Software identities/versions are caller labels. Durable deployments additionally pin supported executable/script bytes and fail explicitly if those artifacts are unavailable or changed. Subprocess deadlines and diagnostics are host concerns outside the logical clock.
+- The runtime depends only on the protocol. It is handed an observation
+  that has already been filtered, so it has no way to leak world state
+  to a controller.
+- The rules depend on the protocol. The adapter in
+  `axium_rules/controller.py` builds protocol values, `sensors.py`
+  returns the protocol's camera view types, and the rulesets use the
+  protocol's integer limit and its canonical JSON encoding for radio
+  payloads.
+- Persistence is imported by the server and by nothing else. SQLite and
+  the stored format stay out of the engine and the rules.
 
-Initial interface: a versioned controller receives a bounded observation and returns one or more action intents. Explicit local memory may persist between ticks. A base controller receives only messages and observations available to the base; unit controllers retain local autonomy. A disconnected unit must continue without remote requests, unless its own software fails to handle the situation.
+Outside `packages/`, the `examples/` directory holds runnable programs
+that use these packages directly, and `civilization-starter/` is a
+template for a player's own controller repository. A player's
+controllers are not part of Axium's code and use only the client and the
+controller protocol.
 
-Provide examples, a CLI/SDK and structured errors. Python is the initial implementation and SDK language; the controller protocol remains language-neutral. Keep transport and language choices separable from the protocol.
+## How a tick flows
 
-For a local trusted prototype, controllers may be trusted subprocesses or functions with clearly documented limitations. Before accepting arbitrary remote code, use real process/container or equivalent isolation, resource limits, restricted filesystem/network access and secrets separation. An application-level API filter alone is not a sandbox. CPU/time and transport limits protect the real host and should be generous and predictable; they are not simulated hardware specifications. Simulated energy, storage, bandwidth or compute budgets are separate gameplay decisions and should exist only where they produce interesting trade-offs. Avoid arbitrary source-code caps.
+A tick (one step of world time) starts in the server and passes through
+every package except the client. The sequence below is what happens
+when a running world reaches its next tick, or when a player steps a
+paused world.
 
-The implemented [player workflow](PLAYER.md) keeps civilization software logically independent from Axium implementation. The starter controller can live in examples as a demonstration, but the intended player workflow allows a separate source tree or repository, ordinary development tools and coding agents, versioned deployments and benchmarks through legitimate interfaces. A copyable civilization project and independent client wheel support a separate player source repository without splitting the engine monorepo.
+Notice two things in the diagram. Every controller is given an
+observation of the same starting world before any of them runs. And the
+controllers run inside the store's write transaction, so nothing a tick
+produced is visible to anyone until the database commit has succeeded.
 
-## Persistence, replay and observability
+```mermaid
+sequenceDiagram
+  participant C as Coordinator (server)
+  participant S as Store (persistence)
+  participant A as advance (persistence.session)
+  participant R as Registry and adapter (rules)
+  participant X as execute (runtime)
+  participant K as Simulation (engine)
+  C->>S: Store.advance()
+  S->>S: begin transaction, check head, verify controller files
+  S->>A: advance(session, registry)
+  A->>R: observe each deployed entity
+  A->>X: run each controller in entity ID order
+  X-->>A: proposed actions and new memory
+  A->>R: bind_actions, then registry.prepare
+  A->>K: step with the prepared batch
+  K->>R: registry.transition
+  R-->>K: next world and events
+  A-->>S: Turn (next session, inputs, invocations)
+  S->>S: write journal row, checkpoint if due, commit
+  S-->>C: publish the new session
+```
 
-Use periodic authoritative snapshots plus a durable ordered action/event journal. Store seed, ruleset version, initial state, tick, action results and controller version identifiers. Define restart and crash recovery semantics; D029 already specifies that logical time pauses during server downtime, without catch-up. Verify replay via canonical state hashes. Provide player-filtered telemetry and replay; avoid exposing privileged journals to players.
+In more detail, with the function to read for each step:
 
-The implemented [persistence package](PERSISTENCE.md) depends inward on
-engine, rules, protocol and runtime. It owns SQLite and explicit durable
-codecs; those packages do not import it. Its shared single-tick staging
-module is reused by both in-memory examples and durable sessions, keeping
-the kernel generic and using the existing rules transition.
-The outer [server](SERVER.md) owns a dedicated thread for the Store and
-operational settings, a serialized command queue and monotonic live cadence.
-FastAPI authenticates management access, reads immutable committed status and awaits queued command completion;
-SQLite and controller execution never occupy the HTTP event loop. Lifetime
-local filesystem leases exclude competing schedulers while Store stale-head
-checks continue to protect the durable mutation boundary.
+1. **Scheduling.** `Coordinator._loop` in
+   [`coordinator.py`](../packages/server/src/axium_server/coordinator.py)
+   runs on one dedicated thread that owns the database. It waits for
+   either a queued command or the next tick deadline, then calls
+   `_tick`. The interval between ticks is stored with the world and
+   defaults to five seconds (`DEFAULT_INTERVAL` in `settings.py`); the
+   [scheduling rules](SERVER_REFERENCE.md#scheduling) are in the server
+   reference. The `step` command on a paused world calls the same
+   `_tick`.
+2. **Interruption marker.** `_tick` saves a `tick_active` flag before it
+   calls `Store.advance()` and clears it afterwards. If the process dies
+   in between, the next start finds the flag and comes up paused.
+3. **Transaction.** `Store.advance` in
+   [`store.py`](../packages/persistence/src/axium_persistence/store.py)
+   takes SQLite's writer lock, checks that the database head (the last
+   committed revision, with its tick and hash) is the one this process
+   last published, and checks that every deployed controller's file
+   still has the bytes that were pinned when it was deployed.
+4. **Staging.** `advance` in
+   [`session.py`](../packages/persistence/src/axium_persistence/session.py)
+   rebuilds a candidate `Simulation` from the snapshot in the session.
+   The session is everything needed to run the next tick: the world
+   snapshot, the active deployments with their memories, and the
+   previous tick's events. For
+   each deployment it asks the adapter (`observe` and
+   `controller_capabilities` in `axium_rules/controller.py`) for that
+   entity's observation, all from the same starting world.
+5. **Controllers.** `execute` in `axium_runtime/runtime.py` runs each
+   controller as a fresh process, in entity ID order, and returns its
+   proposed actions and replacement memory.
+6. **Rules.** `bind_actions` turns each response into `ActionIntent`
+   values tied to the deployment's own entity. `registry.prepare`
+   validates all of them against the starting world and returns one
+   `PreparedTick`. [Trusted rules](RULES.md#how-a-tick-is-resolved)
+   explains that step.
+7. **Kernel.** `Simulation.step` calls `registry.transition` with the
+   prepared batch and the random number generator, and commits the next
+   world in memory. [Simulation kernel](KERNEL.md) covers this.
+8. **Storage.** Back in `Store.advance`, the accepted inputs, events,
+   invocations and resulting deployments are encoded into one row of
+   the journal, the table that holds one row per commit. A checkpoint
+   (a complete stored session) is added every five ticks by default.
+   The transaction commits, and only then does the store replace its
+   in-memory session.
+9. **After the commit.** The coordinator passes the tick's events to
+   `Player.track`, which adds any unit manufactured at the home base to
+   the player's set of owned entities. It then updates the status the
+   HTTP API reports and sets the next deadline.
 
-Schema 3 gives every tick, deployment activation or migration boundary a durable revision.
-Management revisions atomically replace deployments/memory at the current
-logical tick without executing controllers or advancing world/RNG/messages.
-Durable operation receipts make unchanged deployment retries safe. The
-server stores immutable artifact metadata and player notes separately on
-its owner thread; publication and note editing never run a tick. Home-base
-visibility, ownership and physical servicing reach constrain deployment;
-current observations reuse the existing home controller projection.
-The client package depends only on the standard library and HTTP.
+If anything raises between steps 3 and 8, the transaction rolls back
+and the previous session stays in force. The coordinator does not try
+the tick again. `Coordinator._fail` reports the world as failed, closes
+the store, and then reopens it once to read the committed head and to
+save the settings with the world paused and the `tick_active` flag
+cleared. No controller runs during that reopening, and the world stays
+failed until the server is restarted; see
+[When the world fails](SERVER_REFERENCE.md#when-the-world-fails). The
+storage terms used in steps 3 to 8 are defined in the
+[persistence terms table](PERSISTENCE.md#terms-used-on-this-page).
+[Runtime internals](RUNTIME.md#how-a-tick-runs-controllers) has the
+full account of steps 4 to 7, and
+[Persistence internals](PERSISTENCE.md#transaction-boundary) of steps 3
+and 8.
 
-One tick atomically commits compact accepted inputs, ordered events,
-controller continuation and diagnostics, message state and any scheduled
-checkpoint. Recovery verifies hashes and replays accepted inputs without
-controller subprocesses. Version labels, source implementation identity,
-protocol and artifact identity are distinct compatibility checks.
+The example programs under `examples/` call `advance` from
+`axium_persistence.session` directly, without a store or a server, so
+they exercise steps 4 to 7 exactly as the server does.
 
-### Explicit implementation epochs
+Requests from the client take a different path. FastAPI handlers in
+`axium_server/app.py` check the token, put a command on the
+coordinator's queue and wait for its result. They never touch SQLite or
+run a controller themselves. Publishing a controller, deploying one and
+editing backlog notes are handled on the same owner thread between
+ticks, and none of them advances the clock.
 
-A persistent civilization crosses a supported implementation change through
-an offline copy-and-verify migration. The original implementation verifies its
-committed session; the target validates a versioned handoff and creates a
-separate origin with durable provenance. This small epoch boundary preserves
-the source civilization identity and committed tick while starting a new
-implementation-bound journal. It consumes one revision and changes no gameplay
-state. Old actions remain unmodified and are never replayed under new rules.
+## Where each concept lives
 
-The initial path accepts one pinned schema-2 source to schema 3 with unchanged
-engine/rules/protocol/runtime source and the same Python identity/executable.
-It preserves historical pins, operation receipts and home-manufactured
-ownership alongside the complete session and player metadata. Explicitly
-relocated controller paths receive verified bindings; exact memory and source
-bytes survive. The destination starts paused. See the
-[boundary contract and diagrams](PERSISTENCE.md#migration-boundary-and-continuity)
-and [operator flow](UPGRADING.md).
+The left column uses the terms defined on
+[How Axium works](CONCEPTS.md#terms). Module names are import paths; the
+file for `axium_rules.state` is
+`packages/rules/src/axium_rules/state.py`, and so on.
 
-This representation separates three claims: source-runtime replay, verified
-migration evidence/state, and target-runtime replay of the new segment.
-Retained source databases and images support the first claim; hashes and
-closed converters support the second. A historical runtime registry or
-arbitrary migration loader would add scope without improving this first
-unchanged-gameplay conversion. Full replay across implementations, repeated
-future upgrade paths, compaction and player historical investigation remain
-explicitly separate work.
+| Concept | Implemented in | What to look for |
+| --- | --- | --- |
+| World | `axium_rules.state`, `axium_rules.terrain` | `RulesWorld` holds the entities, the grid (`GridTerrain`) and the radio messages in flight. The kernel wraps it with a tick number as `WorldState` (`axium_engine.kernel`). |
+| Starter world | `axium_server.starter` | `make_session` builds the base, the unit and the deposit; `initialize` creates the data directory around them. |
+| Tick | `axium_engine.kernel` | `Simulation.step` computes one tick. `Coordinator._tick` in `axium_server.coordinator` decides when. |
+| Paused, running, interval | `axium_server.settings`, `axium_server.coordinator` | `Settings` is the stored pause flag and interval; `Coordinator._command` handles pause, resume, step and interval. |
+| Entity | `axium_rules.state` | `Entity`: an integer ID and a tuple of components. |
+| Unit | No class | A unit is an entity whose components let it move. `worker_components` in `axium_rules.resources` is the set the starter unit and manufactured units get. |
+| Hardware | `axium_rules.state` | `ComponentType` defines a kind of hardware and `Component` is one installed piece. The kinds are defined in `axium_rules.spatial`, `resources`, `radio` and `combat`. |
+| Matter and energy | `axium_rules.resources` | `Deposit`, `Cargo`, `Storage` and `Battery`, with the actions that move matter and spend energy. |
+| Home base | `axium_server.starter`, `axium_server.player_store`, `axium_server.player` | The rules have no notion of "home". The server records which entity is the player's base (`PlayerStore.home`) and which entities the player owns (`Player.owned`). |
+| Controller | `axium_runtime.runtime` | `Software` names a program and its command line; `execute` runs it once. |
+| Request and response | `axium_protocol` | `validate_request`, `validate_response` and `PROTOCOL_VERSION`. |
+| Observation | `axium_rules.controller` | `observe` builds it from the world for one entity. `Player.observation` in `axium_server.player` serves the home base's observation to the player through the same function. |
+| Capabilities | `axium_rules.controller` | `controller_capabilities`. |
+| Action | `axium_rules.actions`, `axium_rules.controller` | `bind_actions` converts a response's actions into `ActionIntent` values; each action's rules are an `ActionDefinition`. |
+| Outcome | `axium_rules.actions`, `axium_rules.controller` | `ActionOutcome` is the internal record. `observe` reduces it to what a controller sees in `previous_outcomes`. |
+| Memory | `axium_runtime.runtime`, `axium_persistence.session` | `Deployment.memory_json` holds it as JSON text. `advance` decides which memory survives a tick. |
+| Publish | `axium_server.player_store` | `PlayerStore.publish` writes the source file under `artifacts/` and records it in the catalog. |
+| Memory schema | `axium_server.player_models`, `axium_server.player` | The `memory_schema` field of `SoftwareInfo`; `Player.deploy` compares it when a deployment asks to retain memory. |
+| Deploy | `axium_server.player`, `axium_persistence.store` | `Player.deploy` checks ownership and reach, then commits the change with `Store.manage`. |
+| Data directory | `axium_server.starter`, `axium_server.ownership`, `axium_persistence.store` | `initialize` creates it, `WorldLease` locks it against a second server, and `Store` owns `world.sqlite3` inside it. |
+| Management token | `axium_server.player_store`, `axium_server.auth`, `axium_server.app` | `initialize_player` creates `management.token`; `read_token` loads it; the HTTP middleware in `create_app` checks it on each protected request. |
+| Backlog notes | `axium_server.player_store` | `PlayerStore.backlog` and `put_backlog`. |
+| Server | `axium_server.cli`, `axium_server.app`, `axium_server.coordinator` | `main` parses `init`, `serve`, `inspect`, `validate` and `upgrade`; `create_app` builds the HTTP application; `Coordinator` owns the world. |
+| Client | `axium_client.cli`, `axium_client.client`, `axium_client.transport` | `main` is the `axium` command; `Client` is the SDK; `Transport` makes the HTTP requests. |
 
-The Obelisk is a distinct player-facing archive, not a substitute for operational server backups or a database restore. Its snapshot contents and recovery semantics are gameplay decisions.
+"Civilization", "player" and "operator" have no single object. A
+civilization is the home entity, the owned entities and the published
+controllers taken together. The player and the operator are roles: both
+hold the same management token, and the server does not tell them
+apart.
 
-## Experiments
+## Boundaries the code keeps
 
-Run independent scenarios from comparable starting states and matched seed sets. Report sample counts, distribution and failure modes alongside averages; distinguish tuning seeds from held-out evaluation seeds. Parallelize when useful, without sharing mutable state across trials. Provide machine-readable outputs and the ability to replay an interesting failure. A benchmark should not modify the live world's resources, progression or random state.
+These are properties of the code as it stands. A change that breaks one
+of them changes the game's design and needs a recorded decision in the
+[decision log](DECISIONS.md).
 
-## Deployment and scale
+- **The kernel is generic.** `axium_engine` has no entities, map,
+  actions, storage or scheduler. Game knowledge starts in `axium_rules`.
+- **Rules never read the wall clock.** The scheduler decides when a tick
+  runs and has no say in what it does. The same tick gives the same
+  result whether the server runs it on a timer, a player steps it or an
+  example program runs thousands in a loop.
+- **Time stops when the server stops.** A restarted world continues from
+  its last committed tick. Nothing catches up on ticks missed during
+  downtime.
+- **A controller sees an observation and nothing else.** The observation
+  is built in one place (`observe`), on the server side. The player's
+  view of the world is the home base's observation from that same
+  function. No player-facing route reads the database's privileged
+  records.
+- **Replay does not rerun controllers.** A controller may behave
+  differently each time it runs, so the store records the inputs the
+  rules accepted and each controller's resulting memory. Recovery
+  replays the accepted inputs through the rules and takes memories from
+  the record.
+- **Where a controller runs is separate from where its unit is.** Every
+  controller process runs on the server's machine, and each one still
+  receives only the observations available on board its own entity.
+- **Controllers share nothing directly.** There is no shared logical
+  controller memory and there are no direct calls between controllers.
+  Each deployment has its own memory. Messages between entities go
+  through the radio rules, and deploying software to an entity is
+  limited by what the home base can reach, so both respect simulated
+  connectivity.
+- **One thread owns the world.** SQLite and controller processes are
+  used only from the coordinator's thread. HTTP handlers queue commands
+  and read a status value.
+- **Controllers are trusted code.** They run as ordinary processes with
+  the server user's permissions. The time and size limits protect the
+  server from a slow or noisy controller and are not a sandbox; see
+  [Trust and safety](CONCEPTS.md#trust-and-safety).
+- **A stored world is tied to the code that made it.** The store records
+  a fingerprint of the source files, and a world refuses to open under
+  different code. Moving a world across a code change takes an explicit
+  offline upgrade.
+  [Persistence internals](PERSISTENCE.md#canonical-encoding-and-compatibility)
+  explains the fingerprint and the one upgrade path that exists, and
+  [Upgrade from an older world](UPGRADING.md) is the operator's
+  procedure.
 
-First target a single local or self-hosted server with one player. Keep the UI thin, and avoid premature distributed architecture. Use Python, SQLite, FastAPI and Docker Compose initially. Tick cadence and protocol transport details remain configurable or to be specified. Multi-player trust, availability, world sharding, autonomous AI opponents and arbitrary extensions are later concerns.
+Adding a game mechanic touches several of these packages at once.
+[Add a game mechanic](DEVELOPMENT.md#add-a-game-mechanic) is the
+checklist.
 
-## Ratified implementation direction
+## Planned direction
 
-- Logical ticks: configurable live cadence, accelerated laboratory execution; all controllers observe the same logical starting state, with filtered views. Resolve intents deterministically; an intent is not a guaranteed result.
-- Deployable autonomous controllers: versioned language-neutral messages containing observations, messages, local memory and tick; outputs contain intents, updated memory and diagnostics. Initial runtime uses trusted local Python controllers, preferably subprocesses. Subprocesses are not a security sandbox. No untrusted code execution.
-- Communications: no shared logical controller memory or direct calls; messages and remote deployments respect simulated connectivity. Player-facing interfaces must not expose hidden state.
-- Entities: composable components and registered rules; defer arbitrary player-authored rule installation.
-- Space: finite square grid initially; increment 0.3 implements four-direction movement as a versioned ruleset, not a kernel invariant.
-- Persistence: SQLite, periodic snapshots and ordered input/event journal; replay from accepted inputs and versioned rules. Operational backups and the Obelisk are separate.
-- Downtime: pause world time; resume from last committed tick, without wall-clock catch-up.
-- Language: Python-first; introduce Rust only for demonstrated needs.
-- Infrastructure: one server, FastAPI, SQLite, Docker Compose. No distributed infrastructure requirement.
-- Repository: monorepo with explicit boundaries for engine, rules, protocol, runtime, server, SDK, laboratory and CLI; these need not be independent services.
-- Interface: management API and CLI first; browser spectator and analysis interface, filtered by player knowledge.
-- Scope: single-player, trusted local controllers initially.
+Everything above this heading exists. Everything below it is intended
+and not built. [What exists today](STATUS.md) is the short list of what
+is and is not there, and the [roadmap](ROADMAP.md) gives the order of
+work. The decisions behind this direction are recorded in the
+[decision log](DECISIONS.md), mostly as D019 and D022 to D034. The
+architectural decisions were accepted on December 5, 2026. Specific
+wire formats, schemas, conflict rules and dependency versions were left
+as implementation choices.
 
-The workspace uses Python 3.12, uv, pytest, Ruff and mypy; see [Development](DEVELOPMENT.md) for package responsibilities and checks, [Kernel](KERNEL.md) for tick semantics, and [Rules](RULES.md) for entities/components/actions. The engine, rules, protocol, runtime, persistence, server and client packages are implemented; see [Spatial rules](SPATIAL.md) and [Controllers](CONTROLLERS.md) for their current contracts. SQLite durable storage is implemented using the standard library. FastAPI and Uvicorn provide the operational service, with a Docker Compose configuration for one local-only server and a persistent data volume. No external services are required.
+These accepted constraints apply to any new work:
 
-Proposed tooling, not independently ratified: Hypothesis, Typer, WebSockets, TypeScript/React and Canvas. Choose exact versions and verify compatibility when their functionality is needed.
+- Prefer a small registry and explicit contracts over an elaborate
+  generic entity-component-system (ECS) framework. Do not build a
+  generic engine before building gameplay, and keep game-specific
+  classes such as Scout or Tank out of the kernel.
+- Version rules, scenarios, controller builds and state schemas.
+  Benchmarking controllers may also need seeded controller randomness
+  and controlled external inputs.
+- Keep transport and language choices separable from the controller
+  protocol.
+- Keep any user interface thin, and avoid distributed architecture
+  until something needs it.
+
+The diagram shows where the planned parts would attach. Boxes marked
+"planned" and dashed arrows do not exist. Notice that both planned
+parts sit outside the server's tick path: neither needs a change to how
+a tick is computed.
+
+```mermaid
+flowchart TD
+  P[Player] --> CL[Client: CLI and SDK]
+  CL --> S[Server: HTTP API and scheduler]
+  S --> T[Tick path: runtime, rules, kernel]
+  T --> D[(World database)]
+  S --> O[Home base observation]
+  O --> CL
+  O -.-> H["History of past observations (planned)"]
+  H -.-> UI["Browser view (planned)"]
+  UI -.-> P
+  P -.-> L["Laboratory runner (planned)"]
+  L -.-> M["Isolated simulations (planned)"]
+  M -.-> R["Experiment reports (planned)"]
+  R -.-> P
+```
+
+### Laboratory
+
+The laboratory is the planned tool for running one controller across
+many simulated scenarios and comparing the results. The intent:
+
+- It reuses the same kernel, rules and tick staging as the live world,
+  which is why those packages do not depend on storage or the server.
+- A laboratory run never changes the live world's state, resources or
+  random numbers, and never reveals anything about the live world that
+  the player has not observed. A laboratory scenario may use a
+  different ruleset that stands for what the player believes the rules
+  to be.
+- Runs start from comparable states with matched sets of seeds, share no
+  mutable state, and can be run in parallel.
+- Reports give sample counts, distributions and failure cases as well as
+  averages, keep tuning seeds apart from held-out evaluation seeds, are
+  machine-readable, and allow an interesting failure to be replayed.
+
+Until it exists, the example programs and the records under
+`docs/records/experiments/` play this role by hand.
+
+### History and a browser view
+
+Players can read the present and not the past. The plan is to keep what
+the home base observed on earlier ticks and to show it, first through
+the API and later in a browser.
+
+Any such view follows the same rule as the current API: it is filtered
+on the server by what the player's civilization could know. A browser
+view is not a privileged channel into hidden state, and tools for
+Axium's developers stay separate from the player's interface.
+
+The design also describes an in-game archive called the Obelisk, which
+would carry a civilization's knowledge across a reset
+([Game design](DESIGN.md)). It is a game mechanic. It is not a
+replacement for an operator's backups, and it would not read the
+database's checkpoints.
+
+### Running code the operator does not trust
+
+Before a server accepts controllers from people the operator does not
+trust, controller execution needs real isolation: a process or container
+boundary, resource limits, restricted file and network access, and
+secrets kept out of reach. Filtering at the API is not enough.
+
+Host limits such as the one-second deadline protect the real machine and
+are meant to be generous and predictable. Limits that belong to the
+game, such as simulated energy, storage, bandwidth or computing power,
+are separate design decisions and should exist only where they give the
+player an interesting trade-off. Avoid arbitrary caps on source code.
+
+The controller protocol is language-neutral, although publishing through
+the server accepts Python files only today.
+
+### Mechanics written by players
+
+Rule code is trusted and fixed for a run. Letting players install their
+own mechanics would need versioning, resource accounting, isolation,
+validation, permissions and a migration policy. None of that is to be
+built until play shows a need for it.
+
+### Scale
+
+The target is one self-hosted server with one player, built on Python,
+SQLite, FastAPI and Docker Compose with no external services. Several
+players, trust between them, availability, splitting a world across
+machines and computer-run civilizations are later concerns. Python
+comes first; another language such as Rust would be introduced only for
+a measured need.
+
+Some tools have been proposed for later work and not adopted:
+Hypothesis for property-based tests, Typer for command-line parsing,
+WebSockets for live updates, and TypeScript, React and Canvas for a
+browser view. Choose versions and check compatibility when the feature
+that needs one is built.

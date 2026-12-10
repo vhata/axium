@@ -352,9 +352,17 @@ Replayed 12 ticks from recorded accepted inputs without executing controllers.
 World state, events and RNG match; controller memory and diagnostics are separate records.
 ```
 
-The other example programs exercise the same path with more hardware:
-[cameras](SENSORS.md), [resources](RESOURCES.md),
-[radio](COMMUNICATIONS.md) and [combat](COMBAT.md).
+The other example programs exercise the same path with more hardware.
+Each is run the same way, with its module name in place of
+`examples.controller_grid`, prints a header naming its fixed inputs and
+takes several seconds to finish:
+
+| Module | Hardware | Rule internals |
+| --- | --- | --- |
+| `examples.exploration_grid` | Cameras | [Cameras](RULESETS.md#cameras) |
+| `examples.resource_grid` | Batteries, cargo, a deposit and a manufacturing base | [Resources](RULESETS.md#resources) |
+| `examples.communication_grid` | Radios | [Radio](RULESETS.md#radio) |
+| `examples.combat_grid` | Weapons, repair and wreckage | [Combat](RULESETS.md#combat) |
 
 ## Tests
 

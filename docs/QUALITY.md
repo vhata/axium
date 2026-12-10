@@ -1,186 +1,206 @@
-# Quality and validation
+# Quality and review
 
-## What quality means here
+This page is for contributors. It lists every automated check, the
+command for each and where it runs, then states what tests a change
+needs and how a change is reviewed before it is merged. To get a
+checkout in which these commands work, read
+[Development setup](DEVELOPMENT.md) first.
 
-- Identical initial state, accepted inputs, rules and seed reproduce state
-  and events within the documented runtime boundary.
-- Expected action rejection preserves state/RNG; unexpected trusted-rule
-  failures preserve the previous committed tick.
-- Rules stay outside the kernel, and authoritative internals never become
-  player observations or a claimed sandbox for untrusted code.
-- Grid movement admission uses tick-start state; input order grants no
-  initiative, and at most one blocking entity occupies a cell; stationary nonblocking
-  fixtures can share it. Resource admission reserves starting balances
-  and capacity, and rejected actions consume no material or energy.
-- Controller observations expose own state and component-granted visible
-  cells/entities, permitted own resources and hardware-gated local contacts;
-  the host binds actors,
-  bounds subprocess I/O and commits memory only with a successful world tick.
-- Radio exposes recipient-only delayed messages. Send acceptance reveals no
-  remote eligibility; messages, physical actions, outcomes and memories
-  publish together. Player software detects loss and decides fallback.
-- Combat admits from shared tick-start state, completes operations, then
-  applies aggregate damage. Mutual attacks have no input-order initiative.
-  Failed hardware loses its operational capabilities and views; structural
-  failure retires active deployment memory and retains finite wreckage.
-- Recovery conserves matter, repair spends matter, and structural loss
-  explicitly dissipates battery energy. Protected bases have an explicit
-  component; service hardware grants no implicit immunity. Final sends
-  survive sender loss, while delivery requires surviving receiver hardware.
-- Persistence stages complete ticks before SQLite commit and publishes only
-  afterward. Recovery verifies ordered history, hashes and controller
-  continuation without software invocation; unavailable or changed artifacts
-  stop continuation. Crashes around commit preserve exactly one durable head,
-  with no downtime catch-up or player access to authoritative storage.
-- Workflow checks inspect the content they claim to check, preserve partial
-  staging and leave unrelated files and Git repositories untouched.
+## The checks
 
-The [architecture](ARCHITECTURE.md), [kernel](KERNEL.md), [rules](RULES.md),
-[spatial rules](SPATIAL.md), [resources](RESOURCES.md),
-[communications](COMMUNICATIONS.md), [combat](COMBAT.md) and
-[controllers](CONTROLLERS.md) define these
-contracts. [Persistence](PERSISTENCE.md) adds explicit durable formats,
-transaction boundaries and fresh-process recovery guarantees. Gameplay
-enjoyment, multiplayer permissions and cross-version replay are not
-established by the current tests.
+Run every command from the root of the checkout. Each one prints its
+tool's output and exits non-zero on failure.
 
-## Review mode
+| Check | Command | Pre-commit hook | Pre-push hook | CI | By hand |
+| --- | --- | --- | --- | --- | --- |
+| Formatting (Ruff, changes nothing) | `bash scripts/fmt-check.sh` | Staged Python only | | Yes | |
+| Lint (Ruff) | `bash scripts/lint.sh` | Staged Python only | | Yes | |
+| Types (mypy, strict) | `bash scripts/typecheck.sh` | | Yes | Yes | |
+| Tests (pytest, then `scripts/tests/`) | `bash scripts/test.sh` | | Yes | Yes | |
+| Tooling tests alone (`scripts/tests/`) | `bash scripts/test-workflow.sh` | | Yes, inside the tests | Yes, inside the tests | |
+| Package builds (wheel and source distribution for each package) | `bash scripts/build.sh` | | | Yes | |
+| All of the above, after syncing dependencies | `bash scripts/check.sh` | | | Yes | Before asking for review |
+| Queue structure (`TODO.md` and `review/BACKLOG.md` are well formed) | `bash docket/scripts/check-queues.sh --strict` | Yes, on the staged copy | | Yes | |
+| Markdown links and anchors | `bash docket/scripts/check-links.sh` | Yes, on the staged copy | | Yes | |
+| Change description markers | Part of `bash docket/scripts/ci.sh` | | | Pull requests only | |
+| Documentation site builds, with its own tests | `bash scripts/docs-check.sh` | | | Yes, in a separate workflow | When you change documentation |
+| Whether a whole-codebase review is due | `bash docket/scripts/review-due.sh --paths "packages examples scripts"` | | | | On request. It only reports. |
 
-Axium has a PR-capable GitHub remote. The normal workflow is a task branch and
-worktree, independent review, green checks, then user-controlled landing as
-specified in the [Docket contract](../docket/CONTRACT.md#review-mode).
+[Development setup](DEVELOPMENT.md#run-the-checks) says what each step of
+`scripts/check.sh` runs, how long it takes and how to run one test.
 
-When the user explicitly requests no PR, retain the work locally with
-`.docket/title-<slug>.txt`, `change-<slug>.md`, `review-<slug>.md` and
-`state-<slug>.md`. Record the instruction, exact base/head, actual checks and
-approval state. This does not change the repository's remote capabilities or
-authorize a merge. Validate the saved description with
-`bash docket/scripts/check-pr-markers.sh --body <file> --base main --strict`.
+The `scripts/tests/` suite covers the repository's own tooling. One
+file tests `scripts/setup.sh` and the hooks in throwaway Git
+repositories. The other two test the documentation preparation script
+and the world export script.
 
-## Setup and gates
+### Hooks
 
-Install Python 3.12 and uv 0.12.17, then run `bash scripts/setup.sh` from the
-worktree. Setup synchronizes the locked workspace and installs the tracked
-`.githooks` locally for this repository. It refuses to silently replace a
-different hook configuration. There are no global hooks or new dependencies.
-See [Development](DEVELOPMENT.md) for environment selection.
+`bash scripts/setup.sh` points Git at the tracked hooks in `.githooks/`.
 
-| Command | Purpose | Invocation |
-| --- | --- | --- |
-| `bash scripts/fmt-check.sh` | Ruff format check | Full check and CI |
-| `bash scripts/lint.sh` | Ruff lint | Full check and CI |
-| `bash scripts/typecheck.sh` | Strict mypy, including workflow Python | Pre-push, full check and CI |
-| `bash scripts/test.sh` | Product tests and workflow regression tests | Pre-push, full check and CI |
-| `bash scripts/test-workflow.sh` | Isolated workflow regressions | Included by the test gate; also runnable alone |
-| `bash scripts/build.sh` | Wheels and source distributions for all packages | Full check and CI |
-| `bash scripts/docs-check.sh` | Canonical site, pinned assets and documentation regressions | Local documentation review and Documentation CI |
-| `bash scripts/check.sh` | Locked sync, formatting, lint, typing, tests and builds | Before review and CI |
-| `bash scripts/check-staged.sh` | Staged Python formatting/lint and staged queue/link validation | Pre-commit |
-| `bash docket/scripts/ci.sh` | Queue/link validation; PR descriptions on PR events | CI hygiene job |
-| `bash docket/scripts/review-due.sh --paths "packages examples scripts"` | Report codebase review drift | On request; advisory |
+- **Pre-commit** checks a copy of what is staged, so a mistake you have
+  staged is caught even if your working file is already fixed, and
+  unstaged edits are ignored. It needs `.venv/` to exist.
+- **Pre-push** runs the type check and the tests on your working tree.
+  It does not check the commit being pushed; CI does that.
 
-Hooks check rather than rewrite. Pre-commit exports the Git index and checks
-that staged snapshot, including its configuration and Markdown targets;
-unstaged edits are preserved. Scratch Git commands clear inherited repository
-environment variables. Pre-push typechecks and tests the working tree; hosted
-CI is the authority for the pushed commit. Run the full check before review.
-Hook timing and scratch-commit evidence belong in the change's review record.
+Hooks never rewrite files or change what is staged.
 
-Toolchain inputs are `.python-version`, `pyproject.toml`, `uv.lock` and the
-pinned build backends. CI pins uv to the supported version and reads the
-project's Python selection. The five core packages and independent client have no third-party runtime dependencies. The server
-adds FastAPI/Uvicorn at the outer boundary; HTTP tests use httpx2. Workspace
-dependencies follow the documented boundaries.
+### CI
+
+Two GitHub Actions workflows run on every pull request and on every
+push to `main`.
+
+**Checks** (`.github/workflows/checks.yml`) has two jobs:
+
+- `check` installs uv 0.12.17 and runs `bash scripts/check.sh`. It has a
+  ten-minute limit.
+- `Queue and PR hygiene` runs `bash docket/scripts/ci.sh`: the queue
+  check and the link check, and on a pull request a check of the
+  markers in its description (the `Type:` line and any lines that claim
+  or resolve a queue entry). It has a five-minute limit and read-only
+  access.
+
+The workflow also runs when a pull request's description is edited, so
+that a corrected description is checked again. A newer push to a pull
+request cancels its older run; runs on `main` are not cancelled. When a
+job fails, its log is kept as a downloadable artifact for seven days.
+
+**Documentation** (`.github/workflows/documentation.yml`) runs
+`bash scripts/docs-check.sh`, and on `main` publishes the site it built.
+[Writing documentation](DOCUMENTATION.md#build-and-preview-the-site) and
+the [documentation hosting record](records/DOCS_HOSTING.md) describe it.
+
+Nothing runs on a schedule. CI does not build the container image, and
+it runs on Linux only.
+
+A green local run says nothing about `main`. If a run on `main` fails,
+find the cause the same day, then fix it, revert the change, or record
+it in [TODO.md](../TODO.md) as priority P1 (P0 if it blocks a release).
 
 ## Test policy
 
-Behavior changes receive focused regression tests at the owning layer. Use
-explicit seeds, ordered traces and reproducible failure scenarios. Workflow
-tests use disposable repositories to exercise partial staging, hook failures
-and Git-environment isolation. Documentation-only changes need queue/link
-validation and factual inspection, not invented product tests.
+- **A change in behaviour comes with a test** at the layer that owns the
+  behaviour: a rule in `packages/rules/tests/`, a message shape in
+  `packages/protocol/tests/`, and so on. For a bug fix, write the test
+  so that it fails before the fix.
+- **Make tests reproducible.** Use fixed seeds and explicit ordered
+  inputs. The project does not use a property-based testing library;
+  tests list their cases.
+- **Tooling changes** (hooks, `scripts/`) are tested in throwaway Git
+  repositories, as `scripts/tests/test_workflow.py` does.
+- **Documentation-only changes** need the link check, the documentation
+  check and a read against the code. Do not invent a product test for
+  them.
+- **Container changes** (`Dockerfile`, `compose.yaml`) need a real image
+  build and a Compose start, stop and restart, because CI does not do
+  this. If Docker is not available, say so in the change.
+- **Packaging changes** need the built wheels installed in a fresh
+  Python 3.12 environment outside the checkout, with an import and one
+  action checked there. Also check that the protocol and runtime
+  packages install and import without the engine and rules packages.
+- **There is no coverage percentage to meet.** A run that collects no
+  tests fails.
+- **Do not rerun a failing test until it passes, and do not weaken a
+  check to get past it.** Find the cause. If it cannot be fixed in the
+  change, record how to reproduce it in [TODO.md](../TODO.md).
+- **Say what kind of evidence you have.** A result from a local run, a
+  result from an installed package and a result from CI are different
+  things; report them separately.
 
-An empty product test suite fails. There is no numeric coverage threshold.
-Do not rerun failures until green or weaken gates; investigate and record a
-reproducible failure in [TODO.md](../TODO.md). Separate local/synthetic,
-installed-artifact and hosted evidence in reports.
+What the existing tests cover, area by area, is in the
+[test inventory](records/TEST_INVENTORY.md).
+
+## How a change is reviewed
+
+Axium is developed mostly by coding agents, under a workflow called
+Docket. Docket is a set of written rules and checking scripts, copied
+into `docket/` from [its own project](https://github.com/vhata/docket),
+for repositories where agents do most of the work. Its
+[contract](../docket/CONTRACT.md) is the authoritative description of
+the workflow. This section is a summary for people; where the two
+differ, the contract is right. Project-specific settings are in the
+Docket section of [AGENTS.md](../AGENTS.md).
+
+In plain words:
+
+1. **Work happens on a branch**, never directly on `main`. The only
+   exceptions are notes about work still to be done, such as queue
+   entries and plans.
+2. **The change gets a description** that follows
+   `.github/pull_request_template.md`: why, what changed, a `Type:`
+   line, and how it was validated. Changes are squash-merged, so the
+   pull request's title and description become the commit message.
+   Write them for someone reading `git log` later, and keep review
+   discussion and status out of them.
+3. **Run `bash scripts/check.sh`** before asking for review, and
+   `bash scripts/docs-check.sh` if you changed documentation.
+4. **Someone who did not write the change reviews it.** The reviewer
+   reads the whole diff, reruns the checks that matter and tries to
+   reproduce the claims. Findings go in a pull request comment. The
+   author fixes them and the reviewer confirms each fix.
+5. **The repository owner merges.** A passing review and green CI make
+   a change ready; they do not merge it.
+
+Work that is noticed but out of scope goes into [TODO.md](../TODO.md)
+as a queue entry, in the format the
+[queue guide](../docket/TODO_GUIDE.md) describes, and the change
+continues without it.
 
 ## Review inputs
 
-- Focus on the contracts above and in [Architecture](ARCHITECTURE.md),
-  [Kernel](KERNEL.md), [Rules](RULES.md) and [Decisions](DECISIONS.md).
-- Baseline: `bash scripts/check.sh`, `bash docket/scripts/check-queues.sh --strict`
-  and `bash docket/scripts/check-links.sh`. Run the examples with
-  `uv run --no-sync python examples/clock.py`,
-  `uv run --no-sync python examples/entities.py`,
-  `uv run --no-sync python examples/grid.py` and
-  `uv run --no-sync python -m examples.controller_grid` and
-  `uv run --no-sync python -m examples.exploration_grid` and
-  `uv run --no-sync python -m examples.resource_grid` and
-  `uv run --no-sync python -m examples.communication_grid` and
-  `uv run --no-sync python -m examples.combat_grid` and
-  `uv run --no-sync python -m examples.persistence_grid`; record outcomes
-  and limits, including stale base knowledge and matched fallback decisions.
-- For packaging changes, install all built wheels in a disposable Python 3.12
-  environment outside the checkout and verify imports and an action there.
-  Check protocol/runtime alone without engine/rules installed as well.
-- Review drift: compare documented behavior with code, roadmap claims with
-  implemented features, and this document with hooks, workflows and effective
-  GitHub settings. Keep codebase review snapshots immutable.
-- Source paths: `packages examples scripts`. Expected tracked content includes
-  Python and package metadata, shell scripts/hooks, Markdown, workflow YAML,
-  `uv.lock`, `.python-version`, `.gitignore` and `LICENSE`. Vendored `docket/`
-  files must match their recorded upstream version.
+Separately from the review of each change, the whole codebase can be
+reviewed on request. The procedure is the
+[code review guide](../docket/CODE_REVIEW_GUIDE.md), and the results are
+indexed in [review/README.md](../review/README.md). No such review has
+been recorded yet, so `review-due.sh` reports that one is due. This
+section gives that procedure its project-specific inputs.
 
-## CI and review cadence
+**Source paths.** `packages examples scripts`.
 
-The `Checks` workflow runs on pushes to `main` and pull requests, including
-description edits. Its `check` job runs the full check; `Queue and PR hygiene`
-runs the vendored hygiene entry point with read-only permissions. PR checks
-may cancel superseded runs; main runs are never cancelled for that reason.
-Jobs have explicit timeouts.
+**What to look at first.** The guarantees each layer makes:
 
-The `Documentation` workflow separately validates every PR and main push.
-A successful main build supplies the exact artifact to a Pages deployment
-job with narrowly scoped write/OIDC permissions. The `github-pages`
-environment permits only the main branch. See
-[publication and operation](records/DOCS_HOSTING.md#publication-and-operation)
-for domain settings, retry and live-site checks.
+- the kernel's reproducibility and failure behaviour
+  ([Simulation kernel](KERNEL.md));
+- rules staying outside the kernel, and a rejected action changing
+  nothing ([Trusted rules](RULES.md),
+  [Ruleset internals](RULESETS.md));
+- controllers receiving only what their unit may know
+  ([Runtime internals](RUNTIME.md));
+- a tick being saved completely or not at all, and recovery without
+  running controllers ([Persistence internals](PERSISTENCE.md));
+- package boundaries ([Architecture](ARCHITECTURE.md)) and accepted
+  decisions ([Decision log](DECISIONS.md)).
 
-There is no scheduled extended-validation workflow yet. Introduce one when
-larger simulation batches or recovery experiments justify a separate cadence.
-The review ledger is enabled but empty; the first full codebase review is a
-separate task. `review-due.sh` may therefore report that a full review is due.
-A failing main run is investigated and fixed/reverted or recorded as P1 the
-same day (P0 if release-blocking); a green local run is not hosted recovery.
+The [test inventory](records/TEST_INVENTORY.md#contracts-the-tests-defend)
+lists these guarantees in full.
 
-## Server validation
+**Baseline commands.** Record the result of each at the reviewed commit:
 
-The server gate includes deterministic clock/barrier tests for cadence,
-skipped opportunities, serialized commands and shutdown, plus real Store
-failures, artifact availability, ownership and restart continuity. Operational and player
-HTTP tests enforce response allowlists, authentication, request validation,
-liveness/readiness and asynchronous waiting. Management tests cover immutable
-publication, physical eligibility, home-only radio/observation projections,
-non-ticking revisions, retry receipts and concurrent scheduling. The independent
-civilization example must also run from an external client-only installation. Run `uv run --no-sync python -m examples.server_lifecycle`
-for actual subprocess serving and restart evidence. For container changes,
-validate the Docker build and Compose initialization/restart where Docker is
-available; a local process demonstration does not establish container runtime
-behavior. Record unavailable tooling explicitly.
+- `bash scripts/check.sh`
+- `bash docket/scripts/check-queues.sh --strict`
+- `bash docket/scripts/check-links.sh`
+- every command in the
+  [example programs table](DEVELOPMENT.md#example-programs)
 
-## GitHub settings
+**Drift to check for.**
 
-At setup inspection, `main` has no branch protection or rulesets. All three
-merge methods are enabled, automatic head-branch deletion is off, and squash
-defaults are `COMMIT_OR_PR_TITLE` / `COMMIT_MESSAGES`. Repository rules still
-require agents to leave landing to the user. Local setup does not change
-these hosting settings; a separate reviewed proposal records exact API
-payloads for user approval. Recheck and update this section after they change.
+- Documented behaviour against the code.
+- [What exists today](STATUS.md) and the [Roadmap](ROADMAP.md) against
+  what is implemented.
+- This page against `.githooks/`, `.github/workflows/` and the
+  repository's settings on GitHub. The last recorded look at those
+  settings is the [GitHub settings record](records/GITHUB_SETTINGS.md).
+- The files under `docket/` against the upstream version named in
+  `docket/VERSION`.
+- Tracked files that are not one of: Python and package metadata
+  (including the `py.typed` markers), shell scripts and
+  hooks, Markdown, workflow YAML, `uv.lock`, `.python-version`,
+  `.gitignore`, `LICENSE`, `docket/VERSION`, the container files
+  (`Dockerfile`, `compose.yaml` and `.dockerignore`), the documentation
+  site's theme, assets and configuration (`docs/theme/`,
+  `docs/assets/`, `zensical.toml` and `scripts/docs-assets.json`), and
+  the one compressed upgrade fixture under
+  `packages/server/tests/fixtures/`.
 
-## Change evidence
-
-Descriptions explain the final change and its validation for future `git log`
-readers. Keep review history and transient status in a separate PR review
-comment or `.docket/` review/state record. Readiness requires implementation,
-applicable checks and independent review, and never authorizes landing.
+A review snapshot is not edited after it is written.
