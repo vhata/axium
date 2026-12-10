@@ -12,9 +12,9 @@ in that audience's part of the navigation.
 | Reader | They want to | Their pages |
 | --- | --- | --- |
 | Newcomer | Find out what Axium is and whether to try it | [Home](index.md), [How Axium works](CONCEPTS.md), [What exists today](STATUS.md) |
-| Player | Write controllers and play | [Your first controller](GETTING_STARTED.md), [Player commands and API](PLAYER.md), [CLI and SDK](../packages/client/README.md), [Starter civilization](../civilization-starter/README.md), [Controller protocol](CONTROLLERS.md), the world rules ([movement](SPATIAL.md), [cameras](SENSORS.md), [resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md)) |
+| Player | Write controllers and play | [Your first controller](GETTING_STARTED.md), [Write your own controller](WRITING_CONTROLLERS.md), [Your starter world](STARTER_WORLD.md), [Controller protocol](CONTROLLERS.md), [Player commands and API](PLAYER.md), [CLI and Python SDK](../packages/client/README.md), [Starter civilization](../civilization-starter/README.md), the world rules ([movement](SPATIAL.md), [cameras](SENSORS.md), [resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md)) |
 | Operator | Install a server and keep a world safe | [Install and run a world](SERVER.md), [Upgrade from an older world](UPGRADING.md) |
-| Contributor | Change Axium itself | [Development setup](DEVELOPMENT.md), [Architecture](ARCHITECTURE.md), [Kernel](KERNEL.md), [Rules](RULES.md), [Persistence](PERSISTENCE.md), [Quality](QUALITY.md), this page |
+| Contributor | Change Axium itself | [Development setup](DEVELOPMENT.md), [Architecture](ARCHITECTURE.md), [Kernel](KERNEL.md), [Rules](RULES.md), [Runtime](RUNTIME.md), [Persistence](PERSISTENCE.md), [Quality](QUALITY.md), this page |
 | Anyone curious about direction | See where the game is going | [Vision](VISION.md), [Game design](DESIGN.md), [Scenarios](GAMEPLAY_SCENARIOS.md), [Roadmap](ROADMAP.md), [Open questions](OPEN_QUESTIONS.md) |
 
 **Project records** are a separate kind of page: the

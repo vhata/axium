@@ -127,7 +127,7 @@ new entity ID allocation follow the submitted trace. The controller
 coordinator submits actors in ID order and preserves each response's
 proposal order. This defines deterministic allocation, not a scarce
 resource initiative advantage. Prepared inputs retain all refusal choices
-for [accepted-input replay](CONTROLLERS.md).
+for [accepted-input replay](RUNTIME.md#replay).
 
 A newborn ID does not exist during preparation, so proposals for it are
 rejected even if an earlier effect will create it. Expected failures

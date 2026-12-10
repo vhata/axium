@@ -16,6 +16,51 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### Unprioritized
 
+- [TOOLING] `reject-deeply-nested-memory-without-failing-world` — **Stop a deeply nested deployment memory from putting the world into the failed state.**
+  - Concern: A deployment whose starting memory is nested about 200 levels deep is answered with `world_failed` (503) and latches the world as `failed` with `error_code: transition_failure` and `recovery_required: true`; every later command gets `world_unavailable` until the server is restarted. Measured with nested lists: `invalid_memory` from 64 to 150 levels, `world_failed` at 200, `invalid_request` at 400. The server log shows `DeploymentRequest.model_validate_json` in player.py raising a pydantic recursion-limit `ValidationError` on the owner thread, which the coordinator treats as a world failure. One authenticated request stops the world.
+  - Recommendation: Reject over-deep bodies with one code before they reach the owner thread, treat validation errors there as request errors, and add a regression test across the three depth bands.
+  - Starting point: packages/server/src/axium_server/player.py request validation; app.py body middleware; coordinator.py failure handling.
+  - Related: `remove-unreachable-error-codes`.
+  - Source: Independent review of the player documentation rewrite, task/docs-player-path, 2026-12-09.
+
+- [TOOLING] `return-coded-errors-for-unknown-routes` — **Return the documented error shape for unknown paths and methods.**
+  - Concern: An authenticated request for an unknown path or wrong method gets FastAPI's default `{"detail": "Not Found"}` (404) or `{"detail": "Method Not Allowed"}` (405) instead of `{"error": CODE}`, so the client reports a bare `http_error`. `/docs` and `/redoc` answer 401 without a token and 404 with one, which misleads someone looking for an API browser.
+  - Recommendation: Add handlers that return coded `not_found` and `method_not_allowed` errors, and test them.
+  - Starting point: packages/server/src/axium_server/app.py.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
+- [TOOLING] `remove-unreachable-error-codes` — **Remove or expose the `invalid_interval` and `unknown_command` error codes.**
+  - Concern: Both codes exist in the coordinator and player layers but cannot be reached over HTTP, because request validation in `app.py` rejects the same inputs first as `invalid_request`. The interval bounds are defined twice.
+  - Recommendation: Keep one definition of each bound, and either map the validation failure to the specific code or delete the dead code.
+  - Starting point: packages/server/src/axium_server/app.py; coordinator.py; player.py; settings.py.
+  - Related: `reject-deeply-nested-memory-without-failing-world`.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
+- [TOOLING] `make-backlog-create-retry-safe` — **Make `backlog create` safe to retry without `--entry-id`.**
+  - Concern: Without `--entry-id` the client generates a new random ID on every invocation, so repeating a `create` after a timeout stores a duplicate note unless the user copies the ID out of the error output.
+  - Recommendation: Print the generated ID before sending, or derive it so that a repeat is recognizable; document the chosen behaviour.
+  - Starting point: packages/client/src/axium_client/client.py put_backlog; cli.py.
+  - Related: `preserve-backlog-fields-on-update`.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
+- [TOOLING] `report-missing-token-locally` — **Report a missing token in the client before sending a request.**
+  - Concern: With no token configured the client sends the request unauthenticated and prints the server's generic `unauthorized`, which does not tell a newcomer that `AXIUM_TOKEN_FILE` is unset.
+  - Recommendation: Fail with `invalid_configuration` and a message naming the variables when no token source is configured, except for the three public routes.
+  - Starting point: packages/client/src/axium_client/config.py; transport.py.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
+- [DOCS] `reconcile-operation-id-length` — **Reconcile the documented operation ID syntax between persistence and the player API.**
+  - Concern: docs/PERSISTENCE.md allows operation IDs of 1 to 128 characters including `:`, while the HTTP API accepts only the 1 to 64 character label form. The `initial:` namespace explains the colon but not the length.
+  - Recommendation: State both limits and why they differ in the persistence page, or align them.
+  - Starting point: docs/PERSISTENCE.md operation ID section; packages/server/src/axium_server/player_models.py.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
+- [RULES] `review-own-hardware-pseudo-components` — **Decide whether `position`, `nonblocking` and `protection` should appear in a controller's own `hardware` list.**
+  - Concern: A controller's `observation.hardware` lists every installed component, including `position`, `nonblocking`, `protection`, `deposit` and `wreckage`, each with integrity 1/1. To a player these are not hardware and cannot be damaged, so the list reads oddly.
+  - Recommendation: Decide whether these belong in the player-visible list, and record the decision; changing it is a protocol change.
+  - Starting point: OWN_COMPONENT_KEYS in packages/protocol/src/axium_protocol/__init__.py.
+  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
+
 - [TOOLING] `expose-controller-diagnostics-to-players` — **Let a player read their own controllers' failures and diagnostic output.**
   - Concern: Controller stderr, protocol diagnostics and failure codes are stored only in the SQLite journal. No player route, client command or server log exposes them, so a player whose deployed controller crashes or times out cannot find out why. docs/CONTROLLERS.md tells authors to write diagnostics that nothing can read.
   - Recommendation: Define what a player may legitimately see about their own deployments (failure code, tick, bounded diagnostic text) and expose it through the player API and client. Decide whether a unit out of reach of home reports failures at all; do not leak another entity's memory or authoritative state.

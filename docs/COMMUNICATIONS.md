@@ -174,7 +174,7 @@ does not provide a convenience read of that memory. Historical projections
 remain separate 0.9d work.
 
 The server can publish immutable trusted standalone software, but publication
-does not install it remotely. [Deployment eligibility](CONTROLLERS.md#managed-publishing-and-local-deployment)
+does not install it remotely. [Deployment eligibility](PLAYER.md#where-you-can-deploy)
 is restricted to the home itself and currently home-camera-visible owned
 entities within Manhattan distance one. Ownership comes from initialization
 or verified home manufacturing, and targets must not be wreckage; installed

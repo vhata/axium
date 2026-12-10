@@ -1,54 +1,54 @@
 # Your first controller
 
-Start a small persistent world, publish a controller from your own source
-directory, and see it manufacture a unit. You will run both the operator's
-server and the player's client on one macOS or Linux machine. Two terminals
-keep those roles separate; the client talks to the server over HTTP.
+In this tutorial you start a world on your own machine, look at it through
+your home base, and change what the base and a unit do by deploying
+controllers to them. By the end you will have:
 
-This tutorial uses the implemented `starter-v1` world and protocol 5. Its
-factory and gatherer are existing example software. Historical replay,
-laboratory runs, remote software installation and a browser game interface
-are future work.
+- a server running a world that survives a restart,
+- a directory of your own holding controller source,
+- a base that built a new unit because you told it to, and
+- that unit running a controller you installed.
+
+Read [How Axium works](CONCEPTS.md) first if you have not. This page uses
+its terms (tick, entity, controller, publish, deploy, memory) without
+explaining them again.
 
 ## Before you start
 
-Have these installed and available in your terminal:
+You need macOS or Linux, a network connection for the installation steps,
+and these tools:
 
-- Git, for obtaining the Axium checkout.
-- Python 3.12, the supported interpreter version.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17,
-  the dependency and environment tool used by this checkout.
+| Tool | Check | You should see |
+| --- | --- | --- |
+| Git | `git --version` | Any recent version |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python packages | `uv --version` | `uv 0.12.17` or a later 0.12 release |
+| Python 3.12 | `uv python find 3.12` | A path ending in `python3.12` |
 
-Check with `git --version`, `uv --version` and `uv python find 3.12`.
-See [Development setup](DEVELOPMENT.md#setup-and-checks) for the repository's
-environment requirements. Dependency installation needs network access;
-the running world needs no external service. Docker is optional: the
-[Compose deployment](SERVER.md#docker-compose) is an alternative operator
-setup, not an additional step in this tutorial.
+If the last check prints an error, run `uv python install 3.12`. Axium
+needs Python 3.12 exactly; 3.13 will not work.
 
-Use a fresh `$HOME/axium-first-world` directory for this walkthrough. It will
-contain three separate things:
+The server runs controllers with your user's permissions and does not
+sandbox them. Run it on your own machine and publish only code you trust.
+See [Trust and safety](CONCEPTS.md#trust-and-safety).
 
-| Directory | Purpose |
-| --- | --- |
-| `server/` | Axium checkout, server environment and built client wheel. |
-| `world/` | Persistent database, credential and copied controller artifacts. |
-| `civilization/` | Your editable controller source and independent client environment. |
+Everything in this tutorial lives in one directory,
+`$HOME/axium-first-world`, in three parts:
 
-Keep `world/` and the server environment at their original paths when
-restarting. If this tutorial directory already contains a world, use the
-restart instructions below or choose a new directory name in **both**
-terminals. Initialization refuses to overwrite an existing civilization.
+| Directory | What it holds | Who uses it |
+| --- | --- | --- |
+| `server/` | A copy of Axium and its Python environment | The server |
+| `world/` | The world: its database, the access token and the published controllers | The server |
+| `civilization/` | Your controller source files and the `axium` client | You |
 
-Only publish code you trust. Controllers execute with the server user's
-real host permissions; this is not a sandbox. Keep the management credential
-private and the listener on loopback. See the
-[trust and access contract](PLAYER.md#access-and-knowledge).
+You will use two terminals. **Terminal A** runs the server and stays busy
+with it. **Terminal B** is where you play.
 
-## Terminal A: install and start the server
+If `$HOME/axium-first-world` already exists from an earlier attempt, go to
+[Start over](#start-over) first.
 
-Run these commands in your first terminal. `AXIUM_TUTORIAL` is a shell
-variable naming the tutorial directory; each later path is derived from it.
+## Terminal A: install Axium and start a world
+
+Download Axium and install it. This takes a minute or two the first time.
 
 ```bash
 export AXIUM_TUTORIAL="$HOME/axium-first-world"
@@ -59,123 +59,248 @@ uv sync --locked --all-packages --python 3.12
 uv build --package axium-client --wheel
 ```
 
-The sync creates the checkout's `.venv` and installs its locked packages.
-The build creates `dist/axium_client-0.1.0-py3-none-any.whl`, which you will
-install separately for the player. No environment activation is needed.
+`uv sync` creates `server/.venv` and installs Axium into it. `uv build`
+packages the `axium` client as a file under `server/dist/`, which you will
+install into your own directory later. The last line of output should be
+`Successfully built dist/axium_client-0.1.0-py3-none-any.whl`.
 
-Explicitly initialize a **new, paused** world:
-
-```bash
-uv run --no-sync python -m axium_server init \
-  --data-dir "$AXIUM_TUTORIAL/world" \
-  --scenario starter-v1 --seed 11 --interval 5
-```
-
-The starter has a home base, a deployed gatherer and a finite deposit.
-The base begins with no stored matter. Its camera reveals nearby terrain
-and units; the gatherer's own observations remain private. Initialization
-also creates `world/management.token`, a credential file with owner-only
-permissions. You will reference that file without printing its contents.
-
-Start the server and leave this terminal running:
+Stay in `$AXIUM_TUTORIAL/server` for the rest of Terminal A's commands.
+Create the world:
 
 ```bash
-uv run --no-sync python -m axium_server serve \
-  --data-dir "$AXIUM_TUTORIAL/world" --host 127.0.0.1 --port 8000
+uv run --no-sync axium-server init --data-dir "$AXIUM_TUTORIAL/world"
 ```
 
-Wait for `Application startup complete.` The world stays paused until you
-step or resume it. If port 8000 is already occupied, select another unused
-port here and use that same port in Terminal B's `AXIUM_URL`.
+```json
+{"database": "/Users/you/axium-first-world/world/world.sqlite3", "state": "paused"}
+```
 
-## Terminal B: create your player workspace
+This creates `world/` and puts a new starter world in it: a base, one
+unit and a deposit of matter. [Your starter world](STARTER_WORLD.md)
+describes it in full. The world starts paused, at tick 0, and when it runs
+it will tick every five seconds.
 
-Open a second terminal. Shell variables do not automatically carry over
-from Terminal A, so set the directory again:
+`init` also writes `world/management.token`. That file is the secret the
+client uses to prove it may control this world. You never need to open it.
+
+`init` refuses to touch a directory that already holds a world, so running
+it twice cannot destroy anything. The second time it prints
+`axium-server: initialization requires a new world and artifact directory`.
+
+Now start the server:
+
+```bash
+uv run --no-sync axium-server serve --data-dir "$AXIUM_TUTORIAL/world"
+```
+
+```text
+INFO:     Started server process [84767]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+```
+
+Leave this terminal alone now. The server listens on port 8000 of your own
+machine only. If something else is using that port, the server exits with
+`address already in use`; add `--port 8001` to the command and use the
+same number in `AXIUM_URL` below.
+
+## Terminal B: set up your workspace
+
+Open a second terminal. Copy the example controllers into a directory of
+your own and install the client there:
 
 ```bash
 export AXIUM_TUTORIAL="$HOME/axium-first-world"
-cp -R "$AXIUM_TUTORIAL/server/civilization-starter" \
-  "$AXIUM_TUTORIAL/civilization"
+cp -R "$AXIUM_TUTORIAL/server/civilization-starter" "$AXIUM_TUTORIAL/civilization"
 cd "$AXIUM_TUTORIAL/civilization"
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python \
-  "$AXIUM_TUTORIAL/server/dist/axium_client-0.1.0-py3-none-any.whl"
+uv pip install --python .venv/bin/python "$AXIUM_TUTORIAL"/server/dist/axium_client-*.whl
+```
+
+`civilization/` now holds two example controllers, `factory.py` and
+`patrol.py`, a script called `workflow.py` that you can ignore for now,
+and a `.venv` containing only the client. This directory is
+yours. It does not depend on `server/`, and you can put it under version
+control; its `.gitignore` already leaves out `.venv/`.
+
+Tell the client where the server is and where the token is, then ask the
+server for its status:
+
+```bash
 export AXIUM_URL=http://127.0.0.1:8000
 export AXIUM_TOKEN_FILE="$AXIUM_TUTORIAL/world/management.token"
 .venv/bin/axium ops status
 ```
 
-This `.venv` contains the independent client, without the engine, rules or
-server packages. `AXIUM_URL` selects the local server; `AXIUM_TOKEN_FILE`
-tells the client where to read its credential. The source folder can become
-your own Git repository. Keep credentials and virtual environments out of
-that repository.
+```json
+{"committed_tick": 0, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
+```
 
-Expect status fields `"state": "paused"`, `"committed_tick": 0` and
-`"ready": true`. If the server is still initializing, wait and request
-status again. A `failed` state needs investigation in Terminal A's logs;
-do not try to repair it by initializing over the data.
+`state` is `paused`, `committed_tick` is the number of ticks the world has
+completed, and `tick_interval` is the seconds between ticks once it runs.
+If `state` is `initializing`, the server is still loading; ask again in a
+second.
 
-All remaining player commands run in **Terminal B**, from
-`$AXIUM_TUTORIAL/civilization`. The explicit `.venv/bin/` paths avoid
-confusing the client environment with the server environment.
+Every remaining command runs in Terminal B from
+`$AXIUM_TUTORIAL/civilization`, unless a step says Terminal A. The two
+`export` lines last only as long as the terminal, so repeat them if you
+open a new one.
 
-## Observe before changing anything
+All `axium` commands print JSON on one line. To make any of them easier to
+read, add `| .venv/bin/python -m json.tool` to the end.
+
+## Look at the world
+
+Ask what your home base can see:
 
 ```bash
-.venv/bin/axium observe
+.venv/bin/axium observe | .venv/bin/python -m json.tool
+```
+
+The output is long. Cut down, it looks like this:
+
+```json
+{
+    "capabilities": ["grid.camera", "resource.manufacture"],
+    "home_entity_id": 1,
+    "observation": {
+        "camera": {
+            "cells": [
+                {"position": {"x": 1, "y": 6}, "traversable": true},
+                {"position": {"x": 0, "y": 7}, "traversable": false}
+            ],
+            "entities": [
+                {"entity_id": 2, "position": {"x": 1, "y": 7}}
+            ],
+            "range": 2
+        },
+        "position": {"x": 1, "y": 7},
+        "previous_outcomes": [],
+        "storage": {"amount": 0, "capacity": 40}
+    },
+    "tick": 0
+}
+```
+
+Your base is entity 1 at position (1, 7). Its `storage` holds 0 matter out
+of a possible 40. Its camera reaches 2 cells: `cells` lists the terrain it
+can see, 14 cells in the real output, and `entities` lists what is standing
+there. Entity 2 is your unit, on the same cell as the base. The deposit is
+eleven cells to the east, far outside the camera's range, so nothing here
+mentions it.
+
+This is everything you can see of the world. It is exactly the
+`observation` the base's own controller receives each tick.
+
+Next, ask which entities you can deploy controllers to:
+
+```bash
 .venv/bin/axium targets
 ```
 
-`observe` returns current home knowledge, including `home_entity_id`, its
-own storage and camera observations. `targets` lists currently eligible
-owned units within physical servicing reach of home. For this fresh starter,
-the home is entity **1** and the gatherer is entity **2**; both start at
-home. Check those values in your output before using `1` below.
+```json
+{"home_entity_id": 1, "service_range": 1, "targets": [{"entity_id": 1, "position": {"x": 1, "y": 7}, "software": {"identity": "starter-manufacture", "version": "3"}}, {"entity_id": 2, "position": {"x": 1, "y": 7}, "software": {"identity": "starter-gather", "version": "3"}}], "tick": 0}
+```
 
-These are gameplay views, not a global entity browser. As the gatherer
-travels, it will leave the target list. That does not mean it has been
-destroyed. See [player knowledge](PLAYER.md#access-and-knowledge) and
-[local servicing](PLAYER.md#local-servicing-and-memory).
+A **target** is your base, or one of your units standing on the base's
+cell or one of the four cells beside it (`service_range` 1). Diagonal
+cells do not count. Each target shows the controller it is running. The
+world came with two example controllers already deployed:
+`starter-manufacture` on the base, which builds one unit when it has
+enough matter, and `starter-gather` on the unit, which fetches matter from
+the deposit.
 
-## Publish and activate your factory
+A unit that walks away drops off this list until it comes back. That is
+the rule from [How Axium works](CONCEPTS.md#publishing-and-deploying): you
+can only change a unit's controller while it is at home.
 
-Open the copied `factory.py` to read it. It receives a JSON request on stdin
-and writes a protocol-5 JSON response to stdout. It uses only its own
-storage, visible nearby floor and private memory. `BUILD_LIMIT = 0` makes
-this first version wait; the existing gatherer will keep collecting matter.
+## Publish and deploy a controller
 
-Publish these exact source bytes, then replace the local home controller:
+You are going to replace the base's controller with your own copy,
+`factory.py`. Open it in an editor and look at it. Like every controller,
+it reads one JSON request from standard input and prints one JSON response.
+It manufactures a unit when three things are true: the base holds at least
+6 matter (the cost of one unit), there is a free floor cell next to the
+base, and it has built fewer units than `BUILD_LIMIT`. Near the top you
+will find:
+
+```python
+BUILD_LIMIT = 0  # Change this source to 1 and publish a new immutable version.
+```
+
+With a limit of zero this version never builds anything. That is
+deliberate: you will deploy it, watch nothing happen, and then fix it.
+
+First **publish** the file. Publishing uploads the source to the server and
+stores it under a name and a version that you choose:
 
 ```bash
 .venv/bin/axium software publish factory.py \
   --identity tutorial-factory --version 1 --memory-schema tutorial-factory-v1
-.venv/bin/axium deployments replace 1 \
-  --identity tutorial-factory --version 1 --memory-mode reset \
-  --operation-id tutorial-factory-1
-.venv/bin/axium deployments list
 ```
 
-Publication stores an immutable software version. Replacement activates it
-on the chosen unit. The receipt has `committed_tick: 0`: publishing and
-deploying do not advance simulation time. Reset explicitly starts this
-controller's memory at null; the factory initializes its own counter on
-its first invocation. Other units' controllers and memories are unaffected.
+```json
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094", "version": "1"}
+```
 
-The fixed operation ID lets you retry the **same** replacement intent if
-its response is lost, without resetting memory again. Save the receipt.
-Changing the intent requires a new ID. See
-[retry semantics](PLAYER.md#retries-and-failures); in particular, a failed
-`ops step` must not be blindly retried, because it might already have
-committed a tick.
+- `--identity` is the controller's name on the server.
+- `--version` is any label; counting up from 1 is the simplest scheme.
+- `--memory-schema` is a label for the shape of the memory this controller
+  keeps. You will use it two steps from now. Until then, treat it as a
+  name you made up.
+- `sha256` in the reply is a fingerprint of the file's contents.
 
-## Let the gatherer bring material home
+A published version can never be changed. Publishing the same file under
+the same name and version again is harmless and returns the same reply.
 
-While paused, each `ops step` commits exactly one tick. The following short
-client script advances until the home's own observation reports at least
-six matter, the existing manufacture recipe's cost. It uses only the player
-SDK and stops after at most 80 steps if the expected condition is absent.
+Then **deploy** it to the base, entity 1, in place of the controller that
+is there:
+
+```bash
+.venv/bin/axium deployments replace 1 \
+  --identity tutorial-factory --version 1 --memory-mode reset
+```
+
+```json
+{"action": "replace", "committed_tick": 0, "entity_id": 1, "memory_mode": "reset", "operation_id": "e2c05dccd79e4695a0c31e0b73a2cc67", "revision": 1, "software": {"identity": "tutorial-factory", "version": "1"}}
+```
+
+`--memory-mode reset` starts the new controller with no memory (it
+receives `null`), which
+is what you want for a controller the entity has never run before. The
+reply is a receipt for the change. `committed_tick` is still 0: publishing
+and deploying do not move the clock. Your `operation_id` will differ from
+the one shown.
+
+Run `.venv/bin/axium targets` again and entity 1 now shows
+`tutorial-factory` version 1.
+
+## Advance the clock
+
+While the world is paused you move time forward yourself. This commits
+exactly one tick:
+
+```bash
+.venv/bin/axium ops step
+```
+
+```json
+{"committed_tick": 1, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
+```
+
+On that tick the unit's controller ran and moved it one cell east. Run
+`.venv/bin/axium targets` and entity 2 is at (2, 7). Three more steps and
+it is outside the base's camera range, where you cannot see it at all.
+
+The unit is on its way to the deposit. A trip brings back 2 matter,
+because the unit's battery only stretches to two extractions on top of the
+walk. The base needs 6 matter, so that is three trips. The first delivery
+arrives on tick 23 and the others 25 ticks apart, the third on tick 73.
+
+Stepping 72 more times by hand would be tedious. The client is also a
+Python library, so let a short script do it. This one steps until the base
+reports 6 matter and gives up after 80 steps in case something is wrong:
 
 ```bash
 .venv/bin/python - <<'PY'
@@ -186,109 +311,230 @@ for _ in range(80):
     home = client.observation()
     matter = home["observation"]["storage"]["amount"]
     if matter >= 6:
-        print(f"Tick {home['tick']}: home has {matter} matter; factory is waiting.")
+        print(f"Tick {home['tick']}: the base holds {matter} matter.")
         break
     client.step()
 else:
-    raise SystemExit("Expected returned material; inspect status and home observations.")
+    raise SystemExit("No matter arrived. Check 'axium ops status' and 'axium observe'.")
 PY
 ```
 
-The gatherer travels and returns autonomously; you have not sent it
-movement commands or read its private state. The factory still waits even
-with enough material because its deployed build limit is zero.
-
-## Change the source, then deploy a new version
-
-Change the copied factory's limit from zero to one. This command makes that
-single edit without requiring a particular editor:
-
-```bash
-.venv/bin/python - <<'PY'
-from pathlib import Path
-
-path = Path("factory.py")
-source = path.read_text()
-assert "BUILD_LIMIT = 0" in source, "Start with the copied, unedited factory."
-path.write_text(source.replace("BUILD_LIMIT = 0", "BUILD_LIMIT = 1", 1))
-PY
-.venv/bin/axium ops step
-.venv/bin/axium observe
-.venv/bin/axium software list
+```text
+Tick 73: the base holds 6 matter.
 ```
 
-The home still has no successful manufacture outcome. Editing your working
-file did not change published version 1 or its SHA-256 hash. Publish the
-changed bytes with a new version and activate them:
+It finishes in a few seconds. You did not steer the unit. Its controller
+made all three trips without you.
+
+The base now has enough matter to build a unit, and it does not, because
+the version you deployed has a limit of zero.
+
+## Change the controller and deploy it again
+
+Edit `factory.py` and change the limit to one:
+
+```python
+BUILD_LIMIT = 1  # Change this source to 1 and publish a new immutable version.
+```
+
+Editing the file changes nothing in the world. The server is still running
+the version 1 you published. To use the change, publish it as version 2
+and deploy that:
 
 ```bash
 .venv/bin/axium software publish factory.py \
   --identity tutorial-factory --version 2 --memory-schema tutorial-factory-v1
 .venv/bin/axium deployments replace 1 \
-  --identity tutorial-factory --version 2 --memory-mode retain \
-  --operation-id tutorial-factory-2
+  --identity tutorial-factory --version 2 --memory-mode retain
+```
+
+```json
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "61b4a746e3c3773526d0a3eae5124a4d2b3efa0a9256fa2e6f80c4d967b5b6e0", "version": "2"}
+{"action": "replace", "committed_tick": 73, "entity_id": 1, "memory_mode": "retain", "operation_id": "91eac5de998b4dbd946374ba1a34d27b", "revision": 75, "software": {"identity": "tutorial-factory", "version": "2"}}
+```
+
+This time the memory mode is `retain`: version 2 starts with the memory
+version 1 left behind, which holds its count of units built. The server
+allows that because both versions were published with the same
+`--memory-schema` label. The label is your statement that the two versions
+store memory in the same shape. If you change what a controller keeps in
+memory, publish it with a new label and deploy it with `reset`.
+
+If the publish fails with `software_version_conflict`, version 2 already
+exists with different contents. Pick the next version number and use it in
+both commands.
+
+Step once and look:
+
+```bash
 .venv/bin/axium ops step
-.venv/bin/axium observe
+.venv/bin/axium observe | .venv/bin/python -m json.tool
 .venv/bin/axium targets
 ```
 
-Now the home's `observation.previous_outcomes` includes an applied
-`manufacture` action. The local target list includes a newborn unit, entity
-**4** in this unchanged starter sequence, with `software: null`. The base
-has paid the material cost. These observations are the first-success check:
-your source change caused a visible, committed gameplay result.
+In the `observe` output, `storage.amount` is back to 0 and
+`previous_outcomes` reports what happened to the action the base's
+controller asked for on that tick:
 
-Retain carries forward the factory's private counter without disclosing it.
-Both versions declare the same memory-schema label because this edit did
-not change their memory format. That label is your compatibility assertion,
-not an automatic migration. Version 2 counts its successful manufacture
-on the next tick and stops at one unit. The new unit has no controller yet.
-To explore patrol installation, run the
-[extended civilization workflow](../civilization-starter/README.md) with
-its own fresh paused world and a fresh, unedited source copy. That
-demonstration requires tick zero.
+```json
+"previous_outcomes": [
+    {"action": "manufacture", "index": 0, "reason": null, "status": "applied"}
+]
+```
 
-## Run continuously, pause and restart
+`targets` lists a new unit, which is also in the base's camera view:
 
-Let the server schedule ticks independently:
+```json
+{"entity_id": 4, "position": {"x": 1, "y": 8}, "software": null}
+```
+
+It is entity 4 because the deposit, which you have not seen, is entity 3.
+Its position depends on which cells next to the base were free, so yours
+may differ.
+
+## Give the new unit a controller
+
+`"software": null` means entity 4 has no controller, so it does nothing.
+It also has an empty battery, because units are built that way.
+
+`patrol.py` in your directory is a controller for this situation. It asks
+the base to charge its unit until the battery is full, then walks the unit
+around the cells next to the base. It needs to be told where the base is,
+and you tell it by supplying its starting memory in a file:
+
+```bash
+echo '{"home": {"x": 1, "y": 7}}' > patrol-memory.json
+.venv/bin/axium software publish patrol.py \
+  --identity tutorial-patrol --version 1 --memory-schema tutorial-patrol-v1
+.venv/bin/axium deployments install 4 \
+  --identity tutorial-patrol --version 1 \
+  --memory-mode reset --memory-file patrol-memory.json
+```
+
+`install` is for an entity with no controller; `replace` is for one that
+has a controller already. `--memory-file` sets the memory the controller
+starts with, and the position in it is your base's, from `observe`.
+
+Now step a few times, running `targets` after each step to follow
+entity 4:
+
+```bash
+.venv/bin/axium ops step
+.venv/bin/axium targets
+```
+
+For the first few ticks the unit stays where it is while it charges. Then
+its position starts to change from tick to tick. You will also see
+entity 2 come and go as it keeps gathering.
+
+## Let the world run
+
+So far the clock has only moved when you stepped it. Resume the world and
+the server ticks it every five seconds without you:
 
 ```bash
 .venv/bin/axium ops resume
 ```
 
-Wait at least five seconds, then:
+Wait about fifteen seconds, then:
 
 ```bash
 .venv/bin/axium ops status
 .venv/bin/axium ops pause
-.venv/bin/axium ops status
 ```
 
-The committed tick has advanced. Pause waits for an active tick's boundary;
-after it returns, repeated status requests keep the same tick. Closing the
-client terminal would not pause a running world.
+`committed_tick` in the first reply has gone up by two or three. The
+second reply shows `"state": "paused"`, and the tick count now stays put
+until you step or resume. `ops step` only works while the world is paused.
 
-Record the paused tick. In **Terminal A**, press Ctrl-C and wait for the
-server to finish shutting down. Restart it with the same command, without
-running `init` again:
+A running world does not need the client, or Terminal B, at all. It does
+need the server: when the server is stopped, the world stops with it and
+picks up where it left off when the server starts again.
+
+## Stop and restart the server
+
+Pause the world as above, then in **Terminal A** press Ctrl-C and wait for
+`Finished server process`. Start the server again with the same command as
+before. Do not run `init` again:
 
 ```bash
-uv run --no-sync python -m axium_server serve \
-  --data-dir "$AXIUM_TUTORIAL/world" --host 127.0.0.1 --port 8000
+uv run --no-sync axium-server serve --data-dir "$AXIUM_TUTORIAL/world"
 ```
 
-In **Terminal B**, request `ops status`, `software list` and
-`deployments list` again. The same paused tick, catalog and receipts remain;
-downtime added no ticks. The durable session also retains controller
-memories, which the player API does not reveal. Resume when you want the
-world to run again. If you open a new client terminal, repeat its directory,
-`AXIUM_URL` and `AXIUM_TOKEN_FILE` setup before using `.venv/bin/axium`.
+In **Terminal B**:
 
-Stopping the process preserves the civilization. Deleting `world/` deletes
-its database, memories, credential and artifacts. Preserve the original
-server implementation and environment as well: changing versions is not
-an automatic world upgrade. Read [retaining a world](SERVER.md#retaining-a-world)
-and [persistence](PERSISTENCE.md) before moving data, changing the server
-or planning backups. [Player workflow](PLAYER.md), the
-[client reference](../packages/client/README.md) and
-[controller contract](CONTROLLERS.md) cover the next steps in detail.
+```bash
+.venv/bin/axium ops status
+.venv/bin/axium targets
+```
+
+The world is paused at the tick where you left it, and your controllers
+are still deployed. If `state` is `initializing`, ask again in a second.
+Everything about the world is kept in `world/`. No ticks happen while the
+server is down.
+
+Two things will stop a world from starting again, so avoid both for a
+world you care about:
+
+- Changing the code in `server/`, for example with `git pull`. A world
+  only runs on the exact copy of Axium that created it.
+- Moving or renaming `server/` or `world/`.
+
+[Retaining a world](SERVER.md#retaining-a-world) explains why, and
+[Install and run a world](SERVER.md) covers running a server for longer
+than a tutorial.
+
+## If something goes wrong
+
+| You see | Cause | Fix |
+| --- | --- | --- |
+| `error: Failed to spawn` in Terminal A | You are not in `server/`, or `uv sync` did not finish | `cd "$AXIUM_TUTORIAL/server"` and run the `uv sync` command again |
+| `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Check Terminal A; check `echo $AXIUM_URL` |
+| `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set in this terminal, or names another world's token | Run the two `export` lines again |
+| `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that does not exist or cannot be read | Check the path in the `export` line |
+| `"error": "world_unavailable"` | The server is still starting | Wait a second and repeat the command |
+| `"error": "invalid_artifact"` when publishing | The file is not valid Python | Run `.venv/bin/python -m py_compile yourfile.py` to see the syntax error |
+| `axium: error: unrecognized arguments: --url` | `--url` and `--token-file` go before the command name | `axium --url ... observe` |
+
+The server does not tell you why a deployed controller is misbehaving.
+[Debugging](WRITING_CONTROLLERS.md#debugging) explains what you can do
+about that.
+
+## Start over
+
+To throw this world away and begin the tutorial again with a fresh one,
+keeping the installed server:
+
+1. In Terminal A, press Ctrl-C to stop the server.
+2. Delete the world and your workspace. **This permanently deletes the
+   world and any edits you made in `civilization/`**, so copy out anything
+   you want to keep first:
+
+   ```bash
+   rm -rf "$AXIUM_TUTORIAL/world" "$AXIUM_TUTORIAL/civilization"
+   ```
+
+3. In Terminal A, run the `init` and `serve` commands again.
+4. In Terminal B, repeat everything from
+   [Terminal B: set up your workspace](#terminal-b-set-up-your-workspace),
+   starting with the `cp -R` line.
+
+## Clean up
+
+Everything this tutorial created is inside `$HOME/axium-first-world`. To
+remove all of it, stop the server and run:
+
+```bash
+rm -rf "$HOME/axium-first-world"
+```
+
+uv and the Python 3.12 it installed are separate and stay on your machine.
+
+## Where to go next
+
+- [Write your own controller](WRITING_CONTROLLERS.md) starts from an empty
+  file, and shows how to test a controller before you deploy it.
+- [Your starter world](STARTER_WORLD.md) has the map and the numbers you
+  need to plan with.
+- [Player commands and API](PLAYER.md) is the reference for everything the
+  `axium` client can do.

@@ -31,6 +31,7 @@ starter world.
 - You cannot yet read a deployed controller's error output. If a
   controller crashes or takes longer than a second, its unit does nothing
   that tick and you have to work out why by testing the program yourself.
+  [Debugging](WRITING_CONTROLLERS.md#debugging) shows how.
 - You can see the present but not the past. There is no history of what
   your base observed on earlier ticks.
 - The starter world is finite. Once the deposit is empty there is nothing
