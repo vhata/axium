@@ -40,6 +40,7 @@ nav = [
     { "Architecture" = "docs/ARCHITECTURE.md" },
     { "Simulation kernel" = "docs/KERNEL.md" },
     { "Trusted rules" = "docs/RULES.md" },
+    { "Ruleset internals" = "docs/RULESETS.md" },
     { "Runtime internals" = "docs/RUNTIME.md" },
     { "Persistence internals" = "docs/PERSISTENCE.md" },
     { "Quality and review" = "docs/QUALITY.md" },
@@ -59,6 +60,10 @@ nav = [
     { "Documentation hosting" = "docs/records/DOCS_HOSTING.md" },
     { "Server validation record" = "docs/records/SERVER_VALIDATION.md" },
     { "Persistence validation record" = "docs/records/PERSISTENCE_VALIDATION.md" },
+    { "Exploration experiment record" = "docs/records/experiments/EXPLORATION.md" },
+    { "Resource expedition experiment record" = "docs/records/experiments/RESOURCE_EXPEDITION.md" },
+    { "Radio expedition experiment record" = "docs/records/experiments/RADIO_EXPEDITION.md" },
+    { "Combat encounter experiment record" = "docs/records/experiments/COMBAT_ENCOUNTER.md" },
   ] },
 ]
 

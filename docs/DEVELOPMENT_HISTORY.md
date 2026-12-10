@@ -133,8 +133,9 @@ recharges and reports a retained distant discovery; waiting software ends
 with two matter aboard and no delivery or restored contact. The original
 0.7 review recorded 11 energy; independent reruns of the current protocol-5
 example during [PR #12](https://github.com/vhata/axium/pull/12) verify 12
-energy (24 initial, 13 spent, one charged). See [Communications](COMMUNICATIONS.md)
-for the current example result.
+energy (24 initial, 13 spent, one charged). See the
+[radio expedition record](records/experiments/RADIO_EXPEDITION.md) for
+the current example result.
 
 The 0.6 architectural concerns about resource fairness, external power,
 identity privacy, protocol migration and controller memory remain queued.
@@ -169,7 +170,7 @@ matter, and a local base repair spends matter to restore integrity.
 Protocol 5 exposes own conditions and camera-identifiable public hardware
 without enemy private state or detailed damage outcomes.
 
-The [combat encounter](COMBAT.md#executable-encounter) compares three matched
+The [combat encounter](records/experiments/COMBAT_ENCOUNTER.md) compares three matched
 32-tick trials on one fixed map with seed 11. Avoidance preserves hardware;
 incapacitation disables the guard's weapon and locomotion while collecting
 four material without destroying it. Destruction recovers two material

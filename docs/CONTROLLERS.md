@@ -649,7 +649,7 @@ how much integrity one hit removes, and the charge each attack spends.
 ### Additions to camera, nearby and hardware
 
 **In `camera`.** An entity's `services` list can also contain `recovery`,
-which marks wreckage that still holds matter, and `repair`. Its
+which marks wreckage whether or not it still holds matter, and `repair`. Its
 `hardware` list covers the five externally visible components: `camera`,
 `radio`, `structure`, `walking` and `weapon`. This is how a unit in the
 combat example sees another unit:
@@ -724,8 +724,8 @@ here):
 | Action | Arguments | Needs | What it does |
 | --- | --- | --- | --- |
 | `transmit` | `recipient`: entity ID; `payload`: any JSON value | `radio.transmit` | Sends the payload by radio. |
-| `attack` | `target`: ID of an entity in the camera view; `component`: one of `camera`, `radio`, `structure`, `walking`, `weapon` | `combat.attack` | Damages that component. Costs the weapon's `energy_cost` in charge. |
-| `recover` | `target`: ID of wreckage within one step; `amount`: integer of 1 or more | `combat.recover` | Moves `amount` matter from the wreckage into cargo. |
+| `attack` | `target`: ID of an entity in the camera view; `component`: one of `camera`, `radio`, `structure`, `walking`, `weapon` | `combat.attack` | Damages that component. Costs the weapon's `energy_cost` in charge. The attacker's own camera must be working and must show the target. |
+| `recover` | `target`: ID of wreckage within one step; `amount`: integer of 1 or more | `combat.recover`, and cargo, which shows as `resource.deliver` | Moves `amount` matter from the wreckage into cargo. |
 | `repair` | `target`: own ID or the ID of an entity within one step; `component`: as for `attack` | `combat.repair` | Spends 1 matter from the entity's own storage and restores 1 integrity. |
 
 As sent in the captured runs:
