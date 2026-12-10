@@ -1,365 +1,661 @@
-# Upgrade a persistent civilization
+# Upgrade from an older world
 
-Use an explicit offline upgrade to move a supported civilization to a new
-Axium implementation. The source remains recoverable with its original
-installation. The destination starts **paused at the same logical tick**,
-with its software, memories, ownership, receipts and engineering backlog.
+This page moves a [world](CONCEPTS.md#the-world-and-its-clock) created by
+one older build of Axium to the current code. It is for the
+[operator](CONCEPTS.md#the-server-and-the-client), the person who runs the
+server.
 
-This guide is for the trusted operator. Upgrade bundles contain authoritative
-state, private controller memories and the management credential. Store them
-with the same private permissions and backup protection as the world itself;
-never publish them or give them to a player as historical observations.
+It applies only to worlds created by the build at commit `6505202`, which
+stored worlds in an older format. A world created by the current code has
+no upgrade path yet. If you update the checkout that such a world runs
+from, the world will not start, so read
+[Retaining a world](SERVER.md#retaining-a-world) before you change
+anything. To tell the two kinds apart, see
+[Check which kind of world you have](#check-which-kind-of-world-you-have).
 
-## Supported combination
+The upgrade is done with the server stopped. It reads the old world and
+writes a new one in a different directory. The old world is not changed,
+so you can go back to it.
 
-The implemented migration is `schema2-to-epoch1`, using handoff format
-`axium-upgrade-v1`:
+## Names used in the commands
 
-| Source | Target | Required continuity |
-| --- | --- | --- |
-| The schema-2 server implementation in merged commit `6505202`, durable JSON format 1, `combat-v1`, protocol 5 | This implementation's schema-3 server | Identical engine, rules, protocol and controller-runtime source; identical Python implementation, full `sys.version` and interpreter executable bytes |
-
-Eligibility uses source-file fingerprints, not a caller-supplied version label
-or Git branch name. Documentation-only commits with identical package source
-have the same supported identity. The source bridge and target both reject
-unrecognized implementations. See the [compatibility matrix](PERSISTENCE.md#upgrade-compatibility-policy)
-for other kinds of change.
-
-Only managed standalone Python artifacts are supported: the original
-interpreter, `-I -S`, and one managed `.py` file, without additional arguments.
-Every published version and historical deployment must have a consistent
-catalog binding. The migration preserves exact source bytes and private memory;
-it performs no protocol, language, dependency-package or memory conversion.
-No schema-1 import, general schema-3-to-future migration, downgrade or arbitrary
-migration script is provided.
-
-Keep the source and target installations separate. Use the same preserved
-Python runtime and standard-library/dependency environment for both. The
-checks do not prove a hermetic environment: full Python identity and executable
-hashes cannot detect every change to standard-library files or dependencies.
-A different Python build or container base is unsupported even if both report
-Python 3.12. Rebuilding an old image tag does not preserve its original image.
-
-## Before stopping
-
-Locate these values and choose new paths for the handoff and destination:
-
-- The source world's current absolute data directory and the Python executable
-  in its original Axium installation.
-- The target checkout containing `scripts/export_world.py`, and the Python
-  executable in its separately installed target environment.
-- An existing private parent directory with room for the handoff, destination
-  and retained source backup. Handoff and destination directories must not
-  exist, even as empty directories or dangling symlinks.
-
-For example, set the following shell variables to your actual locations:
+The commands on this page use the shell variables below. The values shown
+are placeholders. Replace every one with a real absolute path before you
+run anything.
 
 ```bash
-AXIUM_SOURCE_PYTHON=/srv/axium-original/.venv/bin/python
-AXIUM_SOURCE_WORLD=/srv/civilization
-AXIUM_TARGET_CHECKOUT=/srv/axium-target
-AXIUM_TARGET_PYTHON=/srv/axium-target/.venv/bin/python
-AXIUM_HANDOFF=/srv/upgrades/civilization-handoff
-AXIUM_DESTINATION=/srv/upgrades/civilization-upgraded
+# The checkout that created the old world and still runs it.
+AXIUM_SOURCE_CHECKOUT=/path/to/old-axium
+# The old world's data directory. The older install guide used
+# .local/world inside the checkout.
+AXIUM_SOURCE_WORLD=/path/to/old-axium/.local/world
+# Where the new version of Axium will be cloned. Must not exist yet.
+AXIUM_TARGET_CHECKOUT=/path/to/new-axium
+# Where the backup of the old world goes. Must not exist yet.
+AXIUM_BACKUP=/path/to/axium-upgrade/backup
+# Where the exported copy of the old world goes. Must not exist yet.
+AXIUM_HANDOFF=/path/to/axium-upgrade/handoff
+# The upgraded world's data directory. Must not exist yet.
+AXIUM_NEW_WORLD=/path/to/axium-upgrade/world
 ```
 
-Install the target checkout's environment with the exact source interpreter;
-`setup.sh` passes the Python selection through to uv:
+Save these lines, with your values, in a file such as
+`~/axium-upgrade.env`. Run `source ~/axium-upgrade.env` in every terminal
+you use for the upgrade. The parent directory of each new path must
+already exist; `mkdir -p /path/to/axium-upgrade` creates one.
+
+Choose `AXIUM_NEW_WORLD` and `AXIUM_TARGET_CHECKOUT` with care. The
+upgraded world records both absolute paths. If either directory is moved
+later, the world stops opening until it is moved back.
+
+The backup, the exported copy and the new world all contain the
+[management token](CONCEPTS.md#the-server-and-the-client), every
+controller's private memory and the full state of the world. Keep them as
+private as the world itself.
+
+If the old world runs in Docker, you need `AXIUM_SOURCE_CHECKOUT`,
+`AXIUM_TARGET_CHECKOUT` and `AXIUM_BACKUP` from this list. The
+[Docker section](#upgrade-a-world-that-runs-in-docker) sets two more,
+`AXIUM_SOURCE_IMAGE` and `AXIUM_SOURCE_VOLUME`, with commands that find
+their values.
+
+## Check which kind of world you have
+
+Stop the server first if it is running; stopping does not change the
+world. Then, from any directory, ask the world's database for its format
+number:
 
 ```bash
-(cd "$AXIUM_TARGET_CHECKOUT" && \
-  bash scripts/setup.sh --python "$AXIUM_SOURCE_PYTHON")
+sqlite3 "$AXIUM_SOURCE_WORLD/world.sqlite3" "PRAGMA user_version"
 ```
 
-See [development setup](DEVELOPMENT.md#setup-and-checks) for prerequisites.
-Run this only in the separate target checkout, never over the preserved source
-installation. Absolute interpreter and artifact paths are part of original
-deployment identities; preserve the source at those paths while using it for
-verification or recovery. Container users instead retain the compatible images
-as described below.
-
-## Stop, back up and export with the source
-
-1. Pause the source through its operational API, then stop its server and wait
-   for the process/container to exit. A pause alone does not release ownership.
-2. Back up the **entire stopped data directory or volume**, including SQLite,
-   managed artifacts, initialization metadata, settings, backlog and credential.
-   Use a new backup location. Preserve the original application source or exact
-   image, interpreter, standard library and dependency environment as well.
-   A copied database alone is insufficient. A backup restored elsewhere still
-   needs the original artifact paths when run under the source implementation.
-
-For a local filesystem backup, choose an absent path whose parent exists:
+If you do not have the `sqlite3` command, this does the same thing:
 
 ```bash
-AXIUM_SOURCE_BACKUP=/srv/backups/civilization-before-upgrade
-test ! -e "$AXIUM_SOURCE_BACKUP" && test ! -L "$AXIUM_SOURCE_BACKUP" && \
-  cp -a "$AXIUM_SOURCE_WORLD" "$AXIUM_SOURCE_BACKUP"
+"$AXIUM_SOURCE_CHECKOUT/.venv/bin/python" -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version").fetchone()[0])' \
+  "$AXIUM_SOURCE_WORLD/world.sqlite3"
 ```
 
-3. Run the bridge using the **source Python**, without installing the target
-   packages into the source environment:
+| Output | Meaning |
+| --- | --- |
+| `2` | An older world. This page applies. |
+| `3` | A world in the current format. This page does not apply, and there is nothing to upgrade to yet. Keep running it from the checkout that created it, unchanged. |
+
+For a world in Docker, run the check in
+[step 2 of the Docker section](#2-find-the-old-image-and-volume).
+
+The current server also tells you. Given an older world, its `serve`,
+`inspect` and `validate` commands all stop with:
+
+```text
+axium-server: unsupported SQLite schema version; explicit migration required
+```
+
+Format `2` alone is not enough. The old installation must also still be
+the build that created the world. If nobody has changed the old checkout,
+`git -C "$AXIUM_SOURCE_CHECKOUT" log -1 --format=%h` prints `6505202`.
+The export step makes the real check, and refuses to run from any other
+build.
+
+## What the upgrade keeps
+
+The new world starts [paused](CONCEPTS.md#the-world-and-its-clock) at the
+same tick the old world stopped on. It keeps:
+
+- the whole world: terrain, entities, hardware, matter, energy and radio
+  messages still in transit;
+- every deployed controller and its
+  [memory](CONCEPTS.md#controllers), byte for byte;
+- every published controller version, including ones no longer deployed;
+- the record of past deployments, so a deploy command retried with an
+  operation ID used before the upgrade still returns its original result;
+- the player's backlog notes;
+- the tick interval and the management token.
+
+Nothing is reset. A published name and version still refers to the same
+source, and cannot be reused for different source.
+
+Two things change. Controllers now run from files inside the new data
+directory, using the new checkout's Python. And the new world keeps a
+private copy of the old one under `history/schema2/` in its data
+directory. The server checks that copy every time it starts, so do not
+delete it.
+
+The upgrade does not convert anything else. The new code must have the
+same game rules and controller request format as the old build, and must
+run on exactly the same Python build. `upgrade` checks all of this and
+refuses if it does not hold.
+[Persistence internals](PERSISTENCE.md#migration-boundary-and-continuity)
+explains what is checked and why.
+
+## Upgrade a world that runs from a checkout
+
+Follow these steps if the old server runs directly on your machine. If it
+runs under Docker Compose, skip to
+[Upgrade a world that runs in Docker](#upgrade-a-world-that-runs-in-docker).
+
+Do not move, update or edit the old checkout or the old world at any
+point. The export needs both exactly where they were.
+
+### 1. Install the new version
+
+You need Git and uv, as for [installing a server](SERVER.md). Clone the
+new version into its own directory and install it with the same Python
+interpreter the old installation uses:
 
 ```bash
-"$AXIUM_SOURCE_PYTHON" -I "$AXIUM_TARGET_CHECKOUT/scripts/export_world.py" \
+git clone https://github.com/vhata/axium.git "$AXIUM_TARGET_CHECKOUT"
+cd "$AXIUM_TARGET_CHECKOUT"
+uv sync --locked --all-packages \
+  --python "$AXIUM_SOURCE_CHECKOUT/.venv/bin/python"
+```
+
+`uv sync` creates `.venv` in the new checkout and installs Axium into it.
+It finishes by listing the installed packages. The `--python` option
+matters: the upgrade refuses to run unless both installations use the
+same Python build, and without the option uv may pick a newer 3.12
+release than the old installation has.
+
+Use the `main` branch as cloned. If step 5 refuses with `upgrade target
+gameplay, protocol and runtime sources mismatch`, the game rules on
+`main` have changed since this page was written. In that case run
+`git checkout 60dc2dd` in the new checkout, the commit this procedure was
+last run against, and repeat the `uv sync` command.
+
+### 2. Pause and stop the old server
+
+If the old server is already stopped, go to step 3.
+
+The old server occupies its own terminal. In the terminal you used for
+step 1, pause the old world so that no tick is in progress when it
+stops:
+
+```bash
+cd "$AXIUM_SOURCE_CHECKOUT"
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$AXIUM_SOURCE_WORLD/management.token"
+.venv/bin/axium ops pause
+```
+
+Change the port in `AXIUM_URL` if the old server uses another one. The
+command prints the server's status. Note the tick:
+
+```json
+{"committed_tick": 9, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
+```
+
+Then go to the terminal where the old server is running and press
+Ctrl-C. Wait for it to print `Finished server process` and return to the
+shell prompt. Pausing alone is not enough: while the server process is
+alive it holds the world, and the export will refuse to run.
+
+### 3. Back up the old world
+
+This copies the whole stopped data directory. Run it from any directory:
+
+```bash
+if [ -e "$AXIUM_BACKUP" ]; then
+  echo "backup path already exists; choose another"
+else
+  cp -a "$AXIUM_SOURCE_WORLD" "$AXIUM_BACKUP" && echo "backup complete"
+fi
+```
+
+It prints `backup complete`. The backup is only useful together with the
+old checkout and its `.venv`, so keep those too. A copy of
+`world.sqlite3` alone is not a backup.
+
+To restore the backup later, stop every server, move the damaged
+directory out of the way and copy the backup to the original path:
+`cp -a "$AXIUM_BACKUP" "$AXIUM_SOURCE_WORLD"`. The old world only runs at
+its original path.
+
+### 4. Export the old world
+
+The export script lives in the new checkout but must be run by the old
+installation's Python, because only the old code can read and verify the
+old format. Run it from any directory:
+
+```bash
+"$AXIUM_SOURCE_CHECKOUT/.venv/bin/python" -I \
+  "$AXIUM_TARGET_CHECKOUT/scripts/export_world.py" \
   --data-dir "$AXIUM_SOURCE_WORLD" --output "$AXIUM_HANDOFF"
 ```
 
-The bridge acquires the same exclusive directory lease as the server, verifies
-source recovery under the original implementation without running controllers,
-then holds a SQLite writer reservation while exporting. It checks the full
-managed catalog, historical pins and receipts, ownership provenance, backlog,
-credential and settings. SQLite must use the supported DELETE journal mode.
-A competing owner, unsupported source, missing artifact or inconsistent record
-fails explicitly. Do not remove lock files to bypass a refusal.
+It verifies the old world's whole history without running any controller,
+then writes a private copy of it, called the handoff here, to
+`$AXIUM_HANDOFF`. It does not change the old world. On success it prints
+one line:
 
-Success prints only the handoff format, source tick and source revision.
-`handoff.json` is written last, after the copied files are synced. The bundle
-contains `world.sqlite3`, artifacts, initialization metadata and credential,
-plus the versioned complete-session handoff and file hashes. Keep the source
-stopped after export; further source progress would create a separate timeline
-that is absent from this handoff.
-
-## Convert, validate and resume with the target
-
-```bash
-"$AXIUM_TARGET_PYTHON" -I -m axium_server upgrade \
-  --bundle "$AXIUM_HANDOFF" --data-dir "$AXIUM_DESTINATION"
-
-"$AXIUM_TARGET_PYTHON" -I -m axium_server validate \
-  --data-dir "$AXIUM_DESTINATION"
+```json
+{"format": "axium-upgrade-v1", "revision": 10, "tick": 9}
 ```
 
-`upgrade` refuses an existing destination, validates the handoff and retained
-source records, creates the destination, validates it completely, and removes
-its incomplete marker only after syncing. `validate` independently opens the
-complete destination under the target implementation without controller
-execution. Its output is privileged diagnostic evidence; it includes migration
-provenance, the committed tick/revision and state hashes.
+`tick` is the tick you noted in step 2. `revision` counts every saved
+change to the world, ticks and deployments alike. Note both numbers for
+the next step.
 
-Before serving, confirm `paused` is `true`, the tick equals the exported tick,
-and revision equals the source revision plus one. The snapshot hash is
-unchanged. The session hash normally changes because active software commands
-now name destination artifact paths and the target interpreter path. Exact
-memories, gameplay state and previous outcomes remain unchanged. See
-[epoch continuity](PERSISTENCE.md#migration-boundary-and-continuity) for the
-validation contract.
+Leave the old server stopped from here on. Anything the old world does
+after the export is not in the handoff.
+
+### 5. Create and check the new world
+
+These two commands use the new installation. `upgrade` creates
+`$AXIUM_NEW_WORLD` from the handoff. `validate` then opens the new world
+the way the server will and checks all of it again.
 
 ```bash
-"$AXIUM_TARGET_PYTHON" -I -m axium_server serve \
-  --data-dir "$AXIUM_DESTINATION"
+cd "$AXIUM_TARGET_CHECKOUT"
+uv run --no-sync axium-server upgrade \
+  --bundle "$AXIUM_HANDOFF" --data-dir "$AXIUM_NEW_WORLD"
+uv run --no-sync axium-server validate --data-dir "$AXIUM_NEW_WORLD"
 ```
 
-In another terminal, activate the installed client environment and point it at
-this server and its retained credential. Repeat your actual paths here; shell
-variables from the first terminal are not automatically available:
+Each prints the same single long line. With the `provenance` object and
+the hashes shortened here, it looks like this:
+
+```json
+{"committed_tick": 9, "developer_diagnostics": true, "paused": true, "provenance": {"migration": "schema2-to-epoch1", "source": {"revision": 10, "tick": 9, "...": "..."}, "version": 1}, "revision": 11, "session_hash": "cd070684...", "snapshot_hash": "437c89b3..."}
+```
+
+Check three fields:
+
+- `committed_tick` equals the `tick` the export printed.
+- `revision` is the export's `revision` plus one.
+- `paused` is `true`.
+
+The output contains internal state and is for you, not for players.
+
+### 6. Start the new world
+
+Still in `$AXIUM_TARGET_CHECKOUT`, start the server on the new world:
 
 ```bash
-source /srv/axium-target/.venv/bin/activate
+uv run --no-sync axium-server serve --data-dir "$AXIUM_NEW_WORLD"
+```
+
+It prints `Uvicorn running on http://127.0.0.1:8000` and keeps running.
+Add `--port` with another number if 8000 is taken.
+
+In another terminal, load the variables, point the client at the new
+world and look before you resume:
+
+```bash
+source ~/axium-upgrade.env
+cd "$AXIUM_TARGET_CHECKOUT"
 export AXIUM_URL=http://127.0.0.1:8000
-export AXIUM_TOKEN_FILE=/srv/upgrades/civilization-upgraded/management.token
-axium ops status
-axium observe
-axium targets
-axium deployments list
-axium backlog list
-axium ops resume
+export AXIUM_TOKEN_FILE="$AXIUM_NEW_WORLD/management.token"
+.venv/bin/axium ops status
+.venv/bin/axium deployments list
+.venv/bin/axium backlog list
 ```
 
-The destination retains the source interval and credential. Resume schedules
-ordinary execution one interval later, with no downtime catch-up. Upgrade
-copies the credential deliberately; rotate it afterward only as an explicit
-operator action using the [credential procedure](PLAYER.md#changing-the-management-token),
-and update clients. Rotating the active token does not erase the private
-historical copy in the retained handoff.
+`ops status` shows the world paused at the tick you noted:
 
-## Containers and retained images
+```json
+{"committed_tick": 9, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
+```
 
-Stop the existing Compose service with `docker compose stop`; wait for it to
-exit. Preserve its exact source image ID and back up its complete source volume
-while stopped. Keep the original volume mounted at its original path when
-exporting; the example below assumes the source world is `/data`.
-
-Set `AXIUM_SOURCE_IMAGE` to the retained source image ID, `AXIUM_TARGET_IMAGE`
-to the separately built supported target image ID, and
-`AXIUM_SOURCE_VOLUME` to the existing civilization volume. Set
-`AXIUM_TARGET_CHECKOUT` to the absolute target checkout on the host. Use new
-volume names below; these commands do not replace the source volume. A local
-private backup can retain both the exact image and stopped volume:
+`deployments list` and `backlog list` show the same records the old world
+had. When you are satisfied, start the clock:
 
 ```bash
-# Choose a new directory; mkdir refuses an existing one.
-AXIUM_BACKUP_DIR=/private/backups/axium-before-upgrade
-mkdir -m 700 "$AXIUM_BACKUP_DIR" && (
- umask 077; set -e -o noclobber
- docker image save "$AXIUM_SOURCE_IMAGE" > "$AXIUM_BACKUP_DIR/source-image.tar"
- docker run --rm --network none \
-   --mount "type=volume,src=$AXIUM_SOURCE_VOLUME,dst=/data,readonly" \
-   --entrypoint tar "$AXIUM_SOURCE_IMAGE" -C /data -cf - . \
-   > "$AXIUM_BACKUP_DIR/source-volume.tar")
+.venv/bin/axium ops resume
 ```
 
-Check both commands succeeded and retain the backup with the source image ID
-and original mount path. Then export and convert:
+The status now shows `"state": "running"`, and the first new tick happens
+one interval later. The world does not try to catch up on the time it was
+stopped.
+
+The token is the same one the old world used, so a player's client needs
+only the new `AXIUM_TOKEN_FILE` path, or no change at all if it reads the
+token from its own copy. To replace the token, follow
+[Change the management token](SERVER.md#change-the-management-token).
+
+## Upgrade a world that runs in Docker
+
+Follow these steps if the old world was started with `docker compose`
+from the old checkout. They use the old image to export and a new image
+to upgrade, and leave the old volume as it was. You do not need Python or
+uv on the host.
+
+The commands create these Docker objects. Check that the names are free,
+or change them everywhere they appear:
+
+| Name | What it is |
+| --- | --- |
+| `axium-upgraded:local` | The new image. |
+| `axium-upgrade-handoff` | A volume that holds the exported copy of the old world. |
+| `axium-upgraded-world` | The volume that holds the new world. |
+| `axium-upgraded` | The container that serves the new world. |
+
+### 1. Pause and stop the old server
+
+Run these from the old checkout. If the service is already stopped, run
+only the last command.
+
+```bash
+cd "$AXIUM_SOURCE_CHECKOUT"
+docker compose exec -e AXIUM_TOKEN_FILE=/data/management.token \
+  axium axium ops pause
+docker compose stop
+docker compose ps -a
+```
+
+`ops pause` prints the server's status with `"state": "paused"`; note its
+`committed_tick`. After `docker compose stop`, the last command lists the
+`axium` container as `Exited (143)`, which is how a clean shutdown
+appears for this image. Do not run `docker compose down`: the next step
+finds the image through the stopped container.
+
+### 2. Find the old image and volume
+
+Still in the old checkout:
+
+```bash
+docker compose images
+AXIUM_SOURCE_IMAGE=$(docker inspect --format '{{.Image}}' \
+  "$(docker compose ps -aq axium)")
+echo "$AXIUM_SOURCE_IMAGE"
+docker volume ls --filter name=_civilization
+```
+
+`docker compose images` shows which image the old container was created
+from, with a shortened ID. The next two commands store and print that
+image's full ID, which is `sha256:` followed by 64 hexadecimal
+characters. The upgrade uses the ID, not the `axium:local` tag, because a
+later build can move a tag to another image.
+
+The last command lists volumes whose names contain `_civilization`.
+Compose named the old world's volume `<project>_civilization`, where the
+project is the name of the old checkout's directory unless you set
+another. Set the variable to that name:
+
+```bash
+AXIUM_SOURCE_VOLUME=old-axium_civilization
+```
+
+Add both variables to `~/axium-upgrade.env`, with the image ID written
+out, so that other terminals have them.
+
+Now check the world's format. This reads the database through a
+read-only mount:
+
+```bash
+docker run --rm --network none \
+  --mount "type=volume,src=$AXIUM_SOURCE_VOLUME,dst=/data,readonly" \
+  --entrypoint python "$AXIUM_SOURCE_IMAGE" -c 'import sqlite3
+print(sqlite3.connect("file:/data/world.sqlite3?mode=ro", uri=True)
+      .execute("PRAGMA user_version").fetchone()[0])'
+```
+
+It must print `2`. If it prints `3`, stop here: see
+[Check which kind of world you have](#check-which-kind-of-world-you-have).
+
+### 3. Build the new image
+
+Clone the new version and build an image from it under a new tag:
+
+```bash
+git clone https://github.com/vhata/axium.git "$AXIUM_TARGET_CHECKOUT"
+cd "$AXIUM_TARGET_CHECKOUT"
+docker build --tag axium-upgraded:local .
+```
+
+The build ends with a line naming `axium-upgraded:local`. Do not run
+`docker compose build` in the new checkout. Its Compose file tags the
+result `axium:local`, the same tag the old Compose project uses, and the
+old project would then start the new code against the old volume.
+
+Both images must contain exactly the same Python build. They are built on
+the same pinned base image, so this holds if Docker still has the base
+image it used for the old build. If it has been removed and has changed
+upstream since, step 6 refuses with a message naming the Python runtime
+or executable.
+
+If step 6 instead refuses with `upgrade target gameplay, protocol and
+runtime sources mismatch`, run `git checkout 60dc2dd` in the new
+checkout, the commit this procedure was last run against, and build
+again.
+
+### 4. Back up the old image and volume
+
+This writes two archive files into a new private directory on the host.
+Run it from any directory:
+
+```bash
+mkdir -m 700 "$AXIUM_BACKUP" && (
+  set -e
+  umask 077
+  docker image save "$AXIUM_SOURCE_IMAGE" > "$AXIUM_BACKUP/source-image.tar"
+  docker run --rm --network none \
+    --mount "type=volume,src=$AXIUM_SOURCE_VOLUME,dst=/data,readonly" \
+    --entrypoint tar "$AXIUM_SOURCE_IMAGE" -C /data -cf - . \
+    > "$AXIUM_BACKUP/source-volume.tar"
+  ls -l "$AXIUM_BACKUP")
+```
+
+`mkdir` fails if the directory already exists, and nothing else runs.
+The other commands stop at the first one that fails. On success the
+listing shows `source-image.tar` and `source-volume.tar`,
+both larger than zero bytes. Keep the two files together; the volume is
+only usable with that image.
+
+To restore later, load the image with
+`docker image load < "$AXIUM_BACKUP/source-image.tar"`, then unpack the
+volume archive into a new, empty volume:
+
+```bash
+docker volume create axium-restored
+docker run --rm -i --network none \
+  --mount type=volume,src=axium-restored,dst=/data \
+  --entrypoint tar "$AXIUM_SOURCE_IMAGE" -C /data -xf - \
+  < "$AXIUM_BACKUP/source-volume.tar"
+```
+
+A restored volume must be mounted at `/data`, as the original was.
+
+### 5. Export the old world
+
+Create the two new volumes, then give the handoff volume the right owner:
 
 ```bash
 docker volume create axium-upgrade-handoff
-docker volume create axium-upgrade-destination
-
-# Initialize ownership of the empty transfer volume from the image's /data.
+docker volume create axium-upgraded-world
 docker run --rm --network none \
   --mount type=volume,src=axium-upgrade-handoff,dst=/data \
   --entrypoint /app/.venv/bin/python "$AXIUM_SOURCE_IMAGE" \
   -I -c 'import os; assert os.access("/data", os.W_OK)'
+```
 
-docker run --rm --network none \
+The last command prints nothing. It is there because a new Docker volume
+belongs to root, and the Axium image runs as an unprivileged user that
+could not write to it. The first time an empty volume is mounted at
+`/data`, Docker copies the ownership of the image's `/data` directory
+onto it, which makes it writable. The Python line only confirms that.
+
+Now run the export. The script is sent to the old image's Python on
+standard input, so the new checkout does not have to be shared with
+Docker:
+
+```bash
+docker run --rm -i --network none \
   --mount "type=volume,src=$AXIUM_SOURCE_VOLUME,dst=/data" \
   --mount type=volume,src=axium-upgrade-handoff,dst=/transfer \
-  --mount "type=bind,src=$AXIUM_TARGET_CHECKOUT,dst=/bridge,readonly" \
   --entrypoint /app/.venv/bin/python "$AXIUM_SOURCE_IMAGE" \
-  -I /bridge/scripts/export_world.py --data-dir /data --output /transfer/bundle
+  -I - --data-dir /data --output /transfer/bundle \
+  < "$AXIUM_TARGET_CHECKOUT/scripts/export_world.py"
+```
 
+The old volume is mounted at `/data`, where it has always been. The
+export verifies the old world's history without running any controller
+and does not change it. It prints one line:
+
+```json
+{"format": "axium-upgrade-v1", "revision": 6, "tick": 6}
+```
+
+`tick` is the tick you noted in step 1. `revision` counts every saved
+change to the world. Note both.
+
+### 6. Create and check the new world
+
+`upgrade` builds the new world from the handoff, which it mounts
+read-only. `validate` opens the new world the way the server will and
+checks all of it again.
+
+```bash
 docker run --rm --network none \
   --mount type=volume,src=axium-upgrade-handoff,dst=/handoff,readonly \
-  --mount type=volume,src=axium-upgrade-destination,dst=/data \
-  "$AXIUM_TARGET_IMAGE" upgrade --bundle /handoff/bundle --data-dir /data/world
+  --mount type=volume,src=axium-upgraded-world,dst=/data \
+  axium-upgraded:local upgrade --bundle /handoff/bundle --data-dir /data/world
 
 docker run --rm --network none \
-  --mount type=volume,src=axium-upgrade-destination,dst=/data \
-  "$AXIUM_TARGET_IMAGE" validate --data-dir /data/world
+  --mount type=volume,src=axium-upgraded-world,dst=/data \
+  axium-upgraded:local validate --data-dir /data/world
+```
 
+The new world is the `world` directory inside the volume, because
+`upgrade` only writes to a directory that does not exist yet. Both
+commands print the line shown in
+[step 5 of the checkout procedure](#5-create-and-check-the-new-world).
+Check the same three fields: `committed_tick` equals the exported `tick`,
+`revision` is the exported `revision` plus one, and `paused` is `true`.
+
+### 7. Start the new world
+
+This starts a container named `axium-upgraded` that serves the new world
+on port 8000 of the host's loopback address:
+
+```bash
 docker run -d --name axium-upgraded --init --stop-timeout 45 \
   -p 127.0.0.1:8000:8000 \
-  --mount type=volume,src=axium-upgrade-destination,dst=/data \
-  "$AXIUM_TARGET_IMAGE" serve --data-dir /data/world --host 0.0.0.0 --port 8000
+  --mount type=volume,src=axium-upgraded-world,dst=/data \
+  axium-upgraded:local \
+  serve --data-dir /data/world --host 0.0.0.0 --port 8000
 ```
 
-The mounted volume root already exists, so `/data/world` is the new destination
-subdirectory. Keep that path stable for future restarts. The target mounts the
-handoff read-only and runs as the image's non-root user. With the client
-installed in your host shell, save the retained token privately and inspect
-before resuming:
+It prints the new container's ID. Look at the world, then resume it:
 
 ```bash
-mkdir -p .local
-(umask 077; set -o noclobber
+docker exec -e AXIUM_TOKEN_FILE=/data/world/management.token \
+  axium-upgraded axium ops status
+docker exec -e AXIUM_TOKEN_FILE=/data/world/management.token \
+  axium-upgraded axium ops resume
+```
+
+`ops status` shows `"state": "paused"` and the `committed_tick` you
+noted. After `ops resume` the state is `running`, and the first new tick
+happens one interval later.
+
+From now on, manage the server with `docker stop axium-upgraded`,
+`docker start axium-upgraded` and `docker logs --tail 100 axium-upgraded`.
+Always serve the new world with `--data-dir /data/world` from this
+volume.
+
+The token is the same one the old world used, so a client on the host
+that already has a copy keeps working. To make a fresh copy, run this
+from the directory where you keep it:
+
+```bash
+(umask 077
  docker exec axium-upgraded cat /data/world/management.token \
-   > .local/upgraded-management.token)
-export AXIUM_URL=http://127.0.0.1:8000
-export AXIUM_TOKEN_FILE="$PWD/.local/upgraded-management.token"
-axium ops status
-axium ops resume
+   > upgraded-management.token)
 ```
 
-The token copy refuses an existing file; select a new private filename if
-needed. The named target container has its own lifecycle:
+Leave the old Compose project stopped. Its `docker compose start` and
+`docker compose up` commands still start the old world, not this one.
 
-```bash
-docker stop axium-upgraded
-docker start axium-upgraded
-docker logs --tail 100 axium-upgraded
-```
+### Use Compose for the new world instead
 
-Keep the original source Compose project stopped. Its `docker compose start`
-or `restart` commands still control the preserved source, not this target.
-Keep the source image/volume and handoff after activation; changing the old
-Compose image against the old volume is not this procedure.
+If you prefer Compose to a single named container, skip the `docker run
+-d` command in step 7, or run `docker stop axium-upgraded` and
+`docker rm axium-upgraded` if you already used it. Both cannot run at
+once: they would compete for the same world and port.
 
-### Optional target Compose project
-
-Choose either the named container above or this separate Compose project for
-continued operation. Export, import and offline validation are the same. If
-choosing Compose initially, skip the manual `docker run -d` serve command.
-If switching after that command, first run `docker stop axium-upgraded` and
-wait for it to exit. Running both would contend for the same world lease and
-listener port.
-
-Save this file as `compose.upgraded.yaml` in an operator directory:
+Make a new, empty directory outside both checkouts and save this file in
+it as `compose.yaml`:
 
 ```yaml
 services:
   axium:
-    image: ${AXIUM_TARGET_IMAGE}
+    image: axium-upgraded:local
     command: ["serve", "--data-dir", "/data/world", "--host", "0.0.0.0", "--port", "8000"]
     init: true
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - upgraded:/data
+      - world:/data
     stop_grace_period: 45s
     restart: "no"
 
 volumes:
-  upgraded:
+  world:
     external: true
-    name: axium-upgrade-destination
+    name: axium-upgraded-world
 ```
 
-The external volume is the destination already created and validated above;
-Compose must not initialize a replacement world. Export the retained target
-image ID for Compose interpolation, and use the explicit file and project
-name for every target lifecycle command:
+`external: true` makes Compose use the volume you already filled and
+never create or delete it. From that directory:
 
 ```bash
-export AXIUM_TARGET_IMAGE
-docker compose -f compose.upgraded.yaml -p axium-upgraded up -d
-docker compose -f compose.upgraded.yaml -p axium-upgraded ps
-docker compose -f compose.upgraded.yaml -p axium-upgraded logs --tail 100 axium
-
-# Stop and restart this target while retaining the same volume and paths:
-docker compose -f compose.upgraded.yaml -p axium-upgraded stop
-docker compose -f compose.upgraded.yaml -p axium-upgraded start
+docker compose up -d
+docker compose ps
+docker compose exec -e AXIUM_TOKEN_FILE=/data/world/management.token \
+  axium axium ops status
 ```
 
-For a first Compose start, obtain its token using the target service name:
+`docker compose ps` shows the `axium` service running, and `ops status`
+shows the paused world. Use `docker compose stop` and
+`docker compose start` in this directory from then on.
 
-```bash
-mkdir -p .local
-(umask 077; set -o noclobber
- docker compose -f compose.upgraded.yaml -p axium-upgraded exec -T axium \
-   cat /data/world/management.token > .local/upgraded-compose-management.token)
-export AXIUM_URL=http://127.0.0.1:8000
-export AXIUM_TOKEN_FILE="$PWD/.local/upgraded-compose-management.token"
-axium ops status
-axium ops resume
-```
+## If a step fails
 
-The source's original Compose file and volume remain separate and stopped.
+Nothing on this page changes the old world, so a failed step can be
+repeated. `export` and `upgrade` refuse to write into a path that exists,
+so repeat them with a new `AXIUM_HANDOFF` or `AXIUM_NEW_WORLD`.
 
-
-## Failures and returning to the source
-
-| Boundary or diagnostic | Result and operator action |
+| Message | What it means and what to do |
 | --- | --- |
-| Source verification or ownership refusal | Source committed state remains unchanged. Stop its owner or repair the actual compatibility/artifact problem; never bypass verification. |
-| Export interrupted before a complete handoff | Treat the output as incomplete. Preserve it for inspection and export to another new path. A missing, truncated or mismatched handoff is rejected. |
-| Unsupported path, runtime or malformed bundle | Target refuses conversion. Preserve the source and use its original implementation; no best-effort conversion is attempted. |
-| Failure after destination reservation, before activation | `.upgrade-incomplete` blocks ordinary Store recovery, validation and serving. Retain the directory for inspection and retry into a different new directory. Do not delete the marker to activate it. |
-| Lost result or process death after activation | The destination may already be valid and paused. Run target `validate` before deciding what to do; repeating `upgrade` cannot overwrite it. |
-| Failure during later gameplay | Follow ordinary [server recovery](SERVER.md#lifecycle-and-scheduler-policy) with the target implementation. |
+| `world already has a process owner` | A server still has that world open. Stop it and wait for the process or container to exit. Do not delete `.owner.lock`. |
+| `axium-export: unsupported source implementation; use the preserved 6505202 runtime` | The export was not run by the build that created the world. Use the old installation's Python, and check that the old checkout has not been updated. |
+| `axium-export: [Errno 17] File exists` or `axium-server: [Errno 17] File exists` | The output path exists, perhaps from an earlier attempt. Keep it for inspection and choose a new path. |
+| `axium-export:` followed by another message | The old world failed its own verification, for example because a published controller file is missing or changed. Nothing was written. Restore the missing piece or the backup, then export again. |
+| `upgrade Python runtime (interpreter upgrades unsupported) mismatch` or `upgrade exact Python executable mismatch` | The new installation's Python differs from the old one's. Reinstall the new checkout with the `--python` option in step 1. |
+| `upgrade target gameplay, protocol and runtime sources mismatch` | The new checkout's rules differ from the old build's. Use the commit named in step 1. |
+| `incomplete migration destination; activation is forbidden` | An earlier `upgrade` stopped part-way and left `.upgrade-incomplete` in the new directory. Do not delete that file. Run `upgrade` again into a new directory. |
+| Another message that starts with `upgrade` | The handoff does not pass its checks, usually because a file in it is missing or changed. Export again to a new path. |
 
-Returning to the preserved source is an operator choice: stop the destination,
-then recover and serve the untouched source with its original implementation,
-paths and credentials. Any gameplay committed only in the destination is absent
-from the source. No downgrade or merge of subsequent progress is implemented.
-Do not run both as if they were one authoritative civilization.
+If `upgrade` was interrupted and you cannot tell whether it finished, run
+`validate` on the new directory. If it prints the status line, the
+upgrade finished and the world is ready.
 
-## What historical verification establishes
+Once the new world is running, problems are handled as for any other
+world. See [Install and run a world](SERVER.md).
 
-1. **Source verification:** the original implementation replays its own committed
-   accepted actions, verifies continuation and exports the verified session.
-   Controller software is never executed to reconstruct that session.
-2. **Migration verification:** the target verifies the handoff, original archive
-   hash chains, state/metadata continuity, supported identities and exact
-   conversion. It retains the bundle under `history/schema2/` and binds its
-   hashes into the new origin. This checks evidence; it does not execute the
-   old rules transition or independently repeat old gameplay replay.
-3. **Target verification:** target recovery replays only the new segment, from
-   the migrated origin, using the target implementation.
+## Going back to the old world
 
-Keep the original runtime/image and original data for a future source replay.
-The destination's archive preserves records and original absolute paths; it is
-not an automatically runnable historical installation. There is no historical
-runtime download/launcher, cross-version action replay or player-facing
-historical investigation here. Corruption checks do not authenticate a bundle
-against a malicious administrator who can rewrite records and hashes.
+The old world is still where it was. To return to it, stop the new
+server, then start the old one exactly as you used to: the same checkout
+or image, the same data directory or volume, the same token.
+
+Anything that happened in the new world after the upgrade exists only
+there. The two worlds cannot be merged, and there is no way to move a
+new-format world back to the old format. Run one or the other, never
+both as the same civilization.
+
+## After the upgrade
+
+- Keep the old checkout or image, the old world and the backup for as
+  long as you might want to go back.
+- The handoff is no longer needed once `validate` has passed, because the
+  new world holds its own copy. It contains the token, so delete it or
+  store it privately.
+- The new world is in the current format, and is now tied to the new
+  checkout or image exactly as it is. Do not update either in place. See
+  [Retaining a world](SERVER.md#retaining-a-world).
+
+Next: [Install and run a world](SERVER.md) covers day-to-day operation,
+and [Player commands and API](PLAYER.md) covers what players can do with
+the upgraded world.

@@ -1,348 +1,662 @@
-# Running a persistent world
+# Install and run a world
 
-Increment 0.9c provides one trusted, self-hosted world in one server
-process. FastAPI serves operational controls; a dedicated owner thread
-opens SQLite, recovers the session and advances the existing persistence
-Store. Player presence has no effect on ticking. Authenticated
-[player management](PLAYER.md) supports immutable trusted software, local
-deployment, current home knowledge and an engineering backlog. There is no
-browser UI, arbitrary host command endpoint or untrusted-code service.
+This page is for the person who runs an Axium server. It takes you from
+nothing to a running world, then covers what you need to keep that world
+alive: where its files are, how to stop and start it, how to back it up
+and restore it, and what to do when it will not start.
 
-## First start on macOS or Linux
+An Axium server is one program running one
+[world](CONCEPTS.md#the-world-and-its-clock) on one machine. It keeps the
+world in a directory on disk and advances it one
+[tick](CONCEPTS.md#the-world-and-its-clock) at a time, whether or not
+anyone is connected. Players talk to it with the `axium` command.
 
-Install the Python 3.12 and uv prerequisites in [Development](DEVELOPMENT.md),
-then run from the checkout:
+If you only want to try the game, follow
+[Your first controller](GETTING_STARTED.md) instead. It installs a server
+as its first step and explains less about running one.
 
-```bash
-bash scripts/setup.sh
-uv run --no-sync python -m axium_server init \
-  --data-dir .local/world --scenario starter-v1 --seed 11 --interval 5
-uv run --no-sync python -m axium_server serve --data-dir .local/world
-```
+There are two ways to run the server. Both are covered here, and you only
+need one.
 
-Initialization creates a new durable world and copies its trusted software
-into the data directory. It defaults to **paused**. Serving opens an existing
-world; it never initializes or repairs one. Repeating initialization cannot
-replace the database or an incomplete initialization. Choose a separate
-empty directory for another disposable world; preserve failed files for
-investigation before deliberately removing anything.
+| Way | You need | Choose it if |
+| --- | --- | --- |
+| [Directly on your machine](#install) | Git, uv and Python 3.12 on macOS or Linux | You also want to play from the same machine, or you do not use Docker |
+| [In Docker](#docker-compose) | Docker with the Compose plugin | You would rather not install Python tools, or you want the server kept apart from the rest of the machine |
 
-In another terminal:
+## Three things to know first
 
-```bash
-curl --fail http://127.0.0.1:8000/livez
-curl --fail http://127.0.0.1:8000/readyz
-export AXIUM_TOKEN_FILE="$PWD/.local/world/management.token"
-uv run --no-sync axium ops status
-uv run --no-sync axium ops resume
-uv run --no-sync axium ops pause
-uv run --no-sync axium ops step
-uv run --no-sync axium ops interval 5
-```
+**The server is not a sandbox.** Controllers that players publish run as
+ordinary programs with your user's permissions. Anyone who has the world's
+management token can run code on your machine. Run a server only for people
+you trust, and leave it listening on your own machine only, which is the
+default. [Trust and safety](CONCEPTS.md#trust-and-safety) has the full
+explanation.
 
-Ctrl-C or SIGTERM stops the server gracefully. Start the same `serve`
-command to continue. Keep the data directory at its original absolute path:
-controller argv contains absolute artifact and interpreter paths. The
-application installation and interpreter must remain compatible as described
-under [Retaining a world](#retaining-a-world).
+**A world is tied to the exact copy of Axium that created it.** When the
+server opens a world it checks that its own code and its Python
+interpreter are byte for byte the ones the world was created with. If you
+update Axium, edit its files or switch to another branch, the world will
+not start. Worlds created by this version have no upgrade path yet. So,
+for a world you care about, do not run `git pull` in the server's
+directory. [Retaining a world](#retaining-a-world) lists exactly what has
+to stay the same and how to get back if you change it by accident.
 
-## Operational API
+**There is one management token.** Creating a world writes a secret into a
+file called `management.token`. Every command that reads or changes the
+world needs it, for operator and player alike. There are no separate user
+accounts.
 
-Except for liveness, readiness and OpenAPI discovery, requests require the
-management Bearer token created during explicit initialization. See
-[access control](PLAYER.md#connecting) for credential handling.
-All mutations require JSON, including `{}` for commands without parameters.
-Unknown body fields, invalid types, nonfinite values and unsupported
-intervals return HTTP 422 with `{"error":"invalid_request"}`. The API schema
-is at `/openapi.json`. No interactive documentation UI is included.
+## Where things live
 
-| Request | Completion and response |
+A direct install has two directories. This page puts both under
+`$HOME/axium`, and the commands use the variable `AXIUM_HOME` for that
+path. You can choose another location, as long as you then leave it alone.
+
+| Path | What it is | Can you delete it |
+| --- | --- | --- |
+| `$AXIUM_HOME/server/` | The program: a copy of the Axium code and, in `.venv/`, the Python packages it needs | Only if you put the same version back at the same path. See [Retaining a world](#retaining-a-world) |
+| `$AXIUM_HOME/world/` | The world. This is the **data directory** | No. Deleting it deletes the world |
+
+Keep the data directory outside the `server/` directory, so that cleaning
+up or replacing the code can never touch the world.
+
+Creating a world puts these files in the data directory:
+
+| File | What it holds |
 | --- | --- |
-| `GET /livez` | HTTP 200, `{"live":true}` while HTTP is responsive, including world failure. |
-| `GET /readyz` | The status object; HTTP 200 for safely running or paused worlds, 503 during initialization, shutdown or failure. |
-| `GET /status` | HTTP 200 with the most recently published operational status. |
-| `POST /pause` `{}` | Wait for any current tick to finish, persist pause and return the paused boundary status. |
-| `POST /resume` `{}` | Verify availability; on paused-to-running resume, persist the preference and schedule one interval later. Already running is unchanged. |
-| `POST /step` `{}` | Only while paused: wait for exactly one committed tick, remain paused, then return that boundary status. |
-| `PUT /interval` `{"seconds":5}` | Persist a changed interval at the serialized command boundary and reset the next running opportunity to now plus that interval. An unchanged value is a no-op. |
+| `world.sqlite3` | The whole world and its history, the server's settings, the list of published controllers and the players' notes. It is an SQLite database |
+| `management.token` | The management token. Readable only by you |
+| `artifacts/` | The controller programs the world runs. It starts with the two example controllers, `gather.py` and `manufacture.py`, and gains one read-only file each time a player publishes a controller |
+| `initialization.json` | A record of how the world was created: the scenario, the seed and the two starting controllers. Nothing reads it after creation; it is there for you |
+| `.owner.lock` | An empty file the server locks while it runs, so that two servers cannot open the same world. Leave it where it is |
 
-The status object has exactly `state`, `committed_tick`, `tick_interval`,
-`tick_in_progress`, `error_code`, `recovery_required` and `ready`. The tick
-and interval may be null before recovery succeeds. `tick_in_progress` does
-not publish a candidate tick: `committed_tick` remains the previous durable
-head until commit succeeds. A response records its command's completion
-boundary; another queued command can subsequently change the world.
+While the server is writing you may also see `world.sqlite3-journal` for a
+moment. The server writes no log files and no process ID file.
 
-Commands are synchronous acknowledgements, serialized in owner queue order.
-The bounded queue rejects excess pending work with HTTP 503.
-Concurrent steps while paused each request one tick. A step ordered after
-resume fails with HTTP 409. Requests rejected during initialization,
-shutdown or failure return HTTP 503. Operational errors have the shape
-`{"error":"stable_code"}`; host exceptions, paths and controller diagnostics
-are logged privately. An accepted command continues if the HTTP client
-disconnects. A timed-out client must inspect status before deciding whether
-to issue another step: repeated requests are distinct commands, without
-idempotency keys or exactly-once network delivery claims. Deployment commands
-use separate durable operation IDs; see [retry semantics](PLAYER.md#receipts-and-retries).
+With Docker the same files live inside a Docker volume, not in a directory
+you can see. [Docker Compose](#docker-compose) explains how to reach them.
 
-Command conflicts use `world_not_paused` (409). Unavailable lifecycle states
-use `world_unavailable` (503), failures during a command use `world_failed`
-(503), and a full queue uses `command_queue_full` (503). Status failures use
-`initialization_required`, `invalid_initialization`, `world_in_use`,
-`software_unavailable`, `stale_owner`, `persistence_failure` or
-`transition_failure`. Inspect trusted process logs for the underlying cause.
+## Install
 
-No route returns world snapshots, journal rows, global entity rosters, controller
-memories, software paths, undelivered messages or developer diagnostics.
-These controls are operator privileges, independent of simulated radio
-connectivity. They do not grant a player remote unit observations or control.
+Skip to [Docker Compose](#docker-compose) if you are using Docker.
 
-## Lifecycle and scheduler policy
+Check that you have the tools:
 
-The explicit states are `initializing`, `running`, `paused`, `stopping`,
-`stopped` and `failed`. Readiness means the recovered world can safely
-advance when requested; paused worlds are ready. Liveness only means the
-process can respond. Initialization and retained-history verification happen
-on the owner thread, so a long recovery does not block liveness.
+| Tool | Check | You should see |
+| --- | --- | --- |
+| Git | `git --version` | Any recent version |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python packages | `uv --version` | `uv 0.12.17` or a later 0.12 release |
+| Python 3.12 | `uv python find 3.12` | A path ending in `python3.12` |
 
-Only that thread opens, uses and closes the Store and operational settings
-connection. HTTP handlers read an immutable status and enqueue commands;
-they never borrow a SQLite connection. All ticks and commands share one
-serialized lifecycle. Player reads, catalog/backlog updates and deployment
-activation use that same queue. After sixteen queued commands, an overdue
-tick receives a turn; a pause at the front and shutdown retain priority.
-Commands stay FIFO and ticks never overlap. The generic engine and logical simulation clock have
-no dependency on HTTP, threads or real time.
+If the last check prints an error, run `uv python install 3.12`. Axium
+needs Python 3.12 exactly; 3.13 will not work.
 
-Scheduling uses a monotonic clock and condition waits. The default interval
-is five seconds, a conservative development setting, not gameplay balance.
-The supported finite interval is 0.01 through 86400 seconds inclusive; the
-bounds prevent unusable timer arithmetic and accidental busy loops. Booleans
-and numeric strings are invalid. An initial running start or paused-to-running resume schedules its
-first tick one interval later. A slow tick runs to completion. Missed slots
-are skipped until the next strictly future cadence slot, with no queued
-catch-up ticks and no overlap. Changing interval resets the deadline at the
-command boundary; it does not interrupt an in-progress tick.
+Open a terminal. This one will end up running the server, so this page
+calls it the **server terminal**.
 
-Pause takes effect after an already executing tick commits or fails.
-On SIGTERM, Uvicorn first stops accepting new connections and drains active
-HTTP requests for up to 30 seconds. Already accepted commands and autonomous
-ticks can still finish during that drain. The ASGI lifespan then asks the
-coordinator to stop: it rejects new and queued work, finishes an admitted tick,
-and closes connections on their owning thread. The coordinator does
-not admit another tick after that stop boundary. To determine the final
-committed tick, wait until the process has exited. Forced termination can interrupt a
-controller, but recovery uses the Store's durable head and never repeats
-already committed world effects. Trusted controller filesystem/network side
-effects remain outside SQLite rollback.
-
-Operational settings live in a versioned `server_settings` table alongside
-the unchanged authoritative persistence tables. Pause and tick interval
-persist independently of wall time. Clean shutdown preserves the running
-or paused preference. A clean restart of a running world schedules from the
-new monotonic time; downtime contributes no simulation ticks.
-
-A durable in-progress marker is committed before invoking a tick or
-activating a deployment, and cleared after success. Deployment changes use
-non-ticking durable revisions; they do not advance the logical clock. If a process dies before clearing it, startup first recovers
-the durable head and persists **paused**, even if that tick committed. This
-conservative interruption policy avoids automatic retry of uncertain work;
-inspect status and logs, then explicitly resume. Ordinary controller crashes
-retain the existing gameplay semantics: old instance memory and no proposals,
-while other controllers and the tick proceed.
-
-Trusted transition, database, artifact and stale-owner failures latch
-`failed`; the scheduler never loops over a failing tick. It closes and reopens
-the Store to establish the durable head before any further execution, retains
-failure status and attempts to persist pause. Repair the actual cause and
-restart using the original data. Startup with unresolved incompatibility or
-corruption stays failed and unready. If even recovery fails, the reported tick
-is null rather than a claim about an uncertain commit. No
-HTTP command resets a failed world or bypasses compatibility checks.
-
-### Owner thread and HTTP boundary
-
-```mermaid
-flowchart TD
-  H[HTTP event loop] -->|Read immutable status| S[Published status]
-  H -->|Enqueue commands| Q[Bounded FIFO queue]
-  Q --> O[Dedicated owner thread]
-  O --> T[Scheduler]
-  T -->|Advance one tick| P[Persistence Store]
-  P -->|Begin transaction and verify head and pins| D[(SQLite)]
-  P -->|Stage inside transaction| X[Shared session transition]
-  X -->|Candidate session| P
-  P -->|Write and commit| D
-  P -->|Committed head| O
-  O --> S
+```bash
+export AXIUM_HOME="$HOME/axium"
+mkdir -p "$AXIUM_HOME"
+git clone https://github.com/vhata/axium.git "$AXIUM_HOME/server"
+cd "$AXIUM_HOME/server"
+uv sync --locked --all-packages --python 3.12
 ```
 
-The Store acquires its writer transaction, checks the durable head and
-verifies artifact pins before invoking the shared session transition.
-Only the owner touches storage and executes controllers. Slow operations
-do not block the HTTP event loop. A missed monotonic deadline is skipped,
-not accumulated as catch-up work. Management traffic gets a bounded burst
-before an overdue tick; a front-of-queue pause and shutdown retain priority.
+The last command creates `.venv/` inside `server/` and installs the server
+and the `axium` client into it. It takes a minute or two the first time
+and uses a little over 100 MB. The `--all-packages` option matters:
+without it uv installs neither the server nor the client.
 
-## Ownership and trust
+Write down which version you installed. You will need it if the code is
+ever changed by accident:
 
-The supported deployment has one process and one world on local storage.
-A lifetime advisory lock guards the canonical data directory; a competing
-owner fails before scheduling. Directory symlinks resolve to the same lease.
-The database must be a normal singly linked file: database symlinks and
-hardlinks are rejected to prevent alternate paths from bypassing ownership.
-The command launcher rejects multi-worker environment settings and starts
-one Uvicorn worker without reload. Store stale-head checks remain an
-additional guard against trusted tools that bypass the server lease. Never
-run an external mutating Store owner alongside the service. Filesystem
-replacement, network filesystems and distributed coordination are unsupported.
-Do not remove or replace a lock file while the service owns it.
+```bash
+git rev-parse HEAD
+```
 
-Only deploy trusted controllers. Subprocess limits and filtered observations
-are not a security sandbox. A random owner-only management token authenticates player access and
-operational mutations/status; health and schema discovery remain public.
-This is intended for a trusted single-player machine; default binding is loopback.
-Do not publish the port to an untrusted network. No cloud infrastructure,
-external database, task queue or paid service is needed.
+## Create a world
 
-## Starter world
+In the server terminal, still in `$AXIUM_HOME/server`:
 
-`starter-v1` uses the existing `combat-v1` registry and protocol 5 with default
-simulation seed 11. Its fixed 15 by 15 terrain has a home clearing and eastward
-corridor. A protected stationary base has a range-two camera, capacity-40
-storage, rate-six charger and fabricator. One worker starts at home with
-walking, range-two camera, capacity-24 charged battery, capacity-four cargo,
-extractor and Structure. A finite 30-matter deposit lies east of home.
+```bash
+uv run --no-sync axium-server init --data-dir "$AXIUM_HOME/world"
+```
 
-The standalone `starter-gather` version 3 and `starter-manufacture` version 3
-deployments use programs bundled byte-for-byte from the existing examples. The gatherer uses legitimate
-home instructions, filtered observations and private map/return-energy
-memory; the base is instructed to manufacture at most one additional unit.
-Initialization copies the packaged scripts to persistent artifacts and records
-scenario, seed and software identities. Store pins verify executable/script
-bytes before continuation. Serving never updates those files from the image.
+`uv run --no-sync` runs a program from `.venv/` without changing what is
+installed there. `init` creates the data directory and everything in it,
+then prints where the database is and stops:
 
-This small scenario demonstrates exploration, extraction, return, charging,
-material delivery and manufacturing. Resources are finite; it is not an
-endless economy or a balanced game. The manufactured unit starts without a deployment and remains idle until
-the player installs software through the local servicing API. There is no
-automatic remote software installation, combat encounter, radio coordination
-or new gameplay policy in this starter.
+```json
+{"database": "/Users/you/axium/world/world.sqlite3", "state": "paused"}
+```
+
+Always give `--data-dir` as a full path, as the command above does. The
+world records that path and expects to stay there.
+
+`init` takes a few options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `--data-dir PATH` | None. Required | Where to create the world |
+| `--interval SECONDS` | `5` | How long the server waits between ticks while the world is running. From `0.01` to `86400`. You can change it later |
+| `--running` | Off | Start ticking as soon as the server starts. Without it the world is created **paused** and waits for a `resume` command |
+| `--seed NUMBER` | `11` | The number that seeds the world's random choices. Two worlds with the same seed and the same controllers play out identically |
+| `--scenario NAME` | `starter-v1` | Which world to create. `starter-v1` is the only one. [Your starter world](STARTER_WORLD.md) describes it |
+
+`init` never overwrites anything. Run against a directory that already
+holds a world, it prints `axium-server: initialization requires a new
+world and artifact directory` and changes nothing. To make a second world,
+give it a different directory.
+
+## Start the server
+
+In the server terminal:
+
+```bash
+uv run --no-sync axium-server serve --data-dir "$AXIUM_HOME/world"
+```
+
+```text
+INFO:     Started server process [18523]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+```
+
+The server keeps this terminal busy until you stop it. Anything it has to
+tell you later, including the reason for a failure, is printed here.
+
+Those four lines mean the web server is up. They do not tell you that the
+world opened. `serve` keeps running even when it cannot open the world, so
+check its status from a second terminal, as the next section shows.
+
+`serve` listens on `127.0.0.1` port `8000`, which only programs on the
+same machine can reach. `--port NUMBER` chooses another port. `--host
+ADDRESS` chooses another address; do not use it to open the server to a
+network you do not trust, because the server has no encryption and its
+token lets the holder run code.
+
+## Control it from a second terminal
+
+Leave the server running and open another terminal. The `axium` client
+was installed alongside the server, so run it from the same directory:
+
+```bash
+export AXIUM_HOME="$HOME/axium"
+cd "$AXIUM_HOME/server"
+export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
+.venv/bin/axium ops status
+```
+
+`AXIUM_TOKEN_FILE` tells the client where the management token is. `ops
+status` asks the server how the world is:
+
+```json
+{"committed_tick": 0, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
+```
+
+The fields that matter day to day:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `paused` or `running` for a healthy world. `failed` means the world could not be opened or hit an error; see [Troubleshooting](#troubleshooting) |
+| `committed_tick` | How many ticks the world has completed and saved |
+| `tick_interval` | Seconds between ticks while running |
+| `ready` | `true` when the world is open and able to tick. A paused world is ready |
+| `error_code` | `null` when all is well. Otherwise a short name for what went wrong |
+| `recovery_required` | `true` when the server needs you to fix something and restart it |
+
+These commands control the clock. Each prints the status afterwards.
+
+| Command | What it does |
+| --- | --- |
+| `.venv/bin/axium ops resume` | Start ticking. The first tick happens one interval later |
+| `.venv/bin/axium ops pause` | Stop ticking, after any tick already under way has finished |
+| `.venv/bin/axium ops step` | Advance exactly one tick. Only works while paused |
+| `.venv/bin/axium ops interval 2` | Change the time between ticks to 2 seconds. The setting is saved with the world |
+
+The server remembers across restarts whether the world was paused or
+running. Time the server spends stopped does not count: it does not run
+extra ticks afterwards to catch up.
+
+If you used a different port, tell the client with
+`export AXIUM_URL=http://127.0.0.1:PORT`.
+
+To let someone play, give them the address and the token file.
+[Player commands and API](PLAYER.md#connecting) describes how a player
+connects, and [Your first controller](GETTING_STARTED.md#terminal-b-set-up-your-workspace)
+shows how to give a player their own copy of the client away from the
+server's directory.
+
+To stop the server, press Ctrl-C in the server terminal. It finishes the
+tick it is on, saves and exits. To start it again, run the same `serve`
+command.
 
 ## Docker Compose
 
-Docker with the Compose plugin is required for these commands. Run them from
-the checkout. The image installs locked Python 3.12 workspace dependencies;
-the service runs as a non-root user with one process and stable paths.
+This section is the Docker route from start to finish. You need Docker
+with the Compose plugin (`docker compose version` prints a version), and
+Git to download Axium. You do not need Python or uv.
+
+Download Axium and build the image. The build takes a few minutes the
+first time and the image is about 300 MB.
 
 ```bash
+export AXIUM_HOME="$HOME/axium"
+mkdir -p "$AXIUM_HOME"
+git clone https://github.com/vhata/axium.git "$AXIUM_HOME/server"
+cd "$AXIUM_HOME/server"
 docker compose build
-docker compose run --rm axium init --data-dir /data \
-  --scenario starter-v1 --seed 11 --interval 5
+```
+
+Run every `docker compose` command on this page from
+`$AXIUM_HOME/server`. Compose finds its settings in the `compose.yaml`
+file there.
+
+Create the world, then start the server in the background:
+
+```bash
+docker compose run --rm axium init --data-dir /data
 docker compose up -d
+```
+
+The first command prints
+`{"database": "/data/world.sqlite3", "state": "paused"}`. `init` takes the
+same [options](#create-a-world) as in a direct install. Keep `--data-dir
+/data`; that is where the container expects the world.
+
+Check that it is up, and look at its output:
+
+```bash
 docker compose ps
-docker compose logs --tail 100 axium
-mkdir -p .local
-(umask 077; docker compose exec -T axium cat /data/management.token > .local/management.token)
-export AXIUM_TOKEN_FILE="$PWD/.local/management.token"
-uv run --no-sync axium ops status
+docker compose logs --tail 20 axium
 ```
 
-Resume with the API command above. The Compose port is bound to
-`127.0.0.1:8000`. A persistent named volume mounted at `/data` holds the
-SQLite database, operational/player settings, credential, backlog and immutable
-deployment artifacts.
-Mutable data is outside the image; application and interpreter paths remain
-stable across container restarts. The health check uses readiness, so an
-operational failure leaves a running but unhealthy container for inspection.
-A paused world is healthy. The shutdown grace period permits the normal
-starter's bounded invocations to complete; larger rosters or slow storage
-may need a longer operator-configured grace period.
+After about half a minute the `STATUS` column of `docker compose ps` reads
+`Up ... (healthy)`. Healthy means the world is open and able to tick. A
+paused world is healthy.
+
+### Where the world is
+
+Inside the container the data directory is `/data`. Docker keeps it in a
+**named volume**, which is storage that Docker manages and that outlives
+the container. Compose names the volume after the directory you ran it
+from, so here it is `server_civilization`. Confirm the name with:
 
 ```bash
-# Stop without deleting civilization data:
+docker volume ls --filter name=civilization
+```
+
+Stopping, restarting or removing the container leaves the volume, and so
+the world, untouched. Only removing the volume deletes the world.
+
+| Command | Effect on the world |
+| --- | --- |
+| `docker compose stop` | Stops the server. The world is kept |
+| `docker compose start` | Starts it again with the same world |
+| `docker compose restart` | Stops and starts it |
+| `docker compose down` | Removes the container. The world is kept, and `docker compose up -d` brings it back |
+| `docker compose down --volumes` | **Deletes the world.** There is no confirmation and no undo |
+
+The server is published on `127.0.0.1:8000` of your machine only.
+
+### Control it
+
+The image contains the `axium` client, so you can run commands inside the
+container without installing anything else:
+
+```bash
+docker compose exec axium axium --token-file /data/management.token ops status
+docker compose exec axium axium --token-file /data/management.token ops resume
+```
+
+The `ops` commands are the ones described under
+[Control it from a second terminal](#control-it-from-a-second-terminal).
+The first `axium` is the name of the container's service and the second is
+the client.
+
+Players run the client on their own side, outside the container, and need
+the token. Copy it out to a file that only you can read:
+
+```bash
+(umask 077; docker compose exec -T axium cat /data/management.token > "$AXIUM_HOME/management.token")
+```
+
+A player then sets `AXIUM_TOKEN_FILE` to that file. The player's source
+files stay on their machine; publishing a controller sends a copy to the
+server, which stores it in the volume.
+
+### Back up and restore the volume
+
+Stop the server first. A copy taken while it is running may be unusable.
+
+```bash
 docker compose stop
-# Start the same containers and data:
+docker compose run --rm -T --entrypoint tar axium -czf - -C /data . > "$AXIUM_HOME/world-backup.tgz"
 docker compose start
-# Gracefully stop and restart against the same volume:
-docker compose restart
-# Remove containers and network, preserving the named volume:
-docker compose down
-# Destructive: remove the civilization's persistent volume too:
-docker compose down --volumes
 ```
 
-Deleting the volume deletes the civilization, memories and pinned scripts.
-Initialization after deletion creates a new world; stopping and restarting
-containers does not. Back up the entire data directory/volume while stopped,
-including artifacts, using a consistent filesystem copy. Preserve the original
-application image as well; a database-only backup is insufficient for future
-controller execution.
+The middle command starts a throwaway container with the volume attached
+and writes the volume's contents to `world-backup.tgz` on your machine.
+The backup contains the management token, so store it somewhere private.
 
-After stopping the service, obtain trusted offline tick and session-hash
-diagnostics with:
+To restore, delete the volume and fill a new one from the backup. This
+replaces the world that is there now.
 
 ```bash
-docker compose run --rm axium inspect --data-dir /data
+docker compose down --volumes
+docker compose run --rm -T --entrypoint tar axium -xzpf - -C /data < "$AXIUM_HOME/world-backup.tgz"
+docker compose up -d
 ```
 
-This refuses to inspect through an active server ownership lease. Use the
-session hash and pinned artifact bytes to compare civilization continuity;
-changing pause or interval settings can legitimately change database file
-bytes. Keep these developer diagnostics separate from player observations.
+Check the result with the status command above: `committed_tick` should
+be the tick the world had when you took the backup.
 
-The supplied image and retained-volume lifecycle were
-[validated on local Colima Linux/arm64](DEVELOPMENT_HISTORY.md#container-lifecycle-verification),
-including non-root ownership, healthy/unhealthy transitions, container
-recreation and unchanged downtime. In that image a handled SIGTERM produces
-exit 143 after `Application shutdown complete.`; that exit code alone does
-not imply a failed graceful shutdown. Retain shutdown logs and verify the
-durable head when investigating an interrupted stop.
+A backup is only usable with the image that created the world. Keep the
+image too:
+
+```bash
+docker image save axium:local -o "$AXIUM_HOME/axium-image.tar"
+```
+
+`docker image load -i "$AXIUM_HOME/axium-image.tar"` puts it back. Running
+`docker compose build` after the code has changed replaces `axium:local`
+with a different image, and the world will not open with it.
+
+### Keep the world in a directory you can see
+
+If you would rather have the world's files in an ordinary directory, add a
+file called `compose.override.yaml` next to `compose.yaml` before you
+create the world:
+
+```yaml
+services:
+  axium:
+    volumes:
+      - /full/path/to/world:/data
+```
+
+Create the directory first. The server in the container runs as user ID
+10001 and not as you. On Linux the directory must be writable by that
+user, for example with `sudo chown 10001:10001 /full/path/to/world`. On
+macOS, Docker's file sharing takes care of ownership. Use a directory on a
+local disk, not a network share.
+
+This arrangement was tried on macOS with Colima. The named volume is the
+better-tested choice.
+
+### Check a stopped world
+
+`docker compose stop`, then:
+
+```bash
+docker compose run --rm axium validate --data-dir /data
+```
+
+[Check a world without starting it](#check-a-world-without-starting-it)
+explains the output.
+
+## Looking after a world
+
+The commands in this section are for a direct install. For Docker, the
+sections above give the equivalents.
+
+### Logs
+
+The server prints to the terminal it was started in and nowhere else. It
+writes no log file, so if you need to keep the output, redirect it
+yourself:
+
+```bash
+uv run --no-sync axium-server serve --data-dir "$AXIUM_HOME/world" 2>&1 | tee -a "$AXIUM_HOME/server.log"
+```
+
+With Docker, `docker compose logs axium` shows the same output.
+
+A healthy server prints almost nothing after it starts. It does not log
+individual requests or ticks. When something goes wrong it prints a short
+message and a Python traceback; the last line of the traceback is usually
+the one to read. Output from players' controllers is not printed.
+
+### Is it healthy
+
+Two addresses answer without a token, for use by monitoring tools:
+
+```bash
+curl http://127.0.0.1:8000/livez
+curl http://127.0.0.1:8000/readyz
+```
+
+`/livez` returns `{"live":true}` whenever the server process can answer,
+even if the world has failed. `/readyz` returns the same status as `ops
+status`, with HTTP 200 when the world is open and HTTP 503 when it is not.
+`/readyz` is the one to watch.
+
+### Back up
+
+Stop the server with Ctrl-C, then copy the whole data directory:
+
+```bash
+mkdir -p "$AXIUM_HOME/backups"
+cp -a "$AXIUM_HOME/world" "$AXIUM_HOME/backups/world-$(date +%Y%m%d)"
+```
+
+Copy the directory as a whole. The database alone is not enough, because
+the world also needs the controller files in `artifacts/`. Three things to
+watch:
+
+- Copy only while the server is stopped.
+- Keep file permissions, as `cp -a` does. The server refuses a token file
+  that other users can read.
+- Do not use a backup tool that saves space with hard links, such as
+  `rsync --link-dest` or `cp -l`, to produce the copy you restore from.
+  The server refuses a database or token file that has a second name.
+
+The backup contains the management token. A backup only opens with the same
+version of Axium, so note the version next to it (`git rev-parse HEAD` in
+`$AXIUM_HOME/server`).
+
+### Restore
+
+Stop the server. Move the current world aside and copy the backup back to
+the same path:
+
+```bash
+mv "$AXIUM_HOME/world" "$AXIUM_HOME/world-broken"
+cp -a "$AXIUM_HOME/backups/world-20261209" "$AXIUM_HOME/world"
+```
+
+Then start the server and check `ops status`. The world resumes from the
+tick it had when the backup was taken; everything after that is gone.
+
+Restore to the original path. A world remembers the full path of its
+controller files. Started from a different directory it either fails with
+`software_unavailable` or, if the original directory still exists, runs
+the controller files from the original.
+
+### Disk space and start-up time
+
+The database keeps the full history of the world and never shrinks. In the
+starter world it grew by about 17 KB per tick in a run of 640 ticks. At
+the default interval of 5 seconds that would be roughly 290 MB a day if
+the growth stays the same, which it may not as a world gets busier. There
+is no command to trim the history. Pause a world you are not using, or
+choose a longer interval.
+
+Each time the server starts it re-reads that history to check it, so
+start-up gets slower as the world ages. A new world was ready in under a
+second on a laptop and the 640-tick world took about four seconds. Until
+the check finishes, `ops status` reports `initializing` and commands
+return `world_unavailable`.
+
+### Check a world without starting it
+
+Two commands examine a stopped world. Both refuse to run while a server
+has the world open.
+
+```bash
+uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
+```
+
+```json
+{"committed_tick": 644, "developer_diagnostics": true, "paused": true, "provenance": null, "revision": 644, "session_hash": "69c16912e506bcbdc17eaa04b2ad4171842be28a54c8e73d28371402bfc5440a", "snapshot_hash": "9e6c890ddb30d5eca4dd74aba71845bc040b8e726e0b6cc5d9a3699436e53c2d"}
+```
+
+`validate` performs every check the server does at start-up: the history,
+the controller files, the settings and the token. If it prints a result
+like this one, the world will open. If something is wrong it prints
+`axium-server:` followed by the reason and exits with status 1. Run it
+after a restore, and before deleting an old copy of anything.
+
+`committed_tick` is the tick the world is at and `paused` is whether it
+will start paused. `session_hash` is a fingerprint of the world's entire
+state: two copies of a world with the same `session_hash` are the same
+world. `provenance` is `null` unless the world came through an
+[upgrade](UPGRADING.md).
+
+`axium-server inspect --data-dir ...` is a quicker, shallower version that
+prints the tick and the fingerprints without checking the controller
+files.
+
+### Change the management token
+
+Do this if the token may have leaked. Stop the server, then:
+
+```bash
+(umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$AXIUM_HOME/world/management.token.new")
+mv "$AXIUM_HOME/world/management.token.new" "$AXIUM_HOME/world/management.token"
+```
+
+Start the server again. It reads the token only at start-up. Commands
+using the old token now get `unauthorized`, so give players the new file.
+Changing the token does not change the world.
+
+You can write the token by hand if you prefer. It must be 32 to 512
+characters, made of letters, digits, `-` and `_`, in a file that only you
+can read.
+
+### If the server was killed
+
+A server that is stopped with Ctrl-C, `kill` or `docker compose stop`
+finishes its current tick first. One that is killed outright, or loses
+power, may be interrupted in the middle of a tick. The world is not
+damaged: the unfinished tick is discarded or completed as a whole. The
+next start prints `Recovered an interrupted tick; world is paused for
+operator resume` and comes up paused whatever it was doing before. Look at
+`ops status`, then `ops resume` when you are satisfied.
 
 ## Retaining a world
 
-Ordinary recovery continues to require the world's exact implementation and
-player-policy fingerprints. Preserve the original image/interpreter, package
-source, artifact bytes and absolute paths. Installing or rebuilding a different
-image against the same volume is not an implicit upgrade.
+A world opens only if all four of these are the same as when it was
+created.
 
-The explicit [civilization upgrade procedure](UPGRADING.md) supports the
-pinned schema-2 implementation from `6505202` to this schema-3 implementation.
-The original runtime verifies the source without controller execution; the
-target creates a separate complete destination, initially paused at the same
-tick. Historical records remain bound to their originating implementation.
-Unsupported versions and incomplete destinations fail explicitly.
+| What | In a direct install | In Docker |
+| --- | --- | --- |
+| The Axium code | The files under `$AXIUM_HOME/server/packages/`. Any change counts, including one made by `git pull`, `git checkout` or an editor | Inside the image |
+| The Python interpreter | The Python 3.12 that uv found or installed. Replacing it with another build changes it | Inside the image |
+| The path of the program | `$AXIUM_HOME/server`. The world records the full path of `.venv/bin/python` inside it | Inside the image |
+| The path of the data directory | `$AXIUM_HOME/world`, as given to `init` | `/data` |
 
-Use the complete offline validator before activating an upgraded world:
+So, for a world you want to keep:
+
+- Do not update, edit or switch branches in `$AXIUM_HOME/server`. To try
+  a newer Axium, clone it into a different directory and give it a
+  different data directory.
+- Do not move or rename `$AXIUM_HOME`, `server/` or the data directory,
+  and do not delete `server/.venv`.
+- With Docker, do not rebuild the image, and keep a saved copy of it.
+
+There is no command yet that carries a world created by this version to a
+newer version of Axium. [Upgrade from an older world](UPGRADING.md) covers
+one older format only.
+
+### Getting back after a change
+
+These changes are reversible. Put things back and the world opens again.
+
+- **The code changed.** Return the checkout to the version you recorded
+  at install time: `git -C "$AXIUM_HOME/server" checkout VERSION`, where
+  `VERSION` is the output of `git rev-parse HEAD` from then. If you made
+  edits, `git -C "$AXIUM_HOME/server" status` lists them.
+- **The program was deleted or `.venv` was removed.** Clone the recorded
+  version into the same path and run the same `uv sync` command. The
+  failure this repairs is `controller executable is missing`.
+- **A directory moved.** Move it back.
+- **The image was rebuilt.** Load the saved image, or check out the
+  recorded version and build again.
+
+### Moving a world to another machine
+
+This is not a supported operation, and it has not been tested between
+machines. It can only work when the new machine has the same operating
+system and processor type, the same Python build, the same Axium version, and both directories at the
+same full paths. If you
+try it, keep the original, and run `validate` on the new machine before
+relying on the copy. With Docker, moving the saved image and a volume
+backup together is the closest equivalent, with the same caution.
+
+## Remove Axium
+
+Removing the two directories removes a direct install completely:
 
 ```bash
-uv run --no-sync python -m axium_server validate --data-dir .local/upgraded-world
+rm -rf "$AXIUM_HOME/world"    # deletes the world
+rm -rf "$AXIUM_HOME/server"   # deletes the program
 ```
 
-Unlike the smaller `inspect` diagnostic, `validate` checks the authoritative
-session, available software, player metadata/settings and retained migration
-evidence. Both refuse an active ownership lease. Keep their diagnostics
-private. The upgrade walkthrough covers new destination paths, Docker volumes,
-backup/runtime retention, credentials and failure handling.
+uv keeps downloaded packages and its own Python in a cache, which
+`uv cache clean` and `uv python uninstall 3.12` remove if nothing else
+uses them.
 
-Earlier databases that lack supported server/player initialization are not
-invented into complete civilizations. No compaction, history truncation, fast
-checkpoint recovery or general migration framework is supplied. Long-lived
-storage growth and broader protocol compatibility remain separate work.
-
-## Executable verification
+For Docker, from `$AXIUM_HOME/server`:
 
 ```bash
-uv run --no-sync python -m examples.server_lifecycle
+docker compose down --volumes   # deletes the world
+docker image rm axium:local
 ```
 
-This developer demonstration runs real server processes and HTTP commands in
-an owned temporary directory. It checks autonomous progression, paused
-stability, exact single-step, resume, shutdown, unchanged downtime and restart
-against the same data. Privileged offline Store inspection compares complete
-session hashes and private memories, then a missing artifact demonstrates
-failure without reset. Those diagnostics are never exposed over HTTP.
-Measurements identify sample duration and workload; they do not establish
-fleet-scale performance or general storage bounds. See
-[Development history](DEVELOPMENT_HISTORY.md#09b--production-session-coordination)
-for the recorded validation and its limits.
+## Troubleshooting
+
+Start with `ops status`, or `curl http://127.0.0.1:8000/readyz` if the
+token is part of the problem. When `state` is `failed`, `error_code` names
+the kind of failure and the server terminal (or `docker compose logs
+axium`) has a message with the detail. A failed world stays failed until
+you fix the cause and restart the server. No command resets it.
+
+| `error_code` | Message in the server's output | Cause | What to do |
+| --- | --- | --- | --- |
+| `initialization_required` | `No such file or directory: '.../.owner.lock'` | The `--data-dir` directory does not exist | Check the path. If there is no world yet, run `init` |
+| `initialization_required` | `No such file or directory: '.../management.token'` | The token file is missing | [Restore](#restore) it from a backup, or [write a new one](#change-the-management-token) |
+| `persistence_failure` | `unable to open database file` | The directory exists but holds no world | Check the path, or run `init` |
+| `persistence_failure` | `implementation identity changed; migration or original installation required` | The Axium code or Python is not what created the world | [Getting back after a change](#getting-back-after-a-change) |
+| `invalid_initialization` | `incompatible player initialization` | The server's own code is not what created the world | The same |
+| `invalid_initialization` | `management token must be a private regular file` | Other users can read `management.token`, or it has a second name | `chmod 600` the file. If it is a hard link, replace it with a plain copy |
+| `invalid_initialization` | `invalid management token` | The token is too short, too long or has other characters in it | [Change the management token](#change-the-management-token) |
+| `invalid_initialization` | `database must be a regular file without aliases` | `world.sqlite3` is a symbolic link or has a hard link | Restore from a plain copy |
+| `software_unavailable` | `controller artifact is missing or unreadable` | The data directory was moved, or a file in `artifacts/` is gone | Move the directory back, or [restore](#restore) |
+| `software_unavailable` | `managed artifact bytes changed` | A file in `artifacts/` was edited | [Restore](#restore) from a backup |
+| `software_unavailable` | `controller executable is missing` | `$AXIUM_HOME/server` or its `.venv` was moved or deleted | [Getting back after a change](#getting-back-after-a-change) |
+| `software_unavailable` | `durable software must use the current Python interpreter` | Python is not the one the world was created with | [Getting back after a change](#getting-back-after-a-change) |
+| `world_in_use` | `world already has a process owner` | Another server, or an `inspect` or `validate`, has this world open | Stop the other process |
+| `stale_owner` | `session head advanced; reopen before continuing` | Something else wrote to the database while the server was running | Stop whatever it was, then restart the server |
+| `transition_failure` | `Permission denied: '.../.owner.lock'` | Your user cannot read or write the data directory | Fix the directory's owner or permissions |
+| `transition_failure` | Any other traceback | An unexpected error | Restart the server. If it repeats, keep the output and [restore](#restore) from a backup |
+
+Other things that go wrong:
+
+| What you see | Cause | What to do |
+| --- | --- | --- |
+| `error: Failed to spawn: axium-server` | `.venv/` does not contain the server | Run `uv sync --locked --all-packages --python 3.12` in `$AXIUM_HOME/server` |
+| `ModuleNotFoundError: No module named 'axium_server'` | The same | The same |
+| `error while attempting to bind on address ... address already in use`, and the server exits | Another program, perhaps another Axium server, is using the port | Stop it, or pass `--port` |
+| `axium-server: WEB_CONCURRENCY must be 1; Axium supports exactly one server process` | Your environment sets `WEB_CONCURRENCY`, `UVICORN_WORKERS` or `UVICORN_RELOAD` | Unset the variable |
+| The client prints `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Start the server, or correct the address |
+| The client prints `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set, or points to a token for a different world | Point it at this world's `management.token` |
+| The client prints `"error": "management_unavailable"` | The server could not read its own token when it started | Look at `/readyz` and the table above |
+| The client prints `"error": "world_unavailable"` | The world is still opening, is shutting down, or has failed | Wait a few seconds and look at `ops status` |
+| `docker compose ps` shows `(unhealthy)` | The server is up but the world has failed | `docker compose logs axium`, then the table above |
+| The server exits with status 143 after printing `Application shutdown complete.` | Nothing. That is how a normal stop by `kill` or `docker compose stop` is reported. Ctrl-C exits with 0 | |
+
+[Server reference](SERVER_REFERENCE.md) has the full list of server
+commands, the HTTP interface and the exact rules for scheduling and
+shutdown.
