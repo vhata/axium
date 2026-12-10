@@ -49,6 +49,42 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Starting point: packages/client/src/axium_client/config.py; transport.py.
   - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
 
+- [TOOLING] `explain-missing-program-path-failure` — **Say why a world fails when its program directory moves.**
+  - Concern: A world records the full path of the `.venv/bin/python` that created it. Moving or deleting the checkout gives `controller executable is missing`, which does not name the path or say that the checkout location matters.
+  - Recommendation: Include the recorded path in the logged failure, and consider recording the interpreter's resolved path instead of the virtual environment's.
+  - Starting point: packages/persistence/src/axium_persistence/identity.py; packages/server/src/axium_server/starter.py.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
+- [TOOLING] `detect-relocated-world-copies` — **Detect a copied world that still runs controller files from its original directory.**
+  - Concern: A copy of a data directory served from a new path opens without error while the original still exists, because controller commands hold the original's absolute artifact paths. The copy then depends on files outside itself, and fails with `software_unavailable` once the original is removed.
+  - Recommendation: Refuse to open a world whose recorded artifact paths are outside its own data directory, with a message that names both paths.
+  - Starting point: packages/server/src/axium_server/player_store.py; packages/persistence/src/axium_persistence/identity.py.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
+- [TOOLING] `report-empty-data-directory-as-uninitialized` — **Report an existing directory with no world as uninitialized.**
+  - Concern: `serve` on a missing directory reports `initialization_required`, but on an existing empty directory it reports `persistence_failure` (`unable to open database file`) and leaves an `.owner.lock` behind.
+  - Recommendation: Check for the database before opening it and report `initialization_required`; do not create the lock file in a directory that holds no world.
+  - Starting point: packages/server/src/axium_server/coordinator.py; ownership.py.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
+- [TOOLING] `pin-container-base-image-digest` — **Pin the container base image by digest.**
+  - Concern: The Dockerfile names `python:3.12.12-slim-bookworm` by tag. A world checks the interpreter's bytes, so an image rebuilt later from the same source can fail to open a world if the tag has been republished.
+  - Recommendation: Pin the base image digest, and document saving the built image as the supported way to keep a world.
+  - Starting point: Dockerfile.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
+- [TOOLING] `avoid-shared-compose-image-tag` — **Stop separate checkouts from overwriting each other's container image.**
+  - Concern: `compose.yaml` sets `image: axium:local`, so `docker compose build` in a second checkout retags the image a running project from the first checkout depends on.
+  - Recommendation: Drop the fixed image name so Compose names the image after the project, or derive the tag from the source revision.
+  - Starting point: compose.yaml; docs/SERVER.md; docs/UPGRADING.md.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
+- [TOOLING] `tidy-upgrade-command-output` — **Make export and upgrade output easier to check.**
+  - Concern: `upgrade` and `validate` print one very long line that includes the full source-file manifest, an existing output path surfaces as a raw `[Errno 17] File exists`, and `history/` is created with default permissions because the 0700 mode applies only to the leaf directory.
+  - Recommendation: Print a short summary with the manifest behind an option, name the path in the refusal, and create `history/` with mode 0700.
+  - Starting point: packages/server/src/axium_server/upgrade.py; scripts/export_world.py.
+  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
+
 - [DOCS] `reconcile-operation-id-length` — **Reconcile the documented operation ID syntax between persistence and the player API.**
   - Concern: docs/PERSISTENCE.md allows operation IDs of 1 to 128 characters including `:`, while the HTTP API accepts only the 1 to 64 character label form. The `initial:` namespace explains the colon but not the length.
   - Recommendation: State both limits and why they differ in the persistence page, or align them.

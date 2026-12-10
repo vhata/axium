@@ -1,377 +1,433 @@
-# Durable sessions and transactional recovery
+# Persistence internals
 
-`axium_persistence` is trusted implementation code. It stores a complete
-single authoritative session in SQLite and resumes its logical clock from
-the last committed tick. Deployment and memory changes can commit at that
-same tick without executing controllers or advancing world time. A separate
-monotonic revision orders both kinds of commit. Server downtime does not
-advance world time. The outer [server](SERVER.md) supplies live scheduling and operational controls.
-Persistence exposes no player query interface.
+This page describes how the `axium_persistence` package stores a world in
+SQLite and brings it back after a restart or a crash. Read it before you
+change the stored format, the recovery checks, the transaction around a
+tick, or the code that upgrades a world. It also explains why almost any
+source change makes existing worlds refuse to open.
+
+It is written for contributors. If you run a server, read
+[Install and run a world](SERVER.md) and
+[Upgrade from an older world](UPGRADING.md) instead.
+
+`axium_persistence` is trusted code. It stores one complete world and
+resumes its clock from the last committed tick, so time does not pass in
+the world while the server is down. It has no player interface. The
+[server](SERVER.md) adds scheduling, pausing and the HTTP API on top.
+
+## Terms used on this page
+
+| Term | Meaning here |
+| --- | --- |
+| Session | Everything needed to run the next tick: the world snapshot, the active controller deployments with their memories, and the previous tick's events. `Session` in `axium_persistence.session`. |
+| Deployment | One controller attached to one entity, with its software label, command line and memory. |
+| Revision | A counter that orders every commit. A tick adds one revision and one tick. A management commit, such as a deployment change, adds one revision and no tick. |
+| Journal | The table with one row per revision, holding what was accepted and what happened. |
+| Checkpoint | A complete stored session at one revision. |
+| Origin | The first checkpoint in a store. Recovery starts from it and replays the journal on top. A new world's origin is revision 0. |
+| Segment | The history in one store: an origin and the journal after it, all written by one version of the code. A store holds exactly one segment. The upgrade code calls a segment an epoch, as in the migration name `schema2-to-epoch1`. |
+| Continuity | A field of the origin checkpoint that carries records inherited from before the origin: artifact pins and operation receipts. |
+| Artifact pin | A record that ties a deployment's software label and command line to the SHA-256 of its interpreter and script. |
+| Operation receipt | The stored result of one management operation, kept so that a retry returns the same answer. |
+| Head | The last committed revision, with its tick and hash. |
+| Handoff | The directory the upgrade export writes: a copy of an old world plus a manifest. |
 
 ## Dependency direction
 
 Persistence depends on engine, rules, protocol and runtime. None of those
-packages imports persistence. SQLite, durable codecs, artifact checks and
-transaction orchestration stay outside the generic kernel. The small
-`axium_persistence.session` module stages the same controller observations,
-invocations and existing rules transition used by the examples. It is the
-shared transition seam, not a second simulation implementation or a
-production server. `examples.controller_grid` preserves its import surface
-for the existing demonstrations.
+packages imports persistence. SQLite, the stored encodings, artifact
+checks and transactions stay outside the generic kernel. The small
+`axium_persistence.session` module stages controller observations,
+invocations and the rules transition for one tick. The examples and the
+store both call it, so there is one implementation of a tick.
 
-The durable format supports the explicitly implemented built-in rules and
-component/action payloads. Unknown components and rules implementations
-are rejected; records cannot name importable Python classes or execute
-arbitrary constructors. No pickle or dynamic plugin loader is used.
+The stored format covers the built-in rules and their component and
+action payloads, and nothing else. `PAYLOADS` and `ARGUMENTS` in
+`codec.py` are closed tables. An unknown component, action or rules
+registry is rejected. Records cannot name Python classes to import, and
+there is no pickle and no plugin loader.
+
+Two consequences for anyone adding a mechanic:
+
+- A new component or action needs an entry in those codec tables, or a
+  world that contains it cannot be saved.
+- Any edit to a `.py` file in engine, rules, protocol, runtime,
+  persistence or server changes a fingerprint that existing worlds check.
+  Those worlds then refuse to open. See
+  [Canonical encoding and compatibility](#canonical-encoding-and-compatibility).
 
 ## Authoritative state and controller continuation
 
-A complete operational checkpoint contains:
+A complete checkpoint contains:
 
-- Logical tick, simulation seed, original ruleset identity and Python RNG
-  continuation, including the cached Gaussian value.
-- Terrain, ordered entity identities, monotonic allocator, installed
-  component payloads and integrity, structural wreckage, and pending and
-  received radio messages.
-- Active controller deployments, software labels and commands, independent
-  canonical JSON memories, and previous authoritative events needed for
-  the next filtered own-action observations.
+- The tick, simulation seed, ruleset identity and Python random number
+  generator state, including the cached Gaussian value.
+- Terrain, entities in order, the ID allocator, installed component
+  payloads and integrity, wreckage, and pending and received radio
+  messages.
+- Active controller deployments, software labels and commands, each
+  controller's canonical JSON memory, and the previous events needed to
+  build the next observations.
 
-The journal orders logical ticks and management commits by durable revision.
-Each tick record contains accepted inputs and authoritative events. Inputs
-contain typed accepted actions or sanitized preparation rejections, bound
-to the verified starting tick and state. They do not embed a complete
-starting world in every action. Replay binds those records to the
-reconstructed world and uses the original rules transition. Continuation
-verification also rechecks recorded controller proposals through
-`registry.prepare` to detect inconsistent records; the simulation itself
-consumes the recorded accepted batch. Neither operation executes controllers
-or obtains new proposals.
+The journal orders ticks and management commits by revision. Each tick
+record contains the accepted inputs and the resulting events. Inputs are
+typed accepted actions or sanitized preparation rejections, bound to the
+starting tick and state hash. They do not embed a full world. Replay
+binds those records to the reconstructed world and runs the original
+rules transition. Recovery also rechecks the recorded controller
+proposals through `registry.prepare` to catch inconsistent records; the
+simulation itself consumes the recorded accepted batch. Neither step runs
+a controller or asks for new proposals.
 
-Management records replace the active deployment roster and its private
-memories while preserving the exact world snapshot, RNG continuation,
-logical tick, pending/received messages and previous events. Recovery applies
-these records between replayed ticks without a simulation transition. The
-next tick invokes the resulting committed deployments.
+A management record replaces the deployment roster and memories and
+leaves the world snapshot, random number state, tick, messages and
+previous events alone. Recovery applies these records between replayed
+ticks without a simulation step. The next tick invokes the deployments
+that result.
 
-Continuation records preserve replacement deployments and private memories,
-plus invocation success/failure and runtime diagnostics. Authoritative
-replay establishes world, events and RNG, not reproducibility of arbitrary
-controller software. Recovery combines that verified history with recorded
-continuation values. Controller diagnostics remain trusted host records;
-crashes, timeouts and stderr cannot be inferred from accepted actions.
+Tick records also keep each invocation's success or failure, its
+diagnostics, and the replacement deployment and memory. Replay
+establishes the world, events and random number state. It does not
+establish that a controller would produce the same output again, so
+recovery takes memories and diagnostics from the record. Crashes,
+timeouts and stderr cannot be inferred from accepted actions.
 
-The durable representation has an explicit field layout, separate from
-Python dataclass reflection:
+The stored representation has an explicit field layout and does not rely
+on Python dataclass reflection:
 
 | Value | Fields and validation |
 | --- | --- |
 | Session | `version`, `snapshot`, entity-sorted unique `deployments`, ordered `previous_events`. Deployments must name present non-wreckage entities. |
-| Snapshot | `version`, `tick`, `world`, `seed`, `ruleset_version`, `rng`. Pending/received cohorts must agree with the logical tick. |
+| Snapshot | `version`, `tick`, `world`, `seed`, `ruleset_version`, `rng`. Pending and received message cohorts must agree with the tick. |
 | World | `version`, sorted `entities`, monotonic `next_entity_id`, `terrain`, ordered `pending` and `received`. Ruleset validation checks composition and occupancy. |
-| Entity/component | Entity `id` and key-sorted `components`; each has `key`, explicit `payload`, `integrity` and `maximum`. The closed payload table contains all current built-in components, including Label/Counter and wreckage. |
-| Terrain | Null or `kind="square-grid-v1"`, `size` and row-major Boolean `traversable` cells. |
+| Entity and component | Entity `id` and key-sorted `components`; each has `key`, explicit `payload`, `integrity` and `maximum`. The closed payload table contains every built-in component, including Label, Counter and wreckage. |
+| Terrain | Null, or `kind="square-grid-v1"`, `size` and row-major Boolean `traversable` cells. |
 | Message | `sender`, `recipient`, `sent_tick`, `delivery_tick`, canonical bounded `payload_json`. |
-| Deployment/software | Entity ID, software identity/version/argv and canonical `memory_json`; memories are independent protocol JSON values. |
+| Deployment and software | Entity ID, software identity, version and argv, and canonical `memory_json`. Memories are independent protocol JSON values. |
 | Event | Resulting tick, contiguous within-tick index, kind and ordered scalar fields. |
-| Accepted batch | `version`, `start_tick`, `start_hash`, `ruleset_version`, ordered `entries`; accepted entries name actor/action/typed arguments, rejected entries preserve sanitized actor/action/reason. |
+| Accepted batch | `version`, `start_tick`, `start_hash`, `ruleset_version`, ordered `entries`. Accepted entries name actor, action and typed arguments; rejected entries keep sanitized actor, action and reason. |
 
-Codecs include illustrative Label/Counter state and actions. Autonomous
-`Store.advance` supports the controller adapter's grid, resource, radio and
-combat registries; illustrative actions have no player adapter and are not
-made controller-callable by serialization.
+The codecs include the illustrative Label and Counter state and actions.
+`Store.advance` supports the controller adapter's grid, resource, radio
+and combat registries. Illustrative actions have no player adapter, and
+being storable does not make them callable by controllers.
 
 ## SQLite schema and checkpoint policy
 
-Schema version 3 uses three authoritative SQLite `STRICT` tables.
-`PRAGMA user_version` and `config.schema_version` are both 3; the durable
-JSON format remains version 1. A store contains one implementation segment,
-whose initial checkpoint can start at a valid committed tick. A fresh store
-starts at revision zero. A supported migration starts at the source head
-revision plus one, without advancing the tick; its origin explicitly binds
-source provenance and inherited continuity.
+Schema version 3 uses three SQLite `STRICT` tables. `PRAGMA user_version`
+and `config.schema_version` are both 3. The JSON format inside the tables
+is version 1. A new store starts at revision 0. A store created by the
+upgrade starts at the old world's head revision plus one, on the same
+tick, and its origin records where it came from.
 
 | Table | Columns and role |
 | --- | --- |
-| `metadata` | Singleton `id=1`; canonical `config`, `origin_hash`, `head_tick`, `head_hash`, `head_revision`. Configuration names schema/format, rules/protocol, implementation, origin tick/revision, migration provenance or null, and checkpoint cadence. |
-| `checkpoints` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. Payload contains `version`, `revision`, complete `session` and `artifacts`; the origin additionally contains inherited `continuity`. |
-| `journal` | Primary-key `revision`, logical `tick`, canonical `payload`, `hash`. One row per successful new tick or management operation; hashes link every revision to its predecessor or the configuration-bound origin root. |
+| `metadata` | One row, `id=1`: canonical `config`, `origin_hash`, `head_tick`, `head_hash`, `head_revision`. `config` names the schema and format versions, ruleset and protocol versions, implementation fingerprint, origin tick and revision, migration provenance or null, and checkpoint interval. |
+| `checkpoints` | Primary key `revision`, then `tick`, canonical `payload`, `hash`. The payload contains `version`, `revision`, the complete `session` and `artifacts`. The origin also contains `continuity`. |
+| `journal` | Primary key `revision`, then `tick`, canonical `payload`, `hash`. One row per tick or management operation. Each hash links to the previous revision, or to the origin root for the first row. |
 
-Revisions are contiguous after the origin. A tick advances both revision
-and logical tick by one; a management commit advances only revision.
-Several management commits can therefore share one tick. A duplicate
-successful operation returns its receipt without adding a revision.
-`Store.revision` reports the last published durable revision.
+Revisions are contiguous after the origin. Several management commits
+can share one tick. A repeated successful operation returns its receipt
+without adding a revision. `Store.revision` reports the last published
+revision.
 
-A tick payload has exact fields `version`, `kind="tick"`, `revision`,
-`tick`, `previous_hash`, `inputs`, `events`, `snapshot_hash`, `session_hash`,
-`starting_deployments`, `deployments`, `invocations`, `artifacts` and
-`checkpoint`. Starting and resulting deployments make explicit local roster
-changes recoverable. Invocation entries record entity, success flag,
-proposed actions, replacement deployment/memory and structured diagnostics.
+A tick payload has exactly the fields `version`, `kind="tick"`,
+`revision`, `tick`, `previous_hash`, `inputs`, `events`, `snapshot_hash`,
+`session_hash`, `starting_deployments`, `deployments`, `invocations`,
+`artifacts` and `checkpoint`. Storing both the starting and resulting
+deployments makes roster changes within a tick recoverable. Each
+invocation entry records the entity, a success flag, proposed actions,
+the replacement deployment and memory, and structured diagnostics.
 
-A management payload has exact fields `version`, `kind="management"`,
-`revision`, `tick`, `previous_hash`, `prior_session_hash`, `session_hash`,
-`deployments`, `artifacts` and `operation`. The prior session hash binds the
-replacement roster to the preceding committed session. `operation` contains
-`id`, the canonical request value, `request_hash` and the canonical public
-result value. Recovery verifies the request hash and rejects duplicate
-committed operation IDs.
+A management payload has exactly the fields `version`,
+`kind="management"`, `revision`, `tick`, `previous_hash`,
+`prior_session_hash`, `session_hash`, `deployments`, `artifacts` and
+`operation`. The prior session hash ties the new roster to the session it
+replaced. `operation` contains `id`, the canonical request value,
+`request_hash` and the canonical public result. Recovery verifies the
+request hash and rejects an operation ID that was committed twice.
 
-Artifact records bind labels and the complete argv to executable/script
-hashes. Recovery accumulates historical bindings across both record kinds;
-those bindings remain enforced after deployment removal or retirement.
+Artifact records bind labels and the complete argv to interpreter and
+script hashes. Recovery accumulates these pins across both record kinds,
+and they stay enforced after a deployment is removed or retired.
 
 The origin root is `digest({"version": 1, "config": config,
 "checkpoint_hash": digest(initial_checkpoint)})`. `metadata.origin_hash`
-retains this root, and the initial `head_hash` equals it; a later head names
+keeps this root, and the first `head_hash` equals it. A later head names
 the last journal hash. Checkpoint hashes cover only their own payloads.
-Binding configuration into the root detects changes to immutable cadence
-and compatibility metadata as well as checkpoint corruption.
+Because `config` is part of the root, a change to the checkpoint interval
+or the compatibility metadata is detected as well as a damaged
+checkpoint.
 
 Creation always stores an origin checkpoint at `config.origin_revision`.
-The origin includes all historical artifact bindings and operation receipts
-in `continuity`; fresh worlds have only their active pins and no receipts.
-Later checkpoints contain the active pins for that revision. The default cadence
-is every five logical ticks relative to the origin tick; callers may supply
-a positive `checkpoint_interval` on creation and request an additional
-checkpoint with `advance(checkpoint=True)`. Each checkpoint is part of its
-tick transaction and uses that commit's revision as its key. Management
-commits do not create checkpoints or alter the logical-tick cadence. The
-tick journal record says whether it has a checkpoint; recovery checks the
-cadence, exact expected revision set and each checkpoint's logical tick.
+Its `continuity` holds every inherited artifact pin and operation
+receipt. A new world has only its active pins there and no receipts.
+Later checkpoints contain the pins active at their revision.
 
-All checkpoints and journal rows are retained. There is no automatic
-compaction, age-based deletion or truncation. Opening currently replays from
-the current segment's origin and compares every retained checkpoint against
-verified state, then checks the durable head's revision, tick and hash.
-Operation receipts combine verified inherited continuity and new management
-records. Older source history remains in the migration archive and is not
-replayed under this implementation. Recovery uses a SQLite
-read transaction for a consistent history. This conservative verification costs time proportional
-to retained history; periodic checkpoints are complete recovery values, not
-an implemented fast-start or permission to discard earlier records.
-Missing, extra, out-of-order, corrupt or incompatible history fails explicitly.
+By default a checkpoint is written every five ticks, counted from the
+origin tick. A caller can pass a positive `checkpoint_interval` at
+creation and can ask for an extra checkpoint with
+`advance(checkpoint=True)`. A checkpoint is part of its tick's
+transaction and uses that revision as its key. Management commits never
+write a checkpoint and do not shift the schedule. The tick's journal
+record says whether it has a checkpoint. Recovery checks the schedule,
+the exact set of checkpoint revisions and each checkpoint's tick.
 
-`Store.create` exclusively creates the database with owner-only file
-permissions and refuses to replace any existing file, including an empty one.
-`Store.open` requires an existing database and never creates one for a typo.
-A failed initial creation can leave an empty/incomplete file; it is not a
-recoverable session and must be handled explicitly by the operator. No
-automatic repair rewrites damaged history. Explicit migration creates a
-separate destination; `.upgrade-incomplete` prevents ordinary Store opening
-until complete civilization validation and activation succeed.
+All checkpoints and journal rows are kept. Nothing is compacted, expired
+or truncated. Opening a store replays from the origin, compares every
+checkpoint with the replayed state, and then checks the head's revision,
+tick and hash. Receipts come from the origin's continuity plus the
+management records since. Recovery runs inside one SQLite read
+transaction so that it sees a consistent history. Its cost grows with
+the length of the history. Checkpoints are complete states, but the code
+does not yet start from a late one, and they are not permission to
+discard earlier rows. Missing, extra, out-of-order, damaged or
+incompatible history fails with an explicit error.
 
-The server adds its own operational settings and player-management metadata
-tables during explicit world initialization. These retain pause, interval,
-interruption state, the software catalog and engineering backlog separately
-from the authoritative journal. Deployment activation and memory changes
-use `Store.manage`; the server serializes all connections and Store use on
-one owner thread. See [Server](SERVER.md) for those outer contracts.
+`Store.create` creates the database with owner-only permissions and
+refuses to replace an existing file, even an empty one. `Store.open`
+requires an existing database and never creates one. A failed creation
+can leave an empty or partial file. That file is not a world, and the
+operator has to deal with it by hand. Nothing repairs damaged history
+automatically. The upgrade writes to a separate directory, and a file
+named `.upgrade-incomplete` there stops `Store.open` until the upgrade
+has validated the whole new world.
+
+The server adds tables of its own when it initializes a world. They hold
+the pause state, tick interval, interruption marker, player
+configuration, published controller catalog and player backlog, apart from the journal.
+Deployment and memory changes go through `Store.manage`. The server runs
+every connection and every `Store` call on one owner thread. See
+[Install and run a world](SERVER.md) for the server's side.
 
 ## Canonical encoding and compatibility
 
-Durable JSON format version 1 uses UTF-8, sorted object keys, no whitespace,
-`ensure_ascii=False`, finite numbers and preserved array order. Unicode is
-not normalized. Booleans are distinct from integers. Text with duplicate
-keys, invalid Unicode, nonfinite numbers, unknown fields, noncanonical
-encoding or nesting deeper than 64 is rejected. Integer field bounds follow
-the represented contract; simulation seeds are Python integers, not player
-protocol numbers. Float spelling follows the pinned Python JSON encoder;
-this is not a cross-language canonical JSON standard.
+JSON format version 1 uses UTF-8, sorted object keys, no whitespace,
+`ensure_ascii=False`, finite numbers and preserved array order. Unicode
+is not normalized. Booleans are distinct from integers. Text with
+duplicate keys, invalid Unicode, non-finite numbers, unknown fields,
+non-canonical encoding or nesting deeper than 64 is rejected. Integer
+bounds follow the field they represent; simulation seeds are Python
+integers, not protocol numbers. Float spelling follows Python's JSON
+encoder, so this is not a cross-language canonical JSON.
 
-Every durable digest is the lowercase hexadecimal SHA-256 of
-`b"axium-durable-json-v1\0" + canonical_json.encode("utf-8")`. The domain
-prefix contains one zero byte after `v1`. Array order therefore matters,
-while object insertion order does not. `hash_snapshot` covers the versioned
-world/tick, seed, ruleset and complete RNG continuation. `hash_session` also
-covers active deployments, private memories and previous events. Record
-hashes cover their complete versioned payloads and history links, including
-continuation and diagnostics. These are corruption/consistency checks, not
-signatures protecting against a malicious database administrator.
+Every digest is the lowercase hexadecimal SHA-256 of
+`b"axium-durable-json-v1\0" + canonical_json.encode("utf-8")`. The prefix
+ends with one zero byte. Array order matters and object insertion order
+does not. `hash_snapshot` covers the world, tick, seed, ruleset and
+random number state. `hash_session` also covers deployments, memories
+and previous events. Record hashes cover their whole payload, including
+the link to the previous record. These hashes detect corruption and
+inconsistency. They are not signatures, and they do not protect against
+someone who can rewrite the database and its hashes together.
 
-RNG encoding explicitly names Python MT19937 state version 3: 624 unsigned
-32-bit words, an index in 0..624, and a finite floating-point Gaussian cache
-or null. Recovery validates this shape before reconstructing a `Random`
-state. Replay remains scoped to the same Python and trusted implementation.
-The current gameplay does not consume random draws on every tick; preserving
-a noninitial RNG state matters even when an encounter leaves it unchanged.
+The random number state is encoded as Python MT19937 state version 3:
+624 unsigned 32-bit words, an index from 0 to 624, and a finite Gaussian
+cache or null. Recovery validates this shape before rebuilding a
+`Random`. The current rules do not draw a random number on every tick,
+but a state that has advanced is still stored and restored exactly.
 
-Compatibility has separate dimensions:
+A store records several separate identities:
 
 | Identity | Meaning |
 | --- | --- |
-| SQLite schema version | Layout and metadata contract of this store. |
-| Durable JSON format version | Exact representation of state, inputs and continuation. |
-| Ruleset version | Gameplay registry identifier, such as `combat-v1`. |
-| Protocol version | Controller wire schema, currently 5. |
-| Implementation fingerprint | Python identity and SHA-256 of the implemented package source files, independent of checkout paths. |
-| Software identity/version and pins | Deployment provenance labels plus verified executable/script bytes. |
+| SQLite schema version | Table layout and metadata contract. Currently 3. |
+| JSON format version | Exact representation of state, inputs and continuation. Currently 1. |
+| Ruleset version | The rules registry identifier, such as `combat-v1`. |
+| Protocol version | The controller request format, currently 5. |
+| Implementation fingerprint | `sys.version`, the Python implementation name, and the SHA-256 of every `.py` file in `axium_engine`, `axium_protocol`, `axium_rules`, `axium_runtime` and `axium_persistence`. Built by `implementation_identity` in `identity.py`. It does not depend on where the checkout is. |
+| Server fingerprint | One hash over the SHA-256 of every `.py` file in `axium_server`. Built by `_implementation` in the server's `player_store.py` and stored with the player metadata. |
+| Software pins | Each deployment's label and argv, tied to its interpreter and script bytes. |
 
-Only the exact supported built-in registry implementation is accepted;
-matching a ruleset label cannot substitute custom callbacks. The stored
-implementation fingerprint must match before recovery or replay. It detects
-source release differences, not host tampering or runtime monkeypatching.
-The trusted installed code must remain unchanged during a process lifetime.
+Both fingerprints must match exactly before a world opens. A change to a
+core package fails with `implementation identity changed; migration or
+original installation required`. A change to any server file, not only
+to the parts that deal with players, fails with `incompatible player
+initialization`. There is no override. Files that are not `.py` files in
+those packages, such as documentation, do not affect either fingerprint.
 
-Unsupported schema, format, protocol, RNG or implementation versions fail
-explicitly. Ordinary opening accepts only the exact current implementation;
-schema-1 and schema-2 databases are rejected without being rewritten. The
-explicit `schema2-to-epoch1` migration accepts one pinned source implementation
-through its original-runtime exporter. It does not relax ordinary recovery
-or authorize an arbitrary target to mutate old history. See the
-[operator walkthrough](UPGRADING.md) for the supported combination and backup
-requirements. No automatic migration, downgrade or best-effort recovery occurs.
+Only the exact built-in registry is accepted. A matching ruleset label
+cannot stand in for custom callbacks. The fingerprints detect a different
+release of the source. They do not detect tampering on the host or
+monkeypatching at run time, and the installed code must not change while
+a process is running.
+
+Unsupported schema, format, protocol, random number or implementation
+versions fail with an explicit error. Opening accepts only the current
+implementation. Schema 1 and schema 2 databases are rejected and left
+untouched. The one supported upgrade, `schema2-to-epoch1`, takes a world
+written by one specific older build and is described below. It does not
+loosen ordinary opening. Nothing migrates, downgrades or attempts a
+best-effort recovery automatically.
 
 ## Upgrade compatibility policy
 
-Compatibility is an explicit reviewed path, not a promise inferred from an
-unchanged ruleset label. The first migration changes storage/server
-implementation while requiring unchanged gameplay and controller contracts.
+A world moves between versions of the code only along a path that was
+written and reviewed for that pair of versions. An unchanged ruleset
+label promises nothing. The one path that exists changes the storage
+schema and the server code, and requires the game rules and the
+controller protocol to be unchanged.
 
-| Change | Ordinary recovery and upgrade implications |
+| Kind of change | What it means for existing worlds |
 | --- | --- |
-| Documentation only | Does not change the package-source fingerprints. Existing compatible installations can recover normally; a different Git commit alone does not require migration. |
-| Server or non-gameplay implementation code | Server player-policy and core implementation fingerprints remain strict. Even a harmless source edit may require a declared supported migration; operators cannot override the check. The initial path supports the pinned schema-2 source to this schema-3 target. |
-| Durable storage schema or canonical encoding | Requires a versioned decoder/converter and validated boundary. This path changes schema 2 to 3 while retaining JSON format 1; it does not convert another encoding. |
-| Rules or components | Gameplay/component payloads, transitions and observations need explicit state transformations and acceptance evidence. The initial path requires byte-identical engine/rules source and preserves the complete snapshot. It cannot reinterpret old actions. |
-| Controller protocol | The initial path requires unchanged protocol 5 and protocol/runtime source. Cross-protocol negotiation and memory conversion remain unsupported. |
-| Python interpreter/runtime | Full Python identity and executable bytes must match; different builds are rejected. Preserve the standard library and dependency environment operationally. These checks are not hermetic environment capture. |
-| Artifact packaging | Exact standalone managed Python bytes, identity/version/schema and historical pins survive. Only interpreter/script path relocation is supported. Multi-file packages, dependency closures, extra argv and cross-language continuation need another explicit path. |
+| Documentation only | No fingerprint changes. Worlds open as before. A different Git commit alone does not call for an upgrade. |
+| Server or other non-gameplay code | A fingerprint changes, so worlds refuse to open, however small the edit. Each such change needs a declared upgrade path. The existing path goes from the pinned schema 2 build to schema 3. |
+| Storage schema or canonical encoding | Needs a versioned decoder or converter and a validated boundary. The existing path changes schema 2 to 3 and keeps JSON format 1. |
+| Rules or components | Payloads, transitions and observations would need explicit state transformations. The existing path requires byte-identical engine and rules source and keeps the whole snapshot. It cannot reinterpret old actions. |
+| Controller protocol | The existing path requires protocol 5 and identical protocol and runtime source. Nothing converts memory or negotiates between protocols. |
+| Python interpreter | `sys.version` and the interpreter's bytes must match. Different builds are rejected. The check does not capture the standard library or other installed packages. |
+| Controller packaging | Single managed Python scripts keep their exact bytes, labels, memory schema and pins. Only the interpreter and script paths are relocated. Multi-file packages, extra arguments and other languages would need another path. |
 
-A future gameplay-changing migration must declare the exact state changes,
-validate them and retain both original and resulting evidence. There is no
-arbitrary migration-code loader. General protocol evolution, historical
-runtime orchestration, fast recovery, compaction and storage-growth work
-remain separate Docket concerns.
+A future upgrade that changes gameplay must declare the exact state
+changes, validate them and keep both the original and the resulting
+records. There is no loader for arbitrary migration code.
 
 ## Migration boundary and continuity
 
-An **epoch** here is one implementation segment with an explicit origin, not a
-historical runtime framework. The source implementation verifies its complete
-committed session before export. The target validates the supported handoff
-and archived records, then establishes a new origin containing that session
-with explicitly relocated controller commands. Neither export nor import
-invokes controllers or advances logical time.
+The upgrade from a schema 2 world produces a new store with a new
+origin. This section describes what that origin contains and what each
+check proves. The operator's procedure is
+[Upgrade from an older world](UPGRADING.md).
 
-The target origin binds the versioned migration name, original origin/head
-hashes, source implementation identities, source tick/revision and state
-hashes, plus the archive and handoff hashes. The original `origin_hash` in
-this provenance is the civilization's stable origin identity. The target
-has its own configuration-bound origin hash; it does not overwrite the source
-root to pretend that the implementation stayed unchanged.
+The old build verifies its own complete history before it exports
+(`scripts/export_world.py`). The new code validates the handoff and the
+archived records (`upgrade.py` and `upgrade_archive.py` in the server),
+then creates an origin that contains the old session with controller
+commands relocated to the new paths. Neither side runs a controller or
+advances the tick.
 
-| State group | Boundary treatment |
+The new origin's configuration records the migration name, the old
+origin and head hashes, the old implementation and server fingerprints,
+the old tick, revision and state hashes, and the hashes of the archive
+and the handoff. The old `origin_hash` kept there is the civilization's
+stable identity. The new store has an origin hash of its own, derived
+from its own configuration.
+
+| State | Treatment at the boundary |
 | --- | --- |
-| World and time | Preserve tick, seed, RNG state/cache, terrain, entity IDs/allocator, components, integrity/wreckage, resource balances and pending/received messages exactly; require the same complete snapshot hash. |
-| Controller continuation | Preserve active entity/software labels, exact private memory JSON and previous events/outcomes. Relocate only managed interpreter/script paths; verify all old content hashes and target executable bytes. |
-| Historical software | Retain original pins and add verified destination-path pins for every historical version, including removed/retired deployments. Preserve the entire immutable catalog and artifact files, including publication orphans. |
-| Retries and knowledge | Inherit original operation IDs, normalized requests, hashes, results, revisions and ticks; reject duplicate/conflicting IDs across the boundary. Preserve initial installation knowledge and retired installation receipts. |
-| Ownership and player metadata | Preserve home and original ownership provenance; seed destination ownership with the source's verified home-manufactured IDs. Preserve backlog entries and timestamps without introducing a global player roster. |
-| Operations | Preserve interval and credential. Record original pause/interruption preferences in the handoff, but initialize destination paused with no active-operation marker. |
-| Historical authority | Retain the complete source bundle under `history/schema2/`, including unmodified source SQLite, implementation-bound records, artifacts and credential. It remains privileged evidence. |
+| World and time | Tick, seed, random number state, terrain, entity IDs and allocator, components, integrity, wreckage, resource balances and messages are kept exactly. The snapshot hash must be unchanged. |
+| Controller continuation | Entity and software labels, exact memory JSON and previous events are kept. Only the interpreter and script paths are relocated. All old content hashes and the new interpreter's bytes are verified. |
+| Past software | Original pins are kept, and a verified pin at the new path is added for every version ever deployed, including removed and retired ones. The whole published catalog and its files are kept, including files that were written but never entered the catalog. |
+| Retries and knowledge | Original operation IDs, normalized requests, hashes, results, revisions and ticks are inherited. Duplicate or conflicting IDs across the boundary are rejected. The initial installations and the receipts of retired ones are kept. |
+| Ownership and player metadata | The home entity and original ownership records are kept. The new world's ownership list starts from the old world's verified list of units manufactured at home. Backlog entries keep their creation and update ticks. |
+| Operations | Tick interval and management token are kept. The old pause and interruption flags are recorded in the handoff, but the new world always starts paused with no interrupted-tick marker. |
+| Old records | The complete handoff is kept under `history/schema2/`, including the unmodified old database, artifacts and token. It is private operator data. |
 
-The origin checkpoint's `continuity` has `artifacts` and `operations` fields.
-Inherited operations retain their original revision/tick wrappers and canonical
-operation payloads. Recovery loads these before reading the new journal, so
-old IDs cannot become reusable. Ordinary writes still enforce historical
-pins, owner freshness and transactional publication.
+The origin checkpoint's `continuity` has two fields, `artifacts` and
+`operations`. Inherited operations keep their original revision and tick
+and their canonical payloads. Recovery loads them before it reads the
+new journal, so an old operation ID cannot be used again. Ordinary writes
+still enforce old pins, owner freshness and transactional publication.
+
+The first diagram shows which process touches which data. Notice that
+the old records reach the new store as checked evidence. The new code
+never executes old actions.
 
 ```mermaid
 flowchart TD
-  O[Original implementation] -->|Verify original history| S[(Preserved source world)]
-  S -->|Exclusive offline export| H[Versioned private handoff]
-  H -->|Validate supported conversion| T[Target implementation]
-  T --> N[(Paused destination origin)]
-  H --> A[Retained original archive]
-  A -->|Hashes and continuity evidence| N
-  N -->|Explicit resume| J[New target journal]
+  O[Old build] -->|Verify old history| S[(Old world, unchanged)]
+  S -->|Offline export| H[Private handoff]
+  H -->|Validate and convert| T[New code]
+  T --> N[(New world, paused at its origin)]
+  H --> A[Copy kept in history/schema2]
+  A -->|Hashes checked against| N
+  N -->|Operator resumes| J[New journal]
 ```
 
-The source replay and target conversion run in separate processes or
-installations. The archive arrow means retained evidence, not old actions
-executed by the target. Complete server validation and startup also check the
-retained archive and its relationship to the migrated origin.
+The second diagram shows revision numbering across the boundary, with R
+and T standing for the old head's revision and tick. The upgrade uses
+one revision and no tick, so old receipt revisions stay unambiguous.
 
 ```mermaid
 flowchart LR
-  A["Source head: revision R, tick T"] --> B["Migration origin: revision R+1, tick T"]
+  A["Old head: revision R, tick T"] --> B["New origin: revision R+1, tick T"]
   B --> C["Management: revision R+2, tick T"]
   C --> D["Next tick: revision R+3, tick T+1"]
 ```
 
-These are illustrative revision positions. Migration consumes one durable
-revision while preserving time; old receipt revisions stay unambiguous.
-Checkpoint cadence in the new segment remains relative to its origin tick.
-Target replay verifies only this segment. Repeating old gameplay replay
-requires the retained original runtime and source, as distinguished in
-[historical verification](UPGRADING.md#what-historical-verification-establishes).
-The handoff's corruption checks are not signatures against a malicious host.
+The checkpoint schedule in the new store counts from its origin tick.
+
+### What each verification step proves
+
+1. **The old build verifies the old world.** It replays its own accepted
+   actions, checks the result against its checkpoints and exports the
+   verified session. Controllers are not run.
+2. **The new code verifies the handoff.** It checks file hashes, the old
+   archive's hash chains, that state and metadata agree, that the old
+   build is the supported one, and that the conversion is exact. It
+   binds the archive and handoff hashes into the new origin. It does not
+   run the old rules or repeat the old replay.
+3. **The new code verifies the new segment.** Recovery replays only the
+   journal after the new origin. Server start-up and `validate` also
+   recheck the copy under `history/schema2/` against the origin.
+
+Repeating the old replay needs the old build and the old data, which is
+why the operator keeps both. The copy under `history/schema2/` preserves
+the records and their original absolute paths. It is not a runnable old
+installation, and nothing launches old code or replays actions across
+versions.
 
 ## Transaction boundary
 
-Each tick or new management operation is one SQLite transaction. For a tick,
-the owner stages the next world, RNG, accepted inputs, events, radio state,
-surviving deployments, memories and previous outcomes. For management, it
-stages a validated replacement roster and receipt while retaining the
-existing snapshot and previous events. Both use the same journal-writing
-boundary, insert any applicable checkpoint and advance the durable head.
-Only a successful database commit permits publication of the replacement
-session, revision and receipt to the caller.
+Each tick or new management operation is one SQLite transaction. For a
+tick, the store stages the next world, random number state, accepted
+inputs, events, radio state, surviving deployments, memories and previous
+outcomes. For a management operation, it stages a validated replacement
+roster and a receipt, and keeps the existing snapshot and previous
+events. Both write a journal row, insert a checkpoint if one is due and
+advance the head. The new session, revision and receipt are published to
+the caller only after the database commit succeeds.
 
 The store uses SQLite rollback journaling (`journal_mode=DELETE`) with
-`synchronous=FULL`. `BEGIN IMMEDIATE` acquires the writer lock before checking
-the current head or invoking controllers, and holds it through staging and
-commit. This deliberately serializes writers in the initial local design;
-lock contention fails without publishing candidate state. A successful read
-of an old head does not authorize an eventual duplicate write.
+`synchronous=FULL`. `BEGIN IMMEDIATE` takes the writer lock before the
+head is checked or any controller runs, and holds it through staging and
+commit. Writers are therefore serialized. A writer that cannot get the
+lock fails without publishing anything.
 
-The writer checks the stored revision, logical tick and head hash against
-its published values before staging. A same-tick management commit therefore
-makes an earlier owner stale before that owner can execute controllers or
-write another operation. Restart begins at the durable head, so committed
-resource transfers, message deliveries, allocation and memory updates are
-not performed again. Expected action rejections retain their normal
-outcomes; an unexpected trusted-rule or observation error aborts the whole
-candidate tick.
+Before staging, the writer compares the stored revision, tick and head
+hash with the values it last published. A management commit on the same
+tick therefore makes an older `Store` object stale before it can run
+controllers or write. A restart begins at the head, so committed
+resource transfers, message deliveries, ID allocations and memory
+updates are not performed twice. Expected action rejections keep their
+normal outcomes. An unexpected error in a rule or an observation aborts
+the whole tick.
 
-| Failure point | Durable and in-process result |
+| Failure point | Result |
 | --- | --- |
-| Before staging finishes | Previous committed session remains authoritative. |
-| Before database commit | No candidate revision is durable; reopening recovers the previous session and receipts. |
-| After commit, before publication | Reopening recovers the committed revision and any receipt, even if the original process still held the old session. |
-| Ambiguous commit result or failed publication | Stop using that owner and reopen before another controller invocation or management operation. |
+| Before staging finishes | The previous committed session stays authoritative. |
+| Before the database commit | No new revision is stored. Reopening recovers the previous session and receipts. |
+| After commit, before publication | Reopening recovers the committed revision and any receipt, even though the original process still held the old session. |
+| Unclear commit result, or publication failed | Stop using that `Store` object and reopen before any further controller invocation or management operation. |
 
-The failure-injection callback exposes `before_commit` and `after_commit`
-(the latter before publication). Tests use both raised exceptions and
-fresh-process termination. These hooks are developer instrumentation,
-not player operations.
-
-Exactly-once publication covers values in the durable session. A retry
-before commit can run controller software again. SQLite rollback cannot
-undo subprocess filesystem writes, network requests or other host side
-effects. The existing runtime executes trusted local software, not sandboxed
-untrusted code. OS/storage durability assumptions still apply; this is not
-a replicated service or a guarantee against disk loss.
-
-### Transaction and publication
+This diagram shows the order of work in one tick. Notice that the new
+session is published only on the success branch.
 
 ```mermaid
 flowchart TD
-  A[Acquire writer lock and check durable head] --> B[Verify controller artifact pins]
-  B --> C[Stage candidate tick using shared transition]
-  C --> D[Write journal and checkpoint if due]
+  A[Take writer lock and check head] --> B[Verify controller artifact pins]
+  B --> C[Stage the tick with the shared transition]
+  C --> D[Write journal row, and checkpoint if due]
   D --> E{Commit outcome}
   E -->|Success| F[Publish new in-memory session]
-  E -->|Failure before commit| G[Retain previous committed session]
-  E -->|Uncertain commit| H[Reopen and verify durable head before execution]
+  E -->|Failure before commit| G[Keep previous committed session]
+  E -->|Unclear| H[Reopen and verify head before running anything]
 ```
 
-A retry can rerun uncommitted controller code; host side effects are not
-rolled back. The persistence guarantee concerns committed simulation
-state, not arbitrary external actions.
+The exactly-once guarantee covers values in the stored session and
+nothing else. A retry before commit can run controller code again, and a
+database rollback cannot undo a subprocess's file writes, network
+requests or other effects on the host. The usual assumptions about the
+operating system and disk apply. This is not a replicated service and
+does not protect against losing the disk.
 
-### Logical ticks versus durable revisions
+`Store.advance` and `Store.manage` accept a failure-injection callback
+with two points, `before_commit` and `after_commit`; the second fires
+before publication. Tests use both, with raised exceptions and with
+real process termination. The callback is test instrumentation.
+
+The next diagram shows how revisions and ticks relate when deployments
+change between ticks. The numbers are made up for the example.
 
 ```mermaid
 flowchart LR
@@ -381,154 +437,149 @@ flowchart LR
   D --> E["104 / tick 102: tick"]
 ```
 
-Illustrative numbers, not an actual experiment trace. Management revisions
-preserve logical time, world/RNG, messages and previous outcomes; ordinary
-ticks advance time. An operation receipt identifies its committed revision.
-
 ## Deployment commits and retry receipts
 
-`Store.manage(operation_id, request_json, deployments, result_json)` is a
-trusted internal operation. The server supplies an authorized replacement
-roster, chooses memory preservation/reset policy and supplies canonical
-request/result JSON. The Store validates active entities, deployment memory
-and software pins; it does not decide player ownership or installation reach.
-Management works while simulation is paused and never invokes controllers.
-The developer seam `advance(deployments=...)` remains available when a roster
-change deliberately accompanies one logical tick.
+`Store.manage(operation_id, request_json, deployments, result_json)` is
+an internal operation for trusted callers. The server passes an
+authorized replacement roster, decides whether memory is kept or reset,
+and supplies canonical request and result JSON. The store validates the
+entities, memories and software pins. It does not decide who owns an
+entity or whether it is in reach. `manage` works while the world is
+paused and never runs a controller. `advance(deployments=...)` remains
+for callers that change the roster as part of a tick.
 
-An operation ID has 1–128 ASCII characters from `[A-Za-z0-9_.:-]`. Its
-request hash uses the existing canonical JSON digest, preserving distinctions
-such as Boolean `true` versus integer `1`. The server must include the full
-requested intent in that request value and make the result safe for its
-client. Persistence does not automatically add software commands, host paths
-or private state to receipts.
+An operation ID has 1 to 128 ASCII characters from `[A-Za-z0-9_.:-]`.
+Its request hash is the canonical JSON digest, so `true` and `1` are
+different requests. The server must put the whole requested intent in
+the request value and make the result safe to show its client.
+Persistence adds no software commands, host paths or private state to a
+receipt.
 
 A successful commit creates an immutable `OperationReceipt` with
-`operation_id`, `request_hash`, `revision`, `committed_tick` and canonical
-`result_json`. `Store.operation(operation_id, request_json)` returns that
-receipt or `None`; `Store.operations` returns all retained receipts in
-revision order. These methods check owner freshness. Reusing an ID with a
-different request raises `OperationConflict` without changing the session.
+`operation_id`, `request_hash`, `revision`, `committed_tick` and
+canonical `result_json`. `Store.operation(operation_id, request_json)`
+returns that receipt or `None`. `Store.operations` returns all receipts
+in revision order. Both check that the `Store` object is not stale.
+Reusing an ID with a different request raises `OperationConflict` and
+changes nothing.
 
-Call `Store.operation` before checking a retry's current target eligibility.
-`Store.manage` also performs this lookup inside its write transaction before
-examining the supplied replacement roster, artifacts or result. A matching
-successful retry returns the original receipt even after later ticks,
-movement, deployment removal or retirement; it cannot reset a memory twice.
-Rejected or rolled-back operations have no receipt. Receipts have no expiry
-or pruning policy and remain in retained authoritative history.
+Call `Store.operation` before checking whether a retried request is
+still allowed. `Store.manage` makes the same lookup inside its write
+transaction before it looks at the roster, artifacts or result. A retry
+that matches therefore returns the original receipt even after later
+ticks, movement, removal or retirement, and cannot reset a memory twice.
+Rejected and rolled-back operations leave no receipt. Receipts never
+expire.
 
-After an uncertain commit, close and reopen the Store before lookup. A
-recovered receipt proves that operation committed; its absence permits a
-fresh authorization check and attempt. Recovery does not invoke controllers.
-Tests exercise rollback, lost commit acknowledgements and actual child-process
-termination on both sides of management commit.
+After an unclear commit, close and reopen the store before looking the
+operation up. A recovered receipt proves the operation committed. If
+there is none, the caller can check authorization afresh and try again.
 
 ## Trusted provenance queries
 
-`Store.committed_events()` reuses verified origin-to-head recovery inside a
-consistent read transaction and returns the retained journal's `TickEvent`
-values. It does not expose events before the store's origin or synthesize
-events for management commits. The server can use these trusted events to
-extend the ownership seed with manufacturing provenance from this segment on
-startup, then consume newly committed `Turn.result.events` during live
-operation. A migrated server preserves earlier manufactured ownership in its
-validated player configuration; it does not need old events replayed by new
-rules to rediscover those units.
+`Store.committed_events()` runs the same origin-to-head recovery inside
+one read transaction and returns the journal's `TickEvent` values. It
+returns nothing from before the origin and nothing for management
+commits. The server uses these events at start-up to extend its
+ownership list with units manufactured since the origin, and then
+follows new `Turn.result.events` while running. An upgraded world keeps
+earlier manufactured ownership in its validated player metadata, so old
+events never have to be replayed under new rules.
 
-This method repeats full recovery work and is intentionally an internal
-startup tool. Its cost grows with retained history. Its authoritative events
-must never be forwarded as player observations or player-facing history;
-those require the separate information-preserving projections in 0.9d.
+The method repeats full recovery, so its cost grows with the history,
+and it is meant only for start-up. Its events are authoritative and must
+never be passed to players as observations or history.
 
 ## Software identity and restart
 
-Software identity and version are provenance labels. Durable deployments
-also pin the executable and script bytes; equal labels alone never permit
-continuation with changed files. The initial supported command is an
-absolute Python executable resolving to the current interpreter, with
-`-I -S`, an absolute standalone `.py` script and optional fixed arguments.
-The complete argv participates in software identity.
-The general in-memory runtime continues to support its existing argv
-contract; the durable entry point deliberately accepts a narrower artifact
-shape that it can verify.
+A controller's software identity and version are labels. A stored
+deployment also pins the interpreter and script bytes, and matching
+labels alone never allow continuation with changed files. The supported
+command line is an absolute path to the current Python interpreter,
+`-I -S`, an absolute path to one `.py` script, and optional fixed
+arguments. The whole argv is part of the software's identity. The
+in-memory runtime accepts a wider range of commands; the store accepts
+only this shape because it can verify it.
 
-Missing or changed software prevents controller continuation explicitly,
-before any invocation. It does not prevent recovery or accepted-input
-replay, which do not need controller files. There is no automatic fallback
-to a different executable or version. A new deployment commit verifies the
-replacement roster before committing it. Reusing a known
-identity/version/argv with changed bytes is rejected even if its former
-deployment was removed or retired. The historical binding includes the full
-argv; the Store does not globally reserve a label pair across every possible
-command. A supported migration preserves those original bindings and adds
-verified relocated bindings, including for versions no longer active.
+Missing or changed software stops controllers from continuing, before
+any is invoked. It does not stop recovery or replay, which need no
+controller files. Nothing falls back to another interpreter or version.
+A new deployment commit verifies the replacement roster first. A known
+identity, version and argv with changed bytes is rejected even if its
+deployment was removed or retired. The pin includes the full argv, so
+the store does not reserve a label pair across every possible command.
+The upgrade keeps the original pins and adds verified pins at the new
+paths, including for versions no longer deployed.
 
-The server's retained software catalog adds the management-facing rule:
-one identity/version pair names one script content hash and memory schema.
-It rejects a different publication under that pair even when the software
-is no longer active. Catalog binding and Store artifact pins serve distinct
-checks; neither substitutes new bytes solely because labels match. Artifact
-availability failures remain operational diagnostics rather than in-game
-remote availability notifications.
+The server's catalog of published controllers adds a stricter rule: one
+identity and version pair names one script hash and one memory schema.
+Publishing different content under that pair is refused even when the
+software is no longer deployed. The catalog and the store's pins are
+separate checks, and neither accepts new bytes because the labels match.
 
-Artifact pins do not package a hermetic Python environment. The supported
-continuation assumes an unchanged trusted host runtime and standard
-library, and no concurrent mutation of executable artifacts. Local script
-labels and content hashes do not prove that arbitrary imported resources,
-external services or subprocess side effects are deterministic. The server
-manages immutable standalone scripts; dependency closures, arbitrary resource
-packaging and hermetic runtimes remain deferred.
+### How published source is stored on disk
 
-Structural destruction retires deployments in the same committed tick.
-Recovery does not resurrect them from older checkpoint memories. Historical
-continuation data remains available only to trusted implementation code;
-its retention does not make private memory recoverable through scanning,
-salvage or other gameplay.
+`PlayerStore.publish` in the server writes each published controller to
+`artifacts/<sha256>.py` in the world's data directory, read-only. It
+writes a temporary file, syncs it, renames it into place and syncs the
+directory, and only then inserts the catalog row. A crash between the
+rename and the catalog insert leaves a file with no catalog entry. A
+later publication of the same bytes verifies that file and uses it; it
+is never overwritten. The two controllers bundled with the starter world
+keep their original filenames, `gather.py` and `manufacture.py`. Start-up
+verifies every catalog entry against its file, not only the deployed
+ones.
 
-## Executable restart demonstration
+Pins do not capture a whole Python environment. Continuation assumes the
+host's interpreter and standard library are unchanged and that nobody
+edits artifact files while the server runs. A script hash says nothing
+about files the script imports, external services, or the side effects
+of subprocesses.
 
-After [setup](DEVELOPMENT.md):
+When an entity is destroyed, its deployment is retired in the same
+committed tick. Recovery does not bring it back from an older
+checkpoint. The old memory stays in the history, where only trusted code
+can read it. Keeping it does not make it reachable through any gameplay
+action.
+
+## Restart demonstration
+
+`examples/persistence_grid.py` runs a small combat encounter across
+several processes, kills two of them around a commit, and checks that
+the recovered world equals an uninterrupted run. After
+[development setup](DEVELOPMENT.md), run it from the repository root:
 
 ```bash
 uv run --no-sync python -m examples.persistence_grid
 ```
 
-The developer demonstration uses `guarded-deposit-v1`, `combat-v1`, protocol
-5, seed 11, the destruction policy, and 32 ticks. Software is `combat-base`,
-`combat-expedition` and `combat-guard`, each version 1 with memory schema 1.
-Independent controller instances retain their own memories. Temporary
-SQLite stores belong to the demonstration and are removed when it finishes.
+It creates its databases in a temporary directory and removes them when
+it finishes. It prints the scenario settings, then one line per child
+process with its process ID, the tick it last published and its exit
+code, then a summary and the final hashes:
 
-1. An uninterrupted execution establishes the controlled expected Session.
-2. A fresh child creates a durable session and commits through tick 2,
-   including a checkpoint with pending radio and damaged hardware.
-3. A new child attempts tick 3 and exits before commit. Reopening must still
-   find tick 2 with no candidate memory or gameplay effects.
-4. Another child exits after tick 3 commits but before publication. The
-   original child still reports tick 2; a new process recovers tick 3,
-   including guard wreckage, retirement and further expedition damage.
-5. Continuation reaches tick 32 and compares the complete authoritative
-   Session, private memories, previous events and hashes with uninterrupted
-   execution. Accepted-input replay is checked with subprocess launch
-   forbidden.
+```text
+  initialize: pid=40105, published_tick=2, exit=0
+  crash-before: pid=40112, published_tick=2, exit=71
+  crash-after: pid=40117, published_tick=2, exit=72
+  continue: pid=40121, published_tick=32, exit=0
+```
 
-Child process IDs and published ticks make the process boundaries explicit.
-The tests also preserve manufacturing allocation, expenditure and the prior
-outcome that prevents a second manufacture after an unpublished commit.
-These fixed local trials establish recovery behavior, not game balance,
-general controller determinism or power-loss behavior of every filesystem.
+The process IDs differ on every run. Exit codes 71 and 72 are the two
+deliberately killed children: one before its commit and one after its
+commit but before publication. The lines after these say that both
+losses were recovered and that the full session equals uninterrupted
+play. The set-up and what the demonstration does and does not establish
+are in the [persistence validation record](records/PERSISTENCE_VALIDATION.md).
 
 ## Trust and information boundaries
 
-The database, checkpoints, journal, hashes and developer diagnostics are
-privileged implementation data. They can contain hidden entities, remote
-inventories, undelivered messages and private controller memory. They are
-never supplied to player controllers or exposed as convenience player
-queries. Existing observation adapters remain the only gameplay projection.
+The database, checkpoints, journal, hashes and diagnostics are
+privileged data. They can contain entities a player has not seen, remote
+inventories, undelivered messages and private controller memory. They
+are never given to controllers or exposed as player queries. The
+observation adapters are the only view of the world that players get.
 
-Operational checkpoints are not the Obelisk archive. Player-facing history
-and replay need separate knowledge-preserving projections in increment
-0.9d; laboratory isolation and matched-seed benchmarking belong to 0.9e.
-The storage module creates neither an archive gameplay mechanic nor access
-to another entity's observations or software.
+Checkpoints exist for recovery. They are not a history feature for
+players, and persistence adds no game mechanic. Player-facing history
+and replay are not built; see [What exists today](STATUS.md).

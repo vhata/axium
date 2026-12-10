@@ -50,10 +50,10 @@ game: `/livez`, `/readyz` and `/openapi.json` (see [HTTP API](#http-api)).
 
 The server reads the token once, when it starts. To replace it, the
 operator stops the server, writes a new token into `management.token` and
-starts the server again. The token must be 32 to 512 characters, using only
-letters, digits, `-` and `_`, and the file must stay readable by its owner
-only. Clients using the old token then get `unauthorized` until they are
-given the new one. Changing the token does not change the world.
+starts the server again;
+[Change the management token](SERVER.md#change-the-management-token) has the
+commands. Clients using the old token then get `unauthorized` until they
+are given the new one. Changing the token does not change the world.
 
 ## What you can see
 
@@ -347,7 +347,7 @@ command:
 | `committed_tick` | The last tick the world completed and saved. `null` if the server could not load the world. |
 | `tick_interval` | Seconds between ticks while running. |
 | `tick_in_progress` | True while the server is working out a tick. `committed_tick` does not move until that tick is saved. |
-| `error_code` | `null` unless something has gone wrong, then a short code naming the cause. The codes are listed in [Install and run a world](SERVER.md). |
+| `error_code` | `null` unless something has gone wrong, then a short code naming the cause. The codes and what to do about each are listed under [Troubleshooting](SERVER.md#troubleshooting). |
 | `recovery_required` | True after a failure that the operator has to deal with by restarting the server. |
 | `ready` | True when the state is `paused` or `running` and no recovery is required. Other commands work only when this is true. |
 

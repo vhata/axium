@@ -32,6 +32,7 @@ nav = [
   ] },
   { "Run a server" = [
     { "Install and run a world" = "docs/SERVER.md" },
+    { "Server reference" = "docs/SERVER_REFERENCE.md" },
     { "Upgrade from an older world" = "docs/UPGRADING.md" },
   ] },
   { "Contribute" = [
@@ -56,6 +57,8 @@ nav = [
     { "Development history" = "docs/DEVELOPMENT_HISTORY.md" },
     { "Combat increment spec" = "docs/specs/2026-12-06-combat-increment.md" },
     { "Documentation hosting" = "docs/records/DOCS_HOSTING.md" },
+    { "Server validation record" = "docs/records/SERVER_VALIDATION.md" },
+    { "Persistence validation record" = "docs/records/PERSISTENCE_VALIDATION.md" },
   ] },
 ]
 
