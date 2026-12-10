@@ -1,75 +1,51 @@
 ---
-title: A world run by your software
+title: Axium
 ---
 
 # A world run by your software
 
-Axium is a persistent, programmable world. You write the software that
-runs a civilization: gathering resources, manufacturing units and deciding
-how to act with incomplete information. Controllers keep working while you
-are away. You return to observe, investigate and improve their behavior.
+Axium is a game you play by writing programs. A server runs a small
+persistent world on your machine. In it you have a home base and units
+that move around, gather matter and bring it home. Each
+of them is driven by a **controller**: a Python file you write, run once
+per tick (one step of world time, five seconds by default), that reads
+what its unit can observe and decides what the unit does next.
 
-The engineering is the game. A unit must budget energy for the trip home.
-A report can be late. A damaged camera can change what a program knows.
-Better software means handling those conditions through the same limited
-observations available to your units.
+Your controllers keep working while you are away. You come back, look at
+what happened and improve them. A controller only knows what its own unit
+can see a couple of cells around it, and every move costs battery, so the
+work is in writing software that makes good decisions with little
+information and gets its unit home before the energy runs out.
 
-![Conceptual illustration: a home base and an autonomous unit share a world, while the player's knowledge covers only part of it.](assets/civilization-loop.svg)
+There is no score and no fixed objective yet. The starter world gives you
+a base, one unit and a deposit of 30 matter, with simple example
+controllers already running. Reasonable goals are to replace them with
+your own, collect all the matter without stranding a unit, and program
+the new units your base builds.
 
-*Conceptual illustration, not a live map. Local observations and delivered
-reports establish knowledge; they do not reveal the complete world.*
-[Open the illustration at full size](assets/civilization-loop.svg).
+## Start here
 
-## Start with a small civilization
+1. Read [How Axium works](CONCEPTS.md). It is short and explains the
+   terms everything else uses.
+2. Follow [Your first controller](GETTING_STARTED.md). You will start a
+   world, look at it through your home base, and deploy a controller that
+   manufactures a new unit. You need Git, Python 3.12 and uv on macOS or
+   Linux; the tutorial covers installation.
 
-The current starter world gives you a protected home base, one gathering
-unit and a finite resource deposit. Run it locally, inspect what home can
-see, then publish and deploy your own controller. Your civilization source
-can live in its own repository; changing behavior does not require editing
-Axium.
+## Find your way
 
-[Deploy your first controller](GETTING_STARTED.md){ .md-button .md-button--primary }
-[Run a persistent world](SERVER.md){ .md-button }
-
-## Find your path
-
-| You want to… | Start here | Keep nearby |
+| If you want to | Start with | Then |
 | --- | --- | --- |
-| Write civilization software | [Your first controller](GETTING_STARTED.md) | [CLI and SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
-| Operate a world | [Server installation and controls](SERVER.md) | [Upgrading a civilization](UPGRADING.md), [persistence and recovery](PERSISTENCE.md) |
-| Understand the mechanics | [Movement](SPATIAL.md) and [sensing](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [combat](COMBAT.md) |
-| Work on Axium | [Development](DEVELOPMENT.md) | [Architecture](ARCHITECTURE.md), [quality](QUALITY.md), [decisions](DECISIONS.md) |
+| Play: write controllers | [Your first controller](GETTING_STARTED.md) | [Player commands and API](PLAYER.md), [CLI and Python SDK](../packages/client/README.md), [controller protocol](CONTROLLERS.md) |
+| Learn the rules of the world | [Movement](SPATIAL.md) and [cameras](SENSORS.md) | [Resources](RESOURCES.md), [radio](COMMUNICATIONS.md), [damage](COMBAT.md) |
+| Run a server | [Install and run a world](SERVER.md) | [Upgrade from an older world](UPGRADING.md) |
+| Work on Axium itself | [Development setup](DEVELOPMENT.md) | [Architecture](ARCHITECTURE.md), [quality](QUALITY.md) |
+| See where this is going | [Vision](VISION.md) | [What exists today](STATUS.md), [roadmap](ROADMAP.md) |
 
-## What you can use today
+## Before you install
 
-Milestone Zero has reached **increment 0.9c**. A single local server advances
-one durable world, supports pause and single-step controls, and resumes
-committed progress after restart. Players can publish immutable standalone
-Python controllers, service eligible units near home, read current permitted
-observations and keep engineering notes. Operators can deliberately
-[upgrade a supported civilization](UPGRADING.md) into a separate paused world
-while retaining its committed progress and original history.
-
-The detailed mechanic references describe implemented rules and their
-limits. The starter exercises gathering and manufacturing; it does not
-include every mechanic demonstrated elsewhere in the repository. It has
-finite resources and is an early playable foundation, not an endless economy.
-
-**Still ahead:** historical player investigation and replay (0.9d), isolated
-laboratory experiments (0.9e), gates, Obelisk archives and multiplayer.
-The [vision](VISION.md) and [gameplay scenarios](GAMEPLAY_SCENARIOS.md)
-explore that direction; the [roadmap](ROADMAP.md) distinguishes it from
-completed increments.
-
-## A trusted local installation
-
-Axium currently runs trusted controller code with the server user's host
-permissions. It is not a sandbox or a public multiplayer service. Keep the
-management credential private and the service local. Read the
-[trust boundary](PLAYER.md#access-and-knowledge) and
-[world-retention requirements](SERVER.md#retaining-a-world) before keeping
-important progress across development versions.
-
-These pages are built from the [Axium repository](https://github.com/vhata/axium).
-The same Markdown contracts remain readable there. See the
-[documentation guide](DOCUMENTATION.md) to build or improve the site.
+Axium is an early prototype for one player on their own machine. The
+server runs your controllers with your user's permissions and does not
+sandbox them, so run it locally and only with code you trust.
+[Trust and safety](CONCEPTS.md#trust-and-safety) has the details, and
+[What exists today](STATUS.md) lists what is built and what is not.

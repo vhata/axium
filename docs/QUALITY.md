@@ -144,7 +144,7 @@ The `Documentation` workflow separately validates every PR and main push.
 A successful main build supplies the exact artifact to a Pages deployment
 job with narrowly scoped write/OIDC permissions. The `github-pages`
 environment permits only the main branch. See
-[publication and operation](DOCUMENTATION.md#publication-and-operation)
+[publication and operation](records/DOCS_HOSTING.md#publication-and-operation)
 for domain settings, retry and live-site checks.
 
 There is no scheduled extended-validation workflow yet. Introduce one when

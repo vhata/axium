@@ -120,3 +120,22 @@ Prefer useful new APIs and qualitatively different challenges over endless numer
 **Agreed:** the world continues independently of the player; the game should respect player time. No artificial need for constant attention.
 
 **Proposed:** distinguish real-world scheduling, logical simulation ticks, expedition time and accelerated laboratory time. A quick check-in can flag an incident, while a long session can build a new controller. Avoid arbitrary construction delays. World pacing, offline policies and server resource budgets are open.
+
+## 11. Principles to keep
+
+The world defines capabilities and consequences; players define success.
+The interesting failures are engineering problems: a stranded unit can
+be powered but waiting for impossible contact, a blind expedition can
+return using remembered terrain, and an intact hostile can be immobilized
+without being destroyed. Do not impose arbitrary code-size restrictions,
+mandatory kill conditions or omniscient player UI.
+
+Software development belongs in an independent civilization repository.
+The game owns authoritative state; player knowledge is an observation,
+report, remembered fact or explicit management receipt, not world truth.
+Host execution limits are not gameplay limits or security isolation.
+
+The initial policies are deliberately small. Conservative contention,
+fixed recipes, fixed radio payloads and binary damage thresholds are
+revisable ruleset choices, not laws of the generic kernel. Keep evidence
+of trade-offs rather than optimizing or generalizing prematurely.

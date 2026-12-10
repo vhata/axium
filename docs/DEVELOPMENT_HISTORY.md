@@ -255,6 +255,11 @@ Other repository validation was active on the same host.
 | Final controller-free Store recovery | 1.563 seconds |
 | Process restart to ready during the exercise | 1.892 seconds |
 
+The database grew by an average of about 16,096 bytes per tick over those
+611 ticks. At the default five-second interval that would be about
+278 MB per day or 8.34 GB per 30 days, assuming the same workload and
+linear growth. This is an extrapolation from one small run, not a bound.
+
 Step latency includes controller subprocesses, SQLite and HTTP; isolated SQL
 COMMIT latency was not measured. This is one small finite scenario and a
 short run, not a fleet workload or a long-lived storage bound.
