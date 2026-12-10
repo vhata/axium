@@ -4,7 +4,7 @@
 
 ## State and identities
 
-`RulesWorld` contains an entity tuple sorted by integer ID and the next ID to allocate. IDs start at 1, increase monotonically on explicit `create_entity` calls and are local to that world history. They consume no RNG draws. A snapshot carries the allocator alongside entities; independent worlds/forks can allocate the same numbers. Global identities remain undefined. Combat structural failure preserves the identity as inert wreckage; it is never assigned to a new unit. The optional immutable `terrain` field holds `GridTerrain` for the spatial ruleset; nonspatial worlds use None. Entity creation and component edits preserve it. The immutable `pending_messages` and `received_messages` tuples hold delayed radio state; entity edits preserve them. See [Communications](COMMUNICATIONS.md) for their timing and recipient projection, and [Spatial rules](SPATIAL.md) for terrain, Position, Walking and movement invariants.
+`RulesWorld` contains an entity tuple sorted by integer ID and the next ID to allocate. IDs start at 1, increase monotonically on explicit `create_entity` calls and are local to that world history. They consume no RNG draws. A snapshot carries the allocator alongside entities; independent worlds/forks can allocate the same numbers. Global identities remain undefined. Combat structural failure preserves the identity as inert wreckage; it is never assigned to a new unit. The optional immutable `terrain` field holds `GridTerrain` for the spatial ruleset; nonspatial worlds use None. Entity creation and component edits preserve it. The immutable `pending_messages` and `received_messages` tuples hold delayed radio state; entity edits preserve them. See [Ruleset internals](RULESETS.md) for their timing and recipient projection, and for terrain, Position, Walking and movement invariants.
 
 An `Entity` has a tuple of components sorted by explicit component key, with one component per key. It has no unit subclass. `ComponentType(key, value_type, capabilities)` declares an exact payload type and the capabilities it grants while operational. `definition.make(value, integrity=1, max_integrity=1)` checks that type and creates installed hardware. `entity.get_component(definition)` queries installation; `get_operational_component` returns only hardware above zero integrity. Missing components return `None`. Both integrity fields are strict interoperable integers with a positive maximum and an integrity between zero and that maximum.
 
@@ -18,7 +18,7 @@ Direct state construction rejects duplicate or unsorted IDs/keys and an allocato
 
 Construct a frozen `Registry(version, components, actions)` from explicit tuples of trusted definitions. Definitions are sorted by key; duplicate keys and action requirements that no registered component can grant are configuration errors. Registering a definition does not attach a component or grant any entity a capability. There is no runtime plugin installation, automatic discovery or dynamic code loading.
 
-`registry.capabilities(entity)` returns the sorted union granted by operational attached components. Distinct component keys can share a payload type or grant the same capability. Removing or disabling the final provider removes its capability. Affordability and other action-specific preconditions are checked separately; see [Combat](COMBAT.md) for binary integrity and deferred damage.
+`registry.capabilities(entity)` returns the sorted union granted by operational attached components. Distinct component keys can share a payload type or grant the same capability. Removing or disabling the final provider removes its capability. Affordability and other action-specific preconditions are checked separately; see [Ruleset internals](RULESETS.md#combat) for binary integrity and deferred damage.
 
 `ActionDefinition` declares an exact argument type, required capabilities, a validator and an effect function. Validators receive world, actor and arguments, without RNG; they return `None` or `Rejection(reason)`. Effects receive the same values plus the simulation-controlled RNG and return `ActionEffect(replacement_world, events)` or `Rejection(reason)`. Typed callbacks remain normal Python functions. Validators must check field types/values and action-specific preconditions; argument dataclass annotations alone do not validate their contents. The registry checks the outer argument type and recursive immutability, not a generated schema.
 
@@ -33,7 +33,7 @@ Rulesets can supply two ordinary pure validation functions to the registry. `val
 3. Pass that accepted internal batch to the existing kernel: `simulation.step((batch,))`, with `transition=registry.transition`. Raw intents never reach the kernel transition seam. An in-memory batch is bound to its full starting world/tick and registry version; stale or mismatched batches are programmer errors. The [durable journal](PERSISTENCE.md) stores compact entries with starting-state identity and reconstructs that binding against verified replay state, without embedding a full world in each action. No inputs is a valid empty tick; more than one batch is an error.
 4. Resolution preserves submission order. Each accepted action rechecks capabilities and preconditions against the state produced by earlier successful actions. An action rejected during preparation stays rejected even if an earlier action would enable it. Successful actions emit an `action_outcome` event followed by their declared effect events; rejected actions emit only their outcome. Outcome fields contain the original input index, actor, action, status and optional reason. The kernel assigns the resulting tick and event index.
 
-This is the minimal ordered-resolution policy for the illustrative actions. The [spatial ruleset](SPATIAL.md) separately rejects competing moves against tick-start state before this loop; its remaining effects are independent, so submission order grants no movement priority. Neither registry establishes combat initiative or a general fairness policy. The [controller adapter and coordinator](CONTROLLERS.md) build filtered own-state views from one logical starting tick and bind action actors to deployments before this pipeline. They explicitly support movement, resource, radio and combat action sets; trusted registration alone is insufficient to make another action controller-callable. Multiplayer ownership remains undefined.
+This is the minimal ordered-resolution policy for the illustrative actions. The [spatial ruleset](RULESETS.md#grid-and-movement) separately rejects competing moves against tick-start state before this loop; its remaining effects are independent, so submission order grants no movement priority. Neither registry establishes combat initiative or a general fairness policy. The [controller adapter and coordinator](RUNTIME.md) build filtered own-state views from one logical starting tick and bind action actors to deployments before this pipeline. They explicitly support movement, resource, radio and combat action sets; trusted registration alone is insufficient to make another action controller-callable. Multiplayer ownership remains undefined.
 
 Expected reasons include `invalid_actor`, `unknown_action`, `unknown_entity`, `invalid_arguments` and `missing_capability`, plus action-specific validator/effect reasons. A capability grants eligibility, not guaranteed success. A missing component encountered by a trusted state helper remains a programming error; validators/effects must explicitly represent expected unavailability as `Rejection`.
 
@@ -51,18 +51,18 @@ The separate `axium_rules.resources` registry composes grid movement and
 cameras with typed batteries, cargo, deposits, storage, extraction and base
 services. It defines its own tick-start admission for movement, resource
 transfers and manufacturing; illustrative submission order is not a general
-gameplay priority rule. See [Resources](RESOURCES.md) for accounting,
+gameplay priority rule. See [Ruleset internals](RULESETS.md#resources) for accounting,
 composition, proximity, contention and deployment contracts.
 
 The `axium_rules.radio` registry adds one transmission allowance alongside
 physical admission. Its specialized transition retains send-start
 eligibility and advances pending/received messages without a general
 scheduler. Its outcomes acknowledge local transmission only; see
-[Communications](COMMUNICATIONS.md) for delivery, loss and replay semantics.
+[Ruleset internals](RULESETS.md#radio) for delivery, loss and replay semantics.
 
 The `axium_rules.combat` registry admits attacks from tick-start visibility,
 range and energy, completes admitted operations, then applies aggregate
 damage. Structural failure, finite wreckage, repair and receiver survival
-are explicit rules outside the kernel; see [Combat](COMBAT.md).
+are explicit rules outside the kernel; see [Ruleset internals](RULESETS.md#combat).
 
 To add a definition, write an immutable payload/argument type, declare its component key and capability names, then provide a pure validator and explicit effect function in a fixed registry. The kernel sees only `RulesWorld`, `PreparedTick` and the registry's transition function through its existing generic seam; it has no knowledge of these definitions. Tests add a separate random probe/spawn rule to demonstrate extension, deterministic creation, accepted-input replay and snapshot continuation without engine changes.

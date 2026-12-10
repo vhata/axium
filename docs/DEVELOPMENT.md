@@ -59,11 +59,11 @@ The seven implemented packages cover the kernel, trusted rules and their observa
 | `axium-client` / `axium_client` | Player HTTP SDK and JSON CLI (`axium`); standard library only, no authoritative or controller-runtime dependencies. See [Player workflow](PLAYER.md). | Implemented |
 | `axium-laboratory` / `axium_laboratory` | Isolated simulations, scenario batches and reports using engine/rules. | Deferred |
 
-The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py`, `examples/entities.py` and `examples/grid.py` are trusted developer code, not player controllers. Run `uv run --no-sync python examples/grid.py` for the seeded terminal scenario; [Spatial rules](SPATIAL.md) documents its movement policy and seed boundary. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
+The kernel's generic state/input parameters keep entity and action knowledge in the rules package. Rules supplies immutable state and prepared internal inputs through the existing transition seam. `examples/clock.py`, `examples/entities.py` and `examples/grid.py` are trusted developer code, not player controllers. Run `uv run --no-sync python examples/grid.py` for the seeded terminal scenario; [Ruleset internals](RULESETS.md#grid-and-movement) documents its movement policy and seed boundary. To add a rule, explicitly define its immutable component/argument types and register its capabilities, validator and effect; see [Rules](RULES.md). No engine edit or code discovery is needed.
 
-Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in [Sensors](SENSORS.md). Run
+Run `uv run --no-sync python -m examples.controller_grid` for autonomous movement and `uv run --no-sync python -m examples.exploration_grid` for the matched camera comparison documented in the [exploration record](records/experiments/EXPLORATION.md). Run
 `uv run --no-sync python -m examples.resource_grid` for the gathering,
-return-energy and manufacturing demonstration in [Resources](RESOURCES.md). `examples/controller_grid.py` delegates trusted staging to `axium_persistence.session`; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. The server owns production orchestration around this same durable transition path.
+return-energy and manufacturing demonstration in the [resource expedition record](records/experiments/RESOURCE_EXPEDITION.md). `examples/controller_grid.py` delegates trusted staging to `axium_persistence.session`; `examples/controllers/wander.py` is the separate player program, requiring only Python's standard library. Protocol schema, software/deployment identity, filtered observations, execution limits and atomic memory publication are documented in [Controllers](CONTROLLERS.md). Adding a controller-callable action requires an explicit trusted conversion; registry membership alone grants no protocol access. The server owns production orchestration around this same durable transition path.
 
 ## Current validation scope
 
@@ -91,7 +91,7 @@ Combat-v1 retains those guarantees while adding aggregate component damage,
 optional structural loss, explicit protection, finite recovery, repair and
 receiver survival. Integration tests cover deployment retirement and continued
 autonomy after radio loss. Run `uv run --no-sync python -m examples.combat_grid`
-for the matched encounter and lethal lifecycle example; see [Combat](COMBAT.md).
+for the matched encounter and lethal lifecycle example; see the [combat encounter record](records/experiments/COMBAT_ENCOUNTER.md).
 Mutable terrain, transferable hardware and computation loss remain future work.
 
 
