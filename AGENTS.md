@@ -57,8 +57,8 @@ The independent `axium-client` package provides a JSON CLI and Python SDK;
 `civilization-starter/` is copyable into an independent source repository.
 Read docs/PLAYER.md for access, knowledge, local servicing and retry contracts.
 The existing single owner still serializes all SQLite/controller work and
-monotonic ticking. Schema 3 distinguishes durable revisions from logical ticks;
-strict implementation/artifact identity and controller-free recovery remain
+monotonic ticking. Schema 3 keeps schema 2's separation of durable revisions
+from logical ticks and adds the upgrade epoch origin; strict implementation/artifact identity and controller-free recovery remain
 in force. The explicit schema2-to-epoch1 upgrade retains source history and
 complete civilization continuity in a separate paused destination. Read
 docs/PERSISTENCE.md, docs/UPGRADING.md and docs/SERVER.md before changing them.
