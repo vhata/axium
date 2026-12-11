@@ -42,12 +42,12 @@ findings. Follow the [queue guide](../docket/TODO_GUIDE.md) and
   - Starting point: packages/server/src/axium_server/app.py (`boundary`); packages/server/src/axium_server/auth.py (`read_token`); packages/server/tests/test_api.py.
   - Findings: `transport-and-credential-rules-untested`
 
+## P3 Low
+
 - [TOOLING] `derive-gate-package-lists-from-the-workspace` — **Make pytest, mypy and Ruff pick up every workspace package without a hand-edited list.** A new package would pass the gate without being collected or type-checked.
   - Source: review/2026-12-11-0651-full.md, 2026-12-11
   - Starting point: pyproject.toml (`testpaths`, mypy `files`, `known-first-party`); scripts/tests/test_workflow.py.
   - Findings: `pytest-mypy-package-lists-hand-maintained`
-
-## P3 Low
 
 - [TOOLING] `make-client-failures-match-their-documented-codes` — **Bring the client CLI and transport failures in line with the documented exit codes and error codes, with tests.** Three reproduced cases report the wrong thing and the server-error and write paths are untested.
   - Source: review/2026-12-11-0651-full.md, 2026-12-11
