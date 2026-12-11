@@ -1,7 +1,8 @@
 # Persistence internals
 
-This page describes how the `axium_persistence` package stores a world in
-SQLite and brings it back after a restart or a crash. Read it before you
+This page describes how the `axium_persistence` package stores a
+[world](CONCEPTS.md#the-world-and-its-clock) in SQLite and brings it
+back after a restart or a crash. Read it before you
 change the stored format, the recovery checks, the transaction around a
 tick, or the code that upgrades a world. It also explains why almost any
 source change makes existing worlds refuse to open.
@@ -17,10 +18,18 @@ the world while the server is down. It has no player interface. The
 
 ## Terms used on this page
 
+World, tick, entity, controller, memory, data directory and management
+token mean what they mean on [How Axium works](CONCEPTS.md#terms). A
+rules registry is the fixed set of component and action definitions for
+one ruleset; see [Trusted rules](RULES.md#registry). The terms below are
+specific to storage.
+
 | Term | Meaning here |
 | --- | --- |
 | Session | Everything needed to run the next tick: the world snapshot, the active controller deployments with their memories, and the previous tick's events. `Session` in `axium_persistence.session`. |
-| Deployment | One controller attached to one entity, with its software label, command line and memory. |
+| Deployment | One controller attached to one entity, with its software label, command line and memory. The set of active deployments is the roster. |
+| Accepted inputs | The actions the rules accepted for one tick, together with the ones they rejected during preparation. This is the `PreparedTick` described on [Trusted rules](RULES.md#how-a-tick-is-resolved). |
+| Fingerprint | A hash over the source files of the code, recorded in a store so that it opens only under the same code. |
 | Revision | A counter that orders every commit. A tick adds one revision and one tick. A management commit, such as a deployment change, adds one revision and no tick. |
 | Journal | The table with one row per revision, holding what was accepted and what happened. |
 | Checkpoint | A complete stored session at one revision. |
@@ -206,7 +215,10 @@ JSON format version 1 uses UTF-8, sorted object keys, no whitespace,
 `ensure_ascii=False`, finite numbers and preserved array order. Unicode
 is not normalized. Booleans are distinct from integers. Text with
 duplicate keys, invalid Unicode, non-finite numbers, unknown fields,
-non-canonical encoding or nesting deeper than 64 is rejected. Integer
+non-canonical encoding or a value nested more than 64 levels below the
+root is rejected. The root is depth 0, and arrays and objects count the
+same way: any value may sit at depth 64, and a container there must be
+empty. Integer
 bounds follow the field they represent; simulation seeds are Python
 integers, not protocol numbers. Float spelling follows Python's JSON
 encoder, so this is not a cross-language canonical JSON.
@@ -299,9 +311,15 @@ advances the tick.
 The new origin's configuration records the migration name, the old
 origin and head hashes, the old implementation and server fingerprints,
 the old tick, revision and state hashes, and the hashes of the archive
-and the handoff. The old `origin_hash` kept there is the civilization's
-stable identity. The new store has an origin hash of its own, derived
-from its own configuration.
+and the handoff. The old `origin_hash` kept there is the old store's origin
+root: the digest of its configuration and its first checkpoint, as
+defined under
+[SQLite schema and checkpoint policy](#sqlite-schema-and-checkpoint-policy).
+It never changed during the old world's life, so it is the one value
+that names the civilization before the upgrade, and validation compares
+it with the archived database. The new store has an origin hash of its
+own, computed the same way from its own configuration and origin
+checkpoint.
 
 | State | Treatment at the boundary |
 | --- | --- |
@@ -317,7 +335,9 @@ The origin checkpoint's `continuity` has two fields, `artifacts` and
 `operations`. Inherited operations keep their original revision and tick
 and their canonical payloads. Recovery loads them before it reads the
 new journal, so an old operation ID cannot be used again. Ordinary writes
-still enforce old pins, owner freshness and transactional publication.
+still enforce old pins, the stale-store check described under
+[Transaction boundary](#transaction-boundary), and transactional
+publication.
 
 The first diagram shows which process touches which data. Notice that
 the old records reach the new store as checked evidence. The new code
@@ -481,8 +501,9 @@ there is none, the caller can check authorization afresh and try again.
 one read transaction and returns the journal's `TickEvent` values. It
 returns nothing from before the origin and nothing for management
 commits. The server uses these events at start-up to extend its
-ownership list with units manufactured since the origin, and then
-follows new `Turn.result.events` while running. An upgraded world keeps
+ownership list with units manufactured since the origin. While running
+it reads `store.session.previous_events` after each tick, which holds
+the events of the tick that committed last. An upgraded world keeps
 earlier manufactured ownership in its validated player metadata, so old
 events never have to be replayed under new rules.
 

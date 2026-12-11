@@ -1,9 +1,37 @@
-# Increment 0.8 implementation contract
+# Combat increment spec
+
+This page is the implementation contract written on December 6, 2026,
+before the combat increment (increment 0.8: damage, weapons, wreckage,
+recovery and repair) was built. It is a project record for maintainers
+and reviewers, kept to show what was planned. It is written in the
+future tense and addresses the people who were about to build it.
+
+The rules as built are described in [Damage and repair](../COMBAT.md)
+for players and in [Ruleset internals](../RULESETS.md#combat) for
+contributors. Where this page and those pages differ, those pages are
+right. Notes in italics that begin "As built" were added later and are
+not a complete comparison. The [development history](../DEVELOPMENT_HISTORY.md)
+describes the change that implemented this plan, and the
+[combat encounter experiment record](../records/experiments/COMBAT_ENCOUNTER.md)
+holds the results of its example program.
+
+Terms: D066 and D067 are rows in the [decision log](../DECISIONS.md), a
+Session is the complete state after a tick (world, controller memories
+and the previous tick's events), and "the coordinator" is the trusted
+code that runs controllers and commits each tick. Game terms are defined
+in [How Axium works](../CONCEPTS.md#terms).
+
+## The plan as written
 
 This is the narrow implementation plan for damage, combat and recovery.
 The accepted directions D066 and D067 constrain it; they do not require
 hardware inventories, computation budgets or recovered-code execution.
 The implemented contract and validation will be recorded in COMBAT.md.
+
+*As built: the contract is in [Ruleset internals](../RULESETS.md#combat),
+the player's rules are in [Damage and repair](../COMBAT.md) and the
+validation is in the
+[combat encounter experiment record](../records/experiments/COMBAT_ENCOUNTER.md).*
 
 ## Component condition
 
@@ -19,6 +47,9 @@ camera, radio, weapon and structure. Own observations report known
 installed component conditions; current camera observations identify the
 public targetable hardware of visible entities. Private components, enemy
 memory, software and host information remain outside the interface.
+
+*As built: the movement hardware in that set is the component named
+`walking`. The plan's word "locomotion" is not a component name.*
 
 ## Combat admission and resolution
 
@@ -89,3 +120,6 @@ material/energy accounting, repair, transport and deployment lifecycle.
 Accepted-input replay, snapshot continuation and whole-tick failure probes
 cover the combined rules. Full repository gates and independent reviews
 are required before the single milestone PR is ready for user review.
+
+*As built: the work merged as
+[PR #8](https://github.com/vhata/axium/pull/8).*

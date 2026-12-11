@@ -281,7 +281,7 @@ A demonstration program runs the two together.
 
 Run it from the root of an Axium checkout whose dependencies are
 installed. The checkout the [tutorial](GETTING_STARTED.md) made at
-`$AXIUM_TUTORIAL/server` works, and [Development](DEVELOPMENT.md)
+`$AXIUM_TUTORIAL/server` works, and [Development setup](DEVELOPMENT.md)
 covers setting one up otherwise.
 
 ```bash

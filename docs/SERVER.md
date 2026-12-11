@@ -87,7 +87,7 @@ Check that you have the tools:
 | --- | --- | --- |
 | Git | `git --version` | Any recent version |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python packages | `uv --version` | `uv 0.12.17` or a later 0.12 release |
-| Python 3.12 | `uv python find 3.12` | A path ending in `python3.12` |
+| Python 3.12 | `uv python find 3.12` | The path of a Python 3.12 interpreter |
 
 If the last check prints an error, run `uv python install 3.12`. Axium
 needs Python 3.12 exactly; 3.13 will not work.

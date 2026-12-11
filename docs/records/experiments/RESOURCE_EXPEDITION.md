@@ -14,7 +14,7 @@ the same table.
 ## What was run
 
 From the root of a development checkout, set up as in
-[Development](../../DEVELOPMENT.md):
+[Development setup](../../DEVELOPMENT.md):
 
 ```bash
 uv run --no-sync python -m examples.resource_grid

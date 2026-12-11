@@ -1,14 +1,60 @@
 # Development history
 
-This is a concise record of milestone acceptance context, not a second
-decision log or a separate work queue. [Decisions](DECISIONS.md) records
-implementation choices; [Roadmap](ROADMAP.md) tracks planned work;
-[TODO](../TODO.md) tracks actionable deferred concerns. Hosted review
-and CI evidence remains in GitHub. This history is reconstructed from
-the founding design and milestone reviews, not an independent full
-codebase review.
+This page records what each merged change to Axium added, what was
+checked before it was accepted and what it left undone. It is a project
+record for maintainers and reviewers. To see what is built now, read
+[What exists today](STATUS.md).
 
-## 0.1 — Logical time and kernel
+## How to read it
+
+Entries are in the order the changes were merged, oldest first. The
+numbered entries (0.1 to 0.9c) are the increments, the development steps
+listed in the [roadmap](ROADMAP.md). The other entries are documentation
+and maintenance changes, placed where they happened.
+
+Each entry describes the project as it was when that change merged.
+Phrases such as "remains future work", "deferred" and "queued" were true
+then and may not be now. Where a later change overtook a statement, a
+line in italics beginning "Since then" says so.
+
+Outside those lines and this introduction, the entries that were
+already on this page keep their original text, with these edits:
+
+- Headings are punctuated with a colon.
+- The reference lines under headings gained links, and some link labels
+  were changed to match page titles. The 0.8 entry gained a reference
+  line, and the 0.9b line now names the pages that replaced the one it
+  cited.
+- Sentences that point to a record page were added.
+- The 0.8 entry gained the gloss "(its `walking` component)".
+- The upgrade entry gained a sentence that defines "schema 2", "source"
+  and "target".
+
+Six entries were written later, from the merged changes they describe:
+"Design context and milestone history", "Design context before combat",
+"Explanatory diagrams and documentation plan", "Documentation checks in
+CI and publication", "Documentation link previews" and "Documentation
+rewritten by reader".
+
+The entries use these names:
+
+| Name | Meaning |
+| --- | --- |
+| D035, D076 and so on | Rows in the [decision log](DECISIONS.md). |
+| TODO | The repository's queue of deferred work, [TODO.md](../TODO.md). "Queued" and "deferred" refer to it. |
+| Docket | The workflow tooling this repository uses for queued work and independent reviews (`docket/CONTRACT.md`). |
+| First Contact | The first playable milestone, also called Milestone Zero. The increments are steps toward it. |
+| Protocol version | The version of the JSON messages exchanged with controllers. See [Controller protocol](CONTROLLERS.md). |
+| Session, Store | The complete state after a tick, and the class that keeps it in SQLite. See [Persistence internals](PERSISTENCE.md). |
+| `starter-v1`, `combat-v1` | The name of the starter world's scenario and the ruleset it runs. See [Ruleset internals](RULESETS.md). |
+| Seed 11 | The default world seed of `axium-server init`. The runs recorded here that name a seed use it. |
+| Product and workflow tests | Tests of Axium's own packages and examples, and tests of the repository's workflow scripts. |
+
+This history is reconstructed from the founding design and the milestone
+reviews. It is not an independent review of the whole codebase. Hosted
+review and CI evidence remains in GitHub.
+
+## 0.1: Logical time and kernel
 
 Commits [b248606](https://github.com/vhata/axium/commit/b248606),
 [832b4f0](https://github.com/vhata/axium/commit/832b4f0) and
@@ -22,7 +68,7 @@ Recursive immutability was originally contractual, RNG copying per tick
 was accepted pending evidence of cost, and durable schemas, cross-version
 replay and verified ruleset identity remained open.
 
-## 0.2 — Entities, components and registered actions
+## 0.2: Entities, components and registered actions
 
 D039–D042; reviewed branch head
 [0685b32](https://github.com/vhata/axium/commit/0685b32).
@@ -37,7 +83,7 @@ prepared batches, one component per key, conditional capabilities, field
 invariants and mixed-action resolution were deferred rather than expanded
 into premature refactors. See the corresponding TODO entries.
 
-## 0.3 — Geography
+## 0.3: Geography
 
 [PR #1](https://github.com/vhata/axium/pull/1); D044–D046.
 
@@ -50,7 +96,7 @@ checked; the author reported 146 product and 15 workflow tests.
 The user merged the PR and filed topology coupling and position versus
 movement obstruction as deferred concerns.
 
-## 0.4 — Autonomous controllers
+## 0.4: Autonomous controllers
 
 [PR #2](https://github.com/vhata/axium/pull/2); D047–D050.
 
@@ -69,7 +115,22 @@ action adapters, artifact identity and entity-loss lifecycle. Subprocesses
 are not a sandbox. The current example coordinator and developer map are
 not a production server or player interface.
 
-## 0.5 — Sensors and exploration
+*Since then: a server arrived in 0.9b and a player interface in 0.9c.*
+
+## Design context and milestone history
+
+[PR #3](https://github.com/vhata/axium/pull/3). Documentation only.
+
+Added ten illustrative [gameplay scenarios](GAMEPLAY_SCENARIOS.md) with
+the design intent behind each, so that the reasons for earlier choices
+would survive outside review conversations. This page was started in the
+same change, with entries for 0.1 to 0.4, and the roadmap gained the
+proposed sequence of remaining increments. The change also separated two
+ideas that had been blurred: limits the host places on a controller
+process, and limits that simulated hardware places on a unit. The
+scenarios describe intended experiences and are not required features.
+
+## 0.5: Sensors and exploration
 
 [PR #4](https://github.com/vhata/axium/pull/4); D051–D054.
 
@@ -80,12 +141,18 @@ headless comparison retains the blind baseline and an isolated-cell seed,
 with developer maps and coverage denominators kept outside player inputs.
 Camera geometry, hidden-state noninterference, independent memory, shared
 starting views and transactional/replay behavior have focused tests.
+The comparison's set-up and numbers are in the
+[exploration experiment record](records/experiments/EXPLORATION.md).
 
 The full laboratory, hardware damage/power, radio, persistence and player UI
 remain future work. This increment does not establish untrusted-code
 isolation, dynamic-world exploration guarantees or gameplay balance.
 
-## 0.6 — Base, energy and resources
+*Since then: battery power arrived in 0.6, radio in 0.7, hardware damage
+in 0.8 and persistence in 0.9a. The laboratory and a player UI are still
+not built.*
+
+## 0.6: Base, energy and resources
 
 [PR #5](https://github.com/vhata/axium/pull/5); D055–D060.
 
@@ -104,6 +171,11 @@ the reckless policy delivers nothing and strands its unit. This demonstrates
 operational choices and expansion, not economy balance or fleet coordination.
 External base power, conservative contention, future combat protection,
 communications and durable civilization progress remain bounded limitations.
+The run is described in full in the
+[resource expedition experiment record](records/experiments/RESOURCE_EXPEDITION.md).
+
+*Since then: communications arrived in 0.7, base protection in 0.8 and
+durable progress in 0.9a.*
 
 The four outstanding 0.5 architectural concerns were already recorded in
 TODO: observation-safe identities, protocol migration, memory growth and
@@ -111,7 +183,7 @@ dynamic-occupancy exploration. They remain open. Resource work resolves
 position versus obstruction and narrows hardware availability, action
 adapters and mixed-action resolution without claiming their future portions.
 
-## 0.7 — Communications and disconnected autonomy
+## 0.7: Communications and disconnected autonomy
 
 [PR #6](https://github.com/vhata/axium/pull/6); D061–D065.
 
@@ -145,6 +217,9 @@ also deferred. No combat, damage,
 automatic routing, remote deployment, durable persistence, server, frontend,
 multiplayer or untrusted-code isolation is established by this increment.
 
+*Since then: combat and damage arrived in 0.8, durable persistence in
+0.9a and a server in 0.9b.*
+
 The architectural reviews of 0.5–0.7 inspected the main implementations
 and verified successful hosted CI, but did not independently execute
 the suites. The PR authors reported 366, 599 and 773 product tests
@@ -153,7 +228,27 @@ remain synthetic demonstrations. The deferred findings from all three
 reviews are recorded in TODO, including operational cost discovery,
 stranded recovery, generated-world gathering and resource permissions.
 
-## 0.8 — Damage, combat and recovery
+## Design context before combat
+
+[PR #7](https://github.com/vhata/axium/pull/7); D066 and D067. Documentation only.
+
+Damage and removal touch the movement, resource, radio and controller
+rules at once, so the design intent was written down before any of those
+policies were chosen. Two principles were recorded. Combat is defined by
+what units can do to each other and what follows, with no built-in goal
+of destruction: disabling one capability can be enough for a player's
+purpose. Computing hardware may one day decide whether a unit's software
+can run, without artificial limits on programs. The change also listed
+the questions 0.8 would have to settle (protection, damage, ordering,
+message delivery, what happens to a destroyed entity, what others can
+observe), filed four deferred findings from the resource review in TODO
+and clarified the validation evidence for 0.5 to 0.7 above.
+
+## 0.8: Damage, combat and recovery
+
+[PR #8](https://github.com/vhata/axium/pull/8); D068 to D075. The plan written beforehand is the
+[combat increment spec](specs/2026-12-06-combat-increment.md); the rules
+as built are in [Ruleset internals](RULESETS.md#combat).
 
 The component state now distinguishes installed integrity from operational
 availability. Optional Structure governs structural failure; no universal
@@ -172,8 +267,8 @@ without enemy private state or detailed damage outcomes.
 
 The [combat encounter](records/experiments/COMBAT_ENCOUNTER.md) compares three matched
 32-tick trials on one fixed map with seed 11. Avoidance preserves hardware;
-incapacitation disables the guard's weapon and locomotion while collecting
-four material without destroying it. Destruction recovers two material
+incapacitation disables the guard's weapon and locomotion (its `walking`
+component) while collecting four material without destroying it. Destruction recovers two material
 while the expedition continues without camera or radio, returns and repairs.
 A separate lethal exposure retires the expedition but preserves its final
 legitimate report at base. Reports remain dated player knowledge rather
@@ -189,7 +284,9 @@ recovered-code execution remain deferred. D068–D075 record the narrow
 implementation choices; remaining mutable-world and wider-scenario work
 remains in TODO and [Open questions](OPEN_QUESTIONS.md).
 
-## 0.9a — Durable persistence and transactional recovery
+*Since then: durable recovery arrived in 0.9a.*
+
+## 0.9a: Durable persistence and transactional recovery
 
 [PR #9](https://github.com/vhata/axium/pull/9); D076–D080.
 
@@ -215,12 +312,21 @@ Contact's exit criteria are unchanged. The outstanding 0.8 architectural
 concerns about intact resource recovery, specialized hardware inspection,
 recoverable simulated computation and composed rulesets remain in TODO;
 none becomes a gameplay feature through operational persistence.
+What these runs do and do not establish is summarized in the
+[persistence validation record](records/PERSISTENCE_VALIDATION.md).
+
+*Since then: 0.9b and 0.9c are built, as the next two entries describe.
+0.9d and 0.9e are not.*
 
 <a id="09b--production-session-coordination"></a>
 
-## 0.9b — Production session coordination
+## 0.9b: Production session coordination
 
-D081–D085; [operational contract and deployment](SERVER.md).
+[PR #10](https://github.com/vhata/axium/pull/10); D081 to D085. The operator's guide is
+[Install and run a world](SERVER.md), exact behaviour is in the
+[Server reference](SERVER_REFERENCE.md), and the
+[server validation record](records/SERVER_VALIDATION.md) summarizes the
+evidence below.
 
 The outer server runs one durable world independently of player presence.
 A dedicated owner thread serializes Store use, monotonic tick scheduling and
@@ -306,11 +412,15 @@ Player management, historical investigation and isolated laboratories remain
 upgrades, checkpoint-based fast recovery and representative storage-growth
 measurement remain queued; no compatibility check is weakened.
 
+*Since then: player management (0.9c) is built, and an upgrade path for
+worlds created by the 0.9c code arrived with "Durable upgrade
+consolidation" below.*
 
-## 0.9c — Player management and independent civilization software
+## 0.9c: Player management and independent civilization software
 
-D086–D092; [player workflow](PLAYER.md), [server lifecycle](SERVER.md)
-and [durable management revisions](PERSISTENCE.md).
+[PR #11](https://github.com/vhata/axium/pull/11); D086 to D092; [player workflow](PLAYER.md),
+[server lifecycle](SERVER.md) and
+[durable management revisions](PERSISTENCE.md).
 
 The player now uses a dependency-free HTTP SDK/JSON CLI from an independent
 source directory. Token-authenticated management publishes immutable standalone
@@ -386,14 +496,32 @@ utilities, richer dependency closures, single-step retry identities, service
 restart policy, durable-world upgrades, fast recovery and representative
 storage growth remain queued. Compatibility checks were not weakened.
 
+*Since then: an upgrade path for worlds created by this increment's code
+arrived with "Durable upgrade consolidation" below.*
+
+## Explanatory diagrams and documentation plan
+
+[PR #12](https://github.com/vhata/axium/pull/12). Documentation only.
+
+Added Mermaid diagrams beside the architecture, persistence, server,
+player, radio and combat pages, because the written contracts recorded
+decisions without showing how the parts fit together. Described a
+reading path for each kind of reader and proposed the static
+documentation site that the next entry builds. Reran the fixed radio and
+combat examples and corrected the radio example's energy figure, as the
+0.7 entry above explains. Proposed working through the deferred queue
+before the next large gameplay step.
+
 ## Documentation website
 
-PR #13; D093. Pinned Zensical tooling builds a searchable static site from
+[PR #13](https://github.com/vhata/axium/pull/13); D093. Pinned Zensical tooling builds a searchable static site from
 canonical Markdown, with player, operator and contributor navigation. A
 first-controller tutorial covers server installation, independent client
 setup, immutable publication, local replacement, manufacturing and restart.
 Generated sources and output remain ignored. CI integration and GitHub Pages
 publication are documented proposals requiring separate authorization.
+
+*Since then: both were authorized and added by the next entry.*
 
 The tutorial ran against a disposable native server with seed 11 and an
 independent client-only environment. The factory waited with six matter at
@@ -411,10 +539,45 @@ gate and focused projection, asset-integrity and actual-generator regressions.
 These are local browser and synthetic workflow results, not public hosting,
 all-browser coverage or a complete assistive-technology audit.
 
+*Since then: the number of diagrams has changed as pages were rewritten,
+so "all ten" is the count at the time of this change.*
+
+## Documentation checks in CI and publication
+
+[PR #14](https://github.com/vhata/axium/pull/14); D094.
+
+Added a GitHub Actions workflow, `.github/workflows/documentation.yml`,
+that runs the documentation checks on every pull request and on every
+push to `main`. A successful `main` build is uploaded and then deployed
+to GitHub Pages by a separate job, which is the only job with permission
+to publish. The site's configured address is `https://axium.vhata.net/`.
+The reason was that documentation checks had only run locally and
+reviewed pages had no repeatable way to reach readers. The
+[documentation hosting record](records/DOCS_HOSTING.md) describes the
+workflow, the Pages settings, DNS, and how to retry or roll back.
+
+## Documentation link previews
+
+[PR #16](https://github.com/vhata/axium/pull/16).
+
+Pages shared as links had no preview because the static site carried no
+social metadata or preview image. The site generator now writes Open
+Graph and Twitter card metadata and one preview image per page. The
+fonts used for the images are pinned by upstream commit and hash, and
+the build checks every page's metadata and image, so two builds from the
+same sources produce the same images. Generated images stay in ignored
+build output. This change merged a few minutes before the upgrade work
+in the next entry.
+
 ## Durable upgrade consolidation
 
 [PR #15](https://github.com/vhata/axium/pull/15); D095–D096.
-The supported operator procedure is [Upgrading a civilization](UPGRADING.md).
+The supported operator procedure is
+[Upgrade from an older world](UPGRADING.md), and the
+[persistence validation record](records/PERSISTENCE_VALIDATION.md)
+summarizes the evidence below. In this entry "schema 2" is the database
+layout written by the 0.9c code, the "source" is a world in that layout
+and the "target" is the upgraded copy.
 This work precedes 0.9d; it does not implement historical player projections.
 
 ### Reproducible source and scope
@@ -512,6 +675,36 @@ catalog rows, private diagnostic redaction and alias-safe destination checks.
 The operator pages and diagrams were checked in the built canonical site.
 This is local/disposable evidence, not a production deployment, a long-lived
 storage benchmark, cross-protocol support or historical runtime orchestration.
+
+## Documentation rewritten by reader
+
+[PR #17](https://github.com/vhata/axium/pull/17), [PR #18](https://github.com/vhata/axium/pull/18), [PR #19](https://github.com/vhata/axium/pull/19), [PR #20](https://github.com/vhata/axium/pull/20) and a
+final change to the contributor, direction and record pages.
+
+The documentation had been written by and for the people who built each
+increment. It used terms it never defined, gave commands without saying
+where to run them or what they print, and mixed status notes and review
+evidence into pages meant for learning. An audit of every page against
+the code traced this to the documentation rules themselves, which asked
+authors to put evidence and caveats into the pages readers learn from.
+
+The rewrite gives each page one reader and was done in five parts:
+
+- #17 set the new rules in [Writing documentation](DOCUMENTATION.md) and
+  added [How Axium works](CONCEPTS.md) and
+  [What exists today](STATUS.md) for newcomers.
+- #18 rewrote the tutorial with real output and added
+  [Write your own controller](WRITING_CONTROLLERS.md).
+- #19 rewrote the operator pages: installing, running, backing up and
+  upgrading a world.
+- #20 rewrote the five world-rule pages from the side of a controller,
+  and moved engine detail to [Ruleset internals](RULESETS.md) and
+  experiment results to `docs/records/experiments/`.
+- The final change covers the contributor pages, the direction pages
+  and these records.
+
+Evidence that used to sit in reader pages now lives in the pages under
+`docs/records/`. The game's behaviour did not change.
 
 ## Review practice
 
