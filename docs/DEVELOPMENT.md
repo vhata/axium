@@ -187,7 +187,7 @@ prints `Success: no issues found in 12 source files`.
 | `zensical.toml` | The documentation site's configuration, including its navigation. |
 | `docket/` | Docket, the workflow this project's coding agents follow: its contract, guides and checking scripts. It is a verbatim copy of an external project and is never edited here. See [Quality and review](QUALITY.md#how-a-change-is-reviewed). |
 | `TODO.md` | The queue of deferred work, in stages from "needs triage" to "ready". |
-| `review/` | The index of whole-codebase reviews (none recorded yet) and `BACKLOG.md`, the findings promoted from them. |
+| `review/` | The index of whole-codebase reviews, their snapshots, and `BACKLOG.md`, the findings promoted from them. |
 | `plans/` | Dated implementation plans for larger pieces of work. |
 | `AGENTS.md` | Instructions for coding agents working in this repository. |
 | `Dockerfile`, `compose.yaml` | The container image and Compose file described in [Install and run a world](SERVER.md#docker-compose). |

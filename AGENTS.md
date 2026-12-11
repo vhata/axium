@@ -11,7 +11,7 @@ This project is run with docket. Read [docket/CONTRACT.md](docket/CONTRACT.md) b
 - Queue areas: `[ENGINE]`, `[RULES]`, `[TOOLING]`, `[DOCS]`.
 - Concurrency cap: at most two heavy builds or simulation batches at once; independent lightweight checks may run in parallel.
 - Merging and releases: the user merges, releases and deploys unless explicitly delegated in the current session; retain incremental, coherent commits during development and use linear history.
-- Optional pieces in force: review ledger and staged TODO queue; the first full codebase review is a separate requested task. The roadmap is direction, not a claimable queue. Stacked PR workflows and scheduled extended validation are deferred until needed.
+- Optional pieces in force: review ledger and staged TODO queue; codebase reviews are recorded in `review/` when requested. The roadmap is direction, not a claimable queue. Stacked PR workflows and scheduled extended validation are deferred until needed.
 - Environment: use uv-managed Python 3.12 environments per worktree, with the shared lockfile. The current product is headless and uses trusted local rules; the optional server runs one local world with no external services. Confirm billable resources before provisioning them.
 
 <!-- docket:end -->

@@ -152,9 +152,9 @@ continues without it.
 Separately from the review of each change, the whole codebase can be
 reviewed on request. The procedure is the
 [code review guide](../docket/CODE_REVIEW_GUIDE.md), and the results are
-indexed in [review/README.md](../review/README.md). No such review has
-been recorded yet, so `review-due.sh` reports that one is due. This
-section gives that procedure its project-specific inputs.
+indexed in [review/README.md](../review/README.md). `review-due.sh`
+reports when the next one is due. This section gives that procedure its
+project-specific inputs.
 
 **Source paths.** `packages examples scripts`.
 
