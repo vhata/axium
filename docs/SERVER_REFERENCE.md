@@ -216,33 +216,36 @@ been saved, and return the status object as it stands at that moment.
 
 ### Sending requests
 
-Routes marked "yes" need the management token in an `Authorization`
-header. Run this in a second terminal, with `AXIUM_HOME` set as above,
-while the server is running:
+For routes marked "yes", the client reads the management token from a
+file and sends it in the [Authorization header](PLAYER.md#http-api).
+Using the client keeps the token out of command arguments and bypasses
+proxies.
+
+With a new world running on this machine, open a second terminal in
+`$AXIUM_HOME/server`, with `AXIUM_HOME` set as above. Send `GET /status`
+to check that the clock is paused at tick 0.
 
 ```bash
-curl -s \
-  -H "Authorization: Bearer $(cat "$AXIUM_HOME/world/management.token")" \
-  http://127.0.0.1:8000/status
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
+.venv/bin/axium ops status
 ```
 
 ```json
-{"state":"paused","committed_tick":0,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
+{"committed_tick": 0, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
 A `POST` or `PUT` body must be a JSON object sent with
 `Content-Type: application/json`. Routes that take no parameters still
-need an empty object:
+need an empty object. In the same terminal, this sends `POST /step` with
+`{}` and advances the paused world to tick 1.
 
 ```bash
-curl -s -X POST \
-  -H "Authorization: Bearer $(cat "$AXIUM_HOME/world/management.token")" \
-  -H "Content-Type: application/json" -d '{}' \
-  http://127.0.0.1:8000/step
+.venv/bin/axium ops step
 ```
 
 ```json
-{"state":"paused","committed_tick":1,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
+{"committed_tick": 1, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
 The server reads the token file once, when it starts.

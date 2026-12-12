@@ -400,18 +400,15 @@ commands.
 
 ## HTTP API
 
-The client is a thin layer over an HTTP API, and anything that can send
-JSON over HTTP can play. Send the token in an `Authorization: Bearer`
-header:
+The client sends JSON over HTTP. For example, `ops status` sends
+`GET /status` and prints the [clock status](#controlling-the-clock).
+It reads the token from the file you [configured](#connecting) and
+connects directly, ignoring proxy settings.
 
-```bash
-curl -s -H "Authorization: Bearer $(cat "$AXIUM_TOKEN_FILE")" \
-  "$AXIUM_URL/status"
-```
-
-```json
-{"state":"paused","committed_tick":7,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
-```
+If you write your own client, send the token in the `Authorization`
+header as `Bearer`, a space and the token. Keep the token out of command
+arguments, which other processes can read. Connect directly to the
+intended server and refuse redirects so the token stays private.
 
 Request bodies are JSON objects. A `POST` with nothing to say still needs
 an empty object, `{}`. Unknown fields, repeated keys and values of the
