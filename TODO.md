@@ -12,6 +12,12 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ## Needs triage
 
+### Unprioritized
+
+- [TOOLING] `bypass-proxies-in-lifecycle-demonstration` — **Keep the standalone lifecycle example's temporary management token on loopback.** Its HTTP helper uses the default urllib opener, which can inherit a configured proxy. The tutorial test disables proxies for its own process only. Use an explicit direct connection in the shared helper and verify with a dummy token and loopback proxy.
+  - Source: Independent review of the live tutorial tests on `review/protect-world-recovery-instructions`, 2026-12-11.
+  - Starting point: examples/server_lifecycle.py, `request`.
+
 ### P2 Normal
 
 - [RULES] `review-own-hardware-pseudo-components` — **Decide whether `position`, `nonblocking` and `protection` should appear in a controller's own `hardware` list.**
@@ -255,13 +261,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ### P2 Normal
 
-- [TOOLING] `fail-serve-on-uninitialized-data-directory` — **Make `serve` exit with a clear message when the data directory holds no world.**
-  - Concern: `axium-server serve` pointed at an empty or wrong directory keeps running with `/livez` 200 and `/readyz` 503 and may leave a lock file behind. An operator who mistyped a path sees a running server that never becomes ready.
-  - Recommendation: Fail fast before binding the port when initialization files are missing, naming the directory and the `init` command. Keep the failed-but-live state for errors that appear after a valid start.
-  - Starting point: packages/server/src/axium_server/coordinator.py startup; packages/server/src/axium_server/cli.py serve.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-  - Depends on: `report-empty-data-directory-as-uninitialized`
-
 - [TOOLING] `pin-checks-workflow-actions` — **Pin the actions in the checks workflow by commit.**
   - Concern: `.github/workflows/documentation.yml` uses commit-pinned actions; `.github/workflows/checks.yml` still uses tag references.
   - Recommendation: Pin them the same way. CI changes need the user's approval in that turn.
@@ -302,144 +301,15 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 
 ## Ready for separate work
 
-### P1 High
-
-- [TOOLING] `reject-deeply-nested-memory-without-failing-world` — **Stop a deeply nested deployment memory from putting the world into the failed state.**
-  - Concern: A deployment whose starting memory is nested about 200 levels deep is answered with `world_failed` (503) and latches the world as `failed` with `error_code: transition_failure` and `recovery_required: true`; every later command gets `world_unavailable` until the server is restarted. Measured with nested lists: `invalid_memory` from 64 to 150 levels, `world_failed` at 200, `invalid_request` at 400. The server log shows `DeploymentRequest.model_validate_json` in player.py raising a pydantic recursion-limit `ValidationError` on the owner thread, which the coordinator treats as a world failure. One authenticated request stops the world.
-  - Recommendation: Reject over-deep bodies with one code before they reach the owner thread, treat validation errors there as request errors, and add a regression test across the three depth bands.
-  - Starting point: packages/server/src/axium_server/player.py request validation; app.py body middleware; coordinator.py failure handling.
-  - Related: `remove-unreachable-error-codes`.
-  - Source: Independent review of the player documentation rewrite, task/docs-player-path, 2026-12-09.
-
-- [TOOLING] `preserve-backlog-fields-on-update` — **Stop `backlog update` and `backlog create --entry-id` from silently discarding existing note content.**
-  - Concern: `backlog update` sends default values for every option not given, so updating a title reopens a closed note and clears its description and references. `backlog create --entry-id X` is a PUT that overwrites an existing note X without warning.
-  - Recommendation: Decide between partial-update semantics in the client (read, merge, write) and an explicit replace command; make overwriting an existing entry on create an error or require a flag.
-  - Starting point: packages/client/src/axium_client/cli.py backlog commands; packages/client/src/axium_client/client.py put_backlog.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-  - Scope: Merge only supplied fields on update. Reject a create over a different existing note and allow an identical retry. Keep explicit SDK replacement available and document concurrent edits.
-
-- [TOOLING] `detect-relocated-world-copies` — **Detect a copied world that still runs controller files from its original directory.**
-  - Concern: A copy of a data directory served from a new path opens without error while the original still exists, because controller commands hold the original's absolute artifact paths. The copy then depends on files outside itself, and fails with `software_unavailable` once the original is removed.
-  - Recommendation: Refuse to open a world whose recorded artifact paths are outside its own data directory, with a message that names both paths.
-  - Starting point: packages/server/src/axium_server/player_store.py; packages/persistence/src/axium_persistence/identity.py.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
 ### P2 Normal
 
-- [TOOLING] `return-coded-errors-for-unknown-routes` — **Return the documented error shape for unknown paths and methods.**
-  - Concern: An authenticated request for an unknown path or wrong method gets FastAPI's default `{"detail": "Not Found"}` (404) or `{"detail": "Method Not Allowed"}` (405) instead of `{"error": CODE}`, so the client reports a bare `http_error`. `/docs` and `/redoc` answer 401 without a token and 404 with one, which misleads someone looking for an API browser.
-  - Recommendation: Add handlers that return coded `not_found` and `method_not_allowed` errors, and test them.
-  - Starting point: packages/server/src/axium_server/app.py.
-  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
-
-- [TOOLING] `remove-unreachable-error-codes` — **Remove or expose the `invalid_interval` and `unknown_command` error codes.**
-  - Concern: Both codes exist in the coordinator and player layers but cannot be reached over HTTP, because request validation in `app.py` rejects the same inputs first as `invalid_request`. The interval bounds are defined twice.
-  - Recommendation: Keep one definition of each bound, and either map the validation failure to the specific code or delete the dead code.
-  - Starting point: packages/server/src/axium_server/app.py; coordinator.py; player.py; settings.py.
-  - Related: `reject-deeply-nested-memory-without-failing-world`.
-  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
-
-- [TOOLING] `make-backlog-create-retry-safe` — **Make `backlog create` safe to retry without `--entry-id`.**
-  - Concern: Without `--entry-id` the client generates a new random ID on every invocation, so repeating a `create` after a timeout stores a duplicate note unless the user copies the ID out of the error output.
-  - Recommendation: Print the generated ID before sending, or derive it so that a repeat is recognizable; document the chosen behaviour.
-  - Starting point: packages/client/src/axium_client/client.py put_backlog; cli.py.
-  - Related: `preserve-backlog-fields-on-update`.
-  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
-  - Scope: Show the generated ID on standard error before sending. Retry with that ID and the same content.
-
-- [TOOLING] `report-missing-token-locally` — **Report a missing token in the client before sending a request.**
-  - Concern: With no token configured the client sends the request unauthenticated and prints the server's generic `unauthorized`, which does not tell a newcomer that `AXIUM_TOKEN_FILE` is unset.
-  - Recommendation: Fail with `invalid_configuration` and a message naming the variables when no token source is configured, except for the three public routes.
-  - Starting point: packages/client/src/axium_client/config.py; transport.py.
-  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
-
-- [TOOLING] `explain-missing-program-path-failure` — **Say why a world fails when its program directory moves.**
-  - Concern: A world records the full path of the `.venv/bin/python` that created it. Moving or deleting the checkout gives `controller executable is missing`, which does not name the path or say that the checkout location matters.
-  - Recommendation: Include the recorded path in the logged failure, and consider recording the interpreter's resolved path instead of the virtual environment's.
-  - Starting point: packages/persistence/src/axium_persistence/identity.py; packages/server/src/axium_server/starter.py.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
-- [TOOLING] `report-empty-data-directory-as-uninitialized` — **Report an existing directory with no world as uninitialized.**
-  - Concern: `serve` on a missing directory reports `initialization_required`, but on an existing empty directory it reports `persistence_failure` (`unable to open database file`) and leaves an `.owner.lock` behind.
-  - Recommendation: For owner startup, check for the database before opening it and report `initialization_required`; do not create the lock file in a directory that holds no world.
-  - Starting point: packages/server/src/axium_server/coordinator.py; ownership.py.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
-- [TOOLING] `pin-container-base-image-digest` — **Pin the container base image by digest.**
-  - Concern: The Dockerfile names `python:3.12.12-slim-bookworm` by tag. A world checks the interpreter's bytes, so an image rebuilt later from the same source can fail to open a world if the tag has been republished.
-  - Recommendation: Pin the base image digest, and document saving the built image as the supported way to keep a world.
-  - Starting point: Dockerfile.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
-- [TOOLING] `avoid-shared-compose-image-tag` — **Stop separate checkouts from overwriting each other's container image.**
-  - Concern: `compose.yaml` sets `image: axium:local`, so `docker compose build` in a second checkout retags the image a running project from the first checkout depends on.
-  - Recommendation: Drop the fixed image name so Compose names the image after the project, or derive the tag from the source revision.
-  - Starting point: compose.yaml; docs/SERVER.md; docs/UPGRADING.md.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
-- [TOOLING] `tidy-upgrade-command-output` — **Make export and upgrade output easier to check.**
-  - Concern: `upgrade` and `validate` print one very long line that includes the full source-file manifest, an existing output path surfaces as a raw `[Errno 17] File exists`, and `history/` is created with default permissions because the 0700 mode applies only to the leaf directory.
-  - Recommendation: Print a short summary with the manifest behind an option, name the path in the refusal, and create `history/` with mode 0700.
-  - Starting point: packages/server/src/axium_server/upgrade.py; scripts/export_world.py.
-  - Source: Documentation rewrite of the operator pages, task/docs-operator-path, 2026-12-09.
-
-- [TOOLING] `reject-retain-on-install-in-cli` — **Reject `deployments install --memory-mode retain` in the client.**
-  - Concern: The CLI accepts `retain` for `install`, but the server only allows it for `replace` and answers with a generic 422 `invalid_request`.
-  - Recommendation: Restrict the CLI choice per subcommand or report a specific local error, and cover it with a test.
-  - Starting point: packages/client/src/axium_client/cli.py; packages/server/src/axium_server/player_models.py.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-- [TOOLING] `handle-memory-exceeding-request-limit` — **Define what happens when a controller's memory grows past the request size limit.**
-  - Concern: Memory is sent in each request and returned in each response, both capped at 1 MiB. A response over the cap fails as `output_limit`. A controller whose memory then pushes the request over the cap fails with `request_limit` until a smaller observation fits or memory is reset. A permanently oversized request can strand the unit. Nothing warns the author as memory approaches the limit.
-  - Recommendation: Confirm the behaviour with a test, then choose a policy: reject an oversized memory at the response that produces it, expose memory size to the controller, or document the cap as a deliberate constraint.
-  - Starting point: packages/runtime/src/axium_runtime/runtime.py limits; docs/CONTROLLERS.md failure codes.
-  - Related: `evaluate-controller-memory-growth`
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-  - Scope: Keep the transport cap. Exercise temporary and persistent oversize requests and document both outcomes.
-
-- [TOOLING] `report-world-version-in-inspect` — **Show a world's schema and implementation identity in `inspect` and `validate`.**
-  - Concern: Neither command prints the storage schema version or which implementation created the world. An operator cannot tell whether the upgrade guide applies to their world, or why a world refuses to start, without reading the database.
-  - Recommendation: Print schema version, epoch and a short implementation fingerprint, and make the identity-mismatch error say which package changed.
-  - Starting point: packages/server/src/axium_server/cli.py inspect; packages/server/src/axium_server/upgrade.py validate output.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-- [TOOLING] `configure-server-logging` — **Give the server deliberate log output.**
-  - Concern: Axium's own loggers are not configured. Uvicorn prints its start-up and shutdown lines, but server failures reach stderr only through Python's last-resort handler, access logging is off, and nothing is written to a file. Operators are told to inspect logs that mostly do not exist.
-  - Recommendation: Configure a format and level for the server process, log lifecycle events (start, ready, pause, resume, failure with error code), and document where output goes natively and under Docker.
-  - Starting point: packages/server/src/axium_server/cli.py uvicorn settings; packages/server/src/axium_server/coordinator.py logger.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-- [TOOLING] `test-tutorial-against-live-server` — **Run the first-controller tutorial and starter workflow against a real server in automated tests.**
-  - Concern: No automated test runs the tutorial's command sequence or `civilization-starter/workflow.py` over HTTP. The numbers the tutorial quotes (entity IDs, steps needed, matter thresholds) are checked only by hand and can drift.
-  - Recommendation: Add an end-to-end test that initializes a starter world, starts the server, and drives the tutorial steps and `workflow.py run` and `verify` through the installed client. Mind the heavy-run concurrency cap.
-  - Starting point: examples/server_lifecycle.py for process handling; docs/GETTING_STARTED.md for the sequence.
+- [TOOLING] `fail-serve-on-uninitialized-data-directory` — **Make `serve` exit with a clear message when the data directory holds no world.**
+  - Concern: `axium-server serve` pointed at an empty or wrong directory keeps running with `/livez` 200 and `/readyz` 503 even when initialization has never run. An operator who mistyped a path sees a running server that never becomes ready.
+  - Recommendation: Fail fast before binding the port when initialization files are missing, naming the directory and the `init` command. Keep the failed-but-live state for errors that appear after a valid start.
+  - Starting point: packages/server/src/axium_server/coordinator.py startup; packages/server/src/axium_server/cli.py serve.
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 ### P3 Low
-
-- [DOCS] `reconcile-operation-id-length` — **Reconcile the documented operation ID syntax between persistence and the player API.**
-  - Concern: docs/PERSISTENCE.md allows operation IDs of 1 to 128 characters including `:`, while the HTTP API accepts only the 1 to 64 character label form. The `initial:` namespace explains the colon but not the length.
-  - Recommendation: State both limits and why they differ in the persistence page, or align them.
-  - Starting point: docs/PERSISTENCE.md operation ID section; packages/server/src/axium_server/player_models.py.
-  - Source: Documentation rewrite of the player pages, task/docs-player-path, 2026-12-09.
-
-- [TOOLING] `tidy-starter-civilization-sources` — **Remove misleading leftovers from the copyable starter civilization.**
-  - Concern: `civilization-starter/factory.py` writes a `limit` value into memory that it never reads, which misleads anyone studying how memory works. `workflow.py` imports `JSON` and `Object` from the internal `axium_client.transport` module although it is presented as using only the documented client API.
-  - Recommendation: Drop the unused memory field (with the matching test update) and export or avoid the internal types.
-  - Starting point: civilization-starter/factory.py, civilization-starter/workflow.py, packages/client/tests/test_civilization.py.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-- [TOOLING] `keep-docs-dependencies-across-checks` — **Stop the product check from uninstalling the documentation tools.**
-  - Concern: `scripts/docs-build.sh` installs the `docs` dependency group into the shared `.venv`; `scripts/check.sh` then syncs without it and removes it, so alternating between the two reinstalls the group every time.
-  - Recommendation: Either sync the docs group in both, or give documentation its own environment.
-  - Starting point: scripts/docs-build.sh, scripts/check.sh.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-- [DOCS] `credit-licence-in-site-footer` — **Show the licence in the documentation site footer.**
-  - Concern: The site has no copyright or licence line although the repository is MIT licensed.
-  - Recommendation: Add a `copyright` setting to zensical.toml that links the licence.
-  - Starting point: zensical.toml.
-  - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
 
 - [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
   - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
