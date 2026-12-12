@@ -41,6 +41,12 @@ export AXIUM_TOKEN_FILE=/path/to/world/management.token
 {"committed_tick": 0, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
+Both the CLI and the SDK connect directly and ignore proxy settings so
+a proxy cannot receive your management token. Plain HTTP is allowed
+only for `localhost` or a loopback IP address such as `127.0.0.1` or
+`[::1]`. Any other host requires HTTPS. The built-in server speaks plain
+HTTP, so keep the default address when running it on your own machine.
+
 Three options override the environment for one command:
 
 | Option | Meaning | Default |

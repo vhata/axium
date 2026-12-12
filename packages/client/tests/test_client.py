@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import json
 import threading
+import urllib.request
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,8 +28,8 @@ class Endpoint:
     requests: list[tuple[str, str, Object | None, str | None]] = field(default_factory=list)
 
 
-@pytest.fixture
-def endpoint() -> Iterator[Endpoint]:
+@contextmanager
+def serve() -> Iterator[Endpoint]:
     state = Endpoint()
 
     class Handler(BaseHTTPRequestHandler):
@@ -60,6 +62,24 @@ def endpoint() -> Iterator[Endpoint]:
             server.shutdown()
             worker.join(timeout=5)
             assert not worker.is_alive()
+
+
+@pytest.fixture
+def endpoint() -> Iterator[Endpoint]:
+    with serve() as server:
+        yield server
+
+
+def test_proxy_never_receives_management_token(
+    endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with serve() as proxy:
+        monkeypatch.setenv("http_proxy", proxy.url)
+        # Exercise a machine with no loopback exception, regardless of host settings.
+        monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+        Client(endpoint.url, "secret-token").status()
+        assert not proxy.requests
+        assert endpoint.requests == [("GET", "/status", None, "Bearer secret-token")]
 
 
 def test_home_only_and_catalog_requests(endpoint: Endpoint) -> None:
@@ -223,6 +243,38 @@ def test_invalid_configuration_precedes_network(url: str) -> None:
     with pytest.raises(ClientError) as failure:
         Client(url)
     assert failure.value.code == "invalid_configuration"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "example.invalid",
+        "localhost.example.invalid",
+        "127.0.0.1.example.invalid",
+        "192.0.2.1",
+        "0.0.0.0",
+        "[2001:db8::1]",
+        "[::ffff:192.0.2.1]",
+        "[::1%25zone]",
+    ],
+)
+def test_remote_or_ambiguous_http_address_rejected_before_connecting(host: str) -> None:
+    with pytest.raises(ClientError, match="HTTPS") as failure:
+        Client(f"http://{host}:8000", "secret-token")
+    assert failure.value.code == "invalid_configuration"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://LOCALHOST:8000",
+        "http://127.0.0.2:8000",
+        "http://[::1]:8000",
+        "https://example.invalid/axium",
+    ],
+)
+def test_allowed_server_addresses(url: str) -> None:
+    assert load_config(url=url, environment={}).url == url
 
 
 def test_nonfinite_request_does_not_send(endpoint: Endpoint) -> None:

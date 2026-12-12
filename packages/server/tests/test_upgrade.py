@@ -31,6 +31,7 @@ from axium_persistence import PersistenceError, Store
 from axium_persistence.codec import canonical, decode_session, digest, hash_snapshot
 from axium_persistence.identity import implementation_identity
 from axium_rules.combat import make_registry
+from axium_server import upgrade
 from axium_server.auth import read_token
 from axium_server.coordinator import Coordinator
 from axium_server.models import OperationError
@@ -438,6 +439,22 @@ def test_unsupported_source_versions_leave_bundle_and_destination_untouched(
     with pytest.raises(PersistenceError):
         migrate(bundle, destination)
     assert not destination.exists() and tree_hashes(bundle) == before
+
+
+@pytest.mark.parametrize(
+    "source", ["axium_runtime/runtime.py", "axium_runtime/__init__.py", "axium_engine/kernel.py"]
+)
+def test_target_source_drift_rejected_before_upgrade(
+    bundle: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    current = implementation_identity()
+    assert isinstance(current, dict) and isinstance(current["sources"], dict)
+    assert source in current["sources"]
+    current["sources"][source] = "0" * 64
+    monkeypatch.setattr(upgrade, "implementation_identity", lambda: current)
+    with pytest.raises(PersistenceError, match="target gameplay, protocol and runtime sources"):
+        migrate(bundle, tmp_path / "upgraded")
+    assert not (tmp_path / "upgraded").exists()
 
 
 @pytest.mark.parametrize("change", ["python", "implementation", "source-bytes"])

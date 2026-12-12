@@ -188,8 +188,10 @@ The deadline is measured on the monotonic host clock from before the
 process is started. It has nothing to do with the simulation clock.
 
 Process-group cleanup is best effort. A descendant that leaves the group
-survives, and the time the operating system takes to create or reap a
-process is not bounded by the deadline. Only POSIX is supported:
+survives and can prevent removal of the working directory. The runtime
+reports a failed invocation if cleanup raises an operating system error.
+The deadline does not bound the time spent creating or reaping a
+process. Only POSIX is supported:
 `execute` raises `NotImplementedError` elsewhere.
 
 None of this is a sandbox. The process runs as the server's user with
@@ -210,6 +212,7 @@ first.
 | `deadline_exceeded` | The exchange did not finish within `timeout_seconds`. |
 | `output_limit` | stdout or stderr exceeded its byte limit. |
 | `crashed` | The process exited with a non-zero status. A valid response on stdout is discarded. |
+| `cleanup_failed` | The runtime could not remove the working directory. An earlier output limit or deadline failure takes precedence. |
 | `malformed_output` | stdout was not exactly one valid version 5 response. |
 
 Two more codes carry text and do not indicate failure. `stderr` holds

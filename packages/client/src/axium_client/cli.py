@@ -32,7 +32,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--url",
-        help="address of the server; overrides AXIUM_URL (default http://127.0.0.1:8000)",
+        help=(
+            "server URL (HTTPS required outside loopback); "
+            "overrides AXIUM_URL (default http://127.0.0.1:8000)"
+        ),
     )
     parser.add_argument(
         "--token-file",

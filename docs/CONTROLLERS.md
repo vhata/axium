@@ -26,8 +26,8 @@ they mean:
 - Only the Python standard library can be imported. Third-party packages
   are not available, and neither are other files of your own, so a
   controller has to be a single file.
-- The working directory is a temporary directory that is deleted when the
-  process exits. Anything written there is gone by the next tick.
+- Each run starts in a fresh temporary directory. The server tries to
+  delete it when the process exits.
 - The environment contains only `PATH`, set to the system default.
 - Nothing carries over between ticks except [memory](#memory).
 
@@ -57,6 +57,8 @@ controller is started again as usual on the next tick.
 | The exchange takes longer than 1 second | A slow loop, or a controller that never exits. |
 | Standard output is not exactly one valid response | A stray `print`, invalid JSON, a missing or unknown field, or a `protocol_version` other than 5. |
 | Standard output or standard error exceeds its size limit | A very large memory value, or a lot of logging. |
+| An action is too deeply nested for the server to save | A value inside `actions` is deeper than level 62 of the response. The server needs two more levels to store the proposal. |
+| The server cannot remove the working directory | A child process left running and writing files. |
 | The request would exceed its size limit | Memory has grown too large. The controller is not started at all. See [Memory](#memory). |
 
 ## The request

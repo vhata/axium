@@ -3,9 +3,12 @@
 import json
 import sqlite3
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from random import Random
+from typing import Any
 
 import pytest
 
@@ -165,23 +168,28 @@ def test_stale_owner_fails_before_invoking_controllers(
 
 
 @pytest.mark.parametrize(
-    "sql",
+    ("sql", "error"),
     [
-        "DELETE FROM checkpoints WHERE tick=0",
-        "DELETE FROM checkpoints WHERE tick=2",
-        "DELETE FROM journal WHERE tick=1",
-        "DELETE FROM journal WHERE tick=2",
-        "UPDATE journal SET tick=9 WHERE tick=2",
-        "UPDATE metadata SET head_tick=1",
-        "UPDATE metadata SET head_hash='wrong'",
-        "UPDATE checkpoints SET hash='wrong' WHERE tick=2",
-        "UPDATE journal SET hash='wrong' WHERE tick=2",
-        "UPDATE journal SET payload='{' WHERE tick=2",
-        "INSERT INTO checkpoints SELECT 99,tick,payload,hash FROM checkpoints WHERE tick=0",
-        "PRAGMA user_version=99",
+        ("DELETE FROM checkpoints WHERE tick=0", "missing initial checkpoint"),
+        ("DELETE FROM checkpoints WHERE tick=2", "missing committed checkpoint"),
+        ("DELETE FROM journal WHERE tick=1", "journal revisions are not contiguous"),
+        ("DELETE FROM journal WHERE tick=2", "retained journal is incomplete"),
+        ("UPDATE journal SET tick=9 WHERE tick=2", "journal hash chain mismatch"),
+        ("UPDATE metadata SET head_tick=1", "retained journal is incomplete"),
+        ("UPDATE metadata SET head_hash='wrong'", "retained journal is incomplete"),
+        ("UPDATE checkpoints SET hash='wrong' WHERE tick=2", "checkpoint differs"),
+        ("UPDATE journal SET hash='wrong' WHERE tick=2", "journal hash chain mismatch"),
+        ("UPDATE journal SET payload='{' WHERE tick=2", "invalid or noncanonical durable JSON"),
+        (
+            "INSERT INTO checkpoints SELECT 99,tick,payload,hash FROM checkpoints WHERE tick=0",
+            "retained journal is incomplete",
+        ),
+        ("PRAGMA user_version=99", "unsupported SQLite schema version"),
     ],
 )
-def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: str) -> None:
+def test_corrupt_or_missing_retained_records_fail_recovery(
+    tmp_path: Path, sql: str, error: str
+) -> None:
     session, registry = make_session(tmp_path)
     path = tmp_path / "session.sqlite"
     with Store.create(path, session, registry, checkpoint_interval=2) as store:
@@ -189,22 +197,22 @@ def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: 
         store.advance()
     with sqlite3.connect(path) as database:
         database.execute(sql)
-    with pytest.raises(PersistenceError):
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "error"),
     [
-        ("checkpoint_interval", 6),
-        ("version", True),
-        ("schema_version", 99),
-        ("protocol_version", 99),
-        ("implementation", {}),
+        ("checkpoint_interval", 6, "initial checkpoint hash mismatch"),
+        ("version", True, "expected integer"),
+        ("schema_version", 99, "unsupported schema, protocol or ruleset version"),
+        ("protocol_version", 99, "unsupported schema, protocol or ruleset version"),
+        ("implementation", {}, "implementation identity changed"),
     ],
 )
 def test_metadata_changes_are_not_silently_accepted(
-    tmp_path: Path, field: str, value: JSON
+    tmp_path: Path, field: str, value: JSON, error: str
 ) -> None:
     session, registry = make_session(tmp_path)
     path = tmp_path / "session.sqlite"
@@ -217,7 +225,7 @@ def test_metadata_changes_are_not_silently_accepted(
         )
         config[field] = value
         database.execute("UPDATE metadata SET config=?", (canonical(config),))
-    with pytest.raises(PersistenceError):
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
 
@@ -427,6 +435,112 @@ def test_rehashed_checkpoint_with_boolean_version_is_rejected(tmp_path: Path) ->
         Store.open(path, registry)
 
 
+@contextmanager
+def edit_tick(path: Path) -> Iterator[dict[str, Any]]:
+    """Rehash a single-tick journal so recovery reaches the semantic checks."""
+    with sqlite3.connect(path) as database:
+        record = json.loads(
+            database.execute("SELECT payload FROM journal WHERE revision=1").fetchone()[0]
+        )
+        yield record
+        checksum = digest(record)
+        database.execute(
+            "UPDATE journal SET tick=?,payload=?,hash=? WHERE revision=1",
+            (record["tick"], canonical(record), checksum),
+        )
+        database.execute("UPDATE metadata SET head_tick=?,head_hash=?", (record["tick"], checksum))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("tick", 2, "journal ticks are not contiguous"),
+        ("checkpoint", False, "required checkpoint cadence violated"),
+        ("checkpoint", 1, "required checkpoint cadence violated"),
+        ("snapshot_hash", "wrong", "authoritative replay differs"),
+        ("invocations", [], "invocation roster differs"),
+        ("session_hash", "wrong", "controller continuation hash mismatch"),
+        ("artifacts", [], "deployment has no pinned artifact"),
+    ],
+)
+def test_rehashed_tick_must_continue_verified_history(
+    tmp_path: Path, field: str, value: JSON, error: str
+) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry, checkpoint_interval=1) as store:
+        store.advance()
+    with edit_tick(path) as record:
+        record[field] = value
+    with pytest.raises(PersistenceError, match=error):
+        Store.open(path, registry)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        (("entity_id",), 2, "invalid invocation identity or success flag"),
+        (("succeeded",), 1, "invalid invocation identity or success flag"),
+        (("replacement",), [], "invocation cannot change deployment identity"),
+        (("replacement", 0, "entity_id"), 2, "invocation cannot change deployment identity"),
+        (
+            ("replacement", 0, "software", "version"),
+            "2",
+            "invocation cannot change deployment identity",
+        ),
+        (("actions",), [{}], "invalid invocation response record"),
+        (("diagnostics", 0, "code"), "", "empty diagnostic code"),
+        (("actions",), [], "accepted inputs differ from recorded controller proposals"),
+        (("replacement", 0, "memory_json"), "null", "controller continuation differs"),
+    ],
+)
+def test_rehashed_invocation_must_explain_inputs_and_continuation(
+    tmp_path: Path, field: tuple[str | int, ...], value: JSON, error: str
+) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.advance()
+    with edit_tick(path) as record:
+        target = record["invocations"][0]
+        for key in field[:-1]:
+            target = target[key]
+        target[field[-1]] = value
+    with pytest.raises(PersistenceError, match=error):
+        Store.open(path, registry)
+
+
+@pytest.mark.parametrize("violation", ["memory", "actions"])
+def test_rehashed_failed_invocation_cannot_have_effects(tmp_path: Path, violation: str) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.advance()
+    with edit_tick(path) as record:
+        invocation = record["invocations"][0]
+        invocation["succeeded"] = False
+        # Keep just one forbidden effect of the original successful call.
+        if violation == "memory":
+            invocation["actions"] = []
+        else:
+            invocation["replacement"] = [record["starting_deployments"][0]]
+    with pytest.raises(
+        PersistenceError, match="failed invocation changed memory or proposed actions"
+    ):
+        Store.open(path, registry)
+
+
+def test_rehashed_tick_cannot_change_pinned_software(tmp_path: Path) -> None:
+    session, registry = make_session(tmp_path)
+    path = tmp_path / "session.sqlite"
+    with Store.create(path, session, registry) as store:
+        store.advance()
+    with edit_tick(path) as record:
+        record["artifacts"][0]["script_sha256"] = "0" * 64
+    with pytest.raises(PersistenceError, match="software bytes changed"):
+        Store.open(path, registry)
+
+
 @pytest.mark.parametrize("replacement_actor", [True, 1.0])
 def test_rehashed_events_must_equal_exact_authoritative_scalar_types(
     tmp_path: Path, replacement_actor: JSON
@@ -436,20 +550,12 @@ def test_rehashed_events_must_equal_exact_authoritative_scalar_types(
     with Store.create(path, session, registry) as store:
         store.advance()
         committed = store.session
-    with sqlite3.connect(path) as database:
-        record = json.loads(
-            database.execute("SELECT payload FROM journal WHERE tick=1").fetchone()[0]
-        )
+    with edit_tick(path) as record:
         fields = record["events"][0]["fields"]
         assert fields[1] == ["actor", 1]
         fields[1][1] = replacement_actor
         altered = replace(committed, previous_events=decode_events(record["events"], 1))
         record["session_hash"] = hash_session(altered)
-        checksum = digest(record)
-        database.execute(
-            "UPDATE journal SET payload=?,hash=? WHERE tick=1", (canonical(record), checksum)
-        )
-        database.execute("UPDATE metadata SET head_hash=?", (checksum,))
     with pytest.raises(PersistenceError, match="authoritative replay differs"):
         Store.open(path, registry)
 

@@ -58,3 +58,15 @@ def test_offline_inspection_reports_active_owner_cleanly(
     with WorldLease(tmp_path):
         assert main(["inspect", "--data-dir", str(tmp_path)]) == 1
     assert "world already has a process owner" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("port", ["0", "65536"])
+def test_serve_rejects_invalid_port_before_listening(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, port: str
+) -> None:
+    def unexpected_server(*args: object, **kwargs: object) -> None:
+        pytest.fail("invalid port reached the server")
+
+    monkeypatch.setattr("uvicorn.run", unexpected_server)
+    assert main(["serve", "--data-dir", str(tmp_path), "--port", port]) == 1
+    assert "port must be in [1, 65535]" in capsys.readouterr().err

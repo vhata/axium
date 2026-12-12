@@ -116,6 +116,10 @@ def _kill_group(process: subprocess.Popen[bytes]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        # macOS can return EPERM when the leader is already a zombie.
+        # Popen.kill polls first and still stops a live child before wait.
+        process.kill()
 
 
 def _exchange(
@@ -246,14 +250,16 @@ def execute(
             False,
         )
     deadline = time.monotonic() + limits.timeout_seconds
-    with tempfile.TemporaryDirectory(prefix="axium-controller-") as cwd:
+    directory = tempfile.TemporaryDirectory(prefix="axium-controller-")
+    cleanup_failure = None
+    try:
         try:
             process = subprocess.Popen(
                 deployment.software.command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                cwd=cwd,
+                cwd=directory.name,
                 env={"PATH": os.defpath},
                 shell=False,
                 start_new_session=True,
@@ -262,12 +268,18 @@ def execute(
         except OSError as error:
             return Invocation(deployment, (), (Diagnostic("launch_failed", str(error)),), False)
         exchange = _exchange(process, encoded, limits, deadline)
+    finally:
+        try:
+            directory.cleanup()
+        except OSError as error:
+            # An escaped descendant may still be writing in this directory.
+            cleanup_failure = Diagnostic("cleanup_failed", str(error))
     diagnostics = (
         (Diagnostic("stderr", exchange.stderr.decode("utf-8", errors="replace")),)
         if exchange.stderr
         else ()
     )
-    failure = exchange.failure
+    failure = exchange.failure or cleanup_failure
     if failure is None and exchange.returncode != 0:
         failure = Diagnostic("crashed", f"controller exited with status {exchange.returncode}")
     if failure is not None:

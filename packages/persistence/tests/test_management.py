@@ -264,16 +264,18 @@ def test_invalid_roster_leaves_no_operation_receipt(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "sql",
+    ("sql", "error"),
     [
-        "DELETE FROM journal WHERE revision=1",
-        "UPDATE journal SET revision=4 WHERE revision=2",
-        "UPDATE journal SET tick=1 WHERE revision=1",
-        "UPDATE metadata SET head_revision=0",
-        "UPDATE checkpoints SET revision=4 WHERE revision=0",
+        ("DELETE FROM journal WHERE revision=1", "journal revisions are not contiguous"),
+        ("UPDATE journal SET revision=4 WHERE revision=2", "journal revisions are not contiguous"),
+        ("UPDATE journal SET tick=1 WHERE revision=1", "journal hash chain mismatch"),
+        ("UPDATE metadata SET head_revision=0", "retained journal is incomplete"),
+        ("UPDATE checkpoints SET revision=4 WHERE revision=0", "missing initial checkpoint"),
     ],
 )
-def test_revision_corruption_is_rejected_without_repair(tmp_path: Path, sql: str) -> None:
+def test_revision_corruption_is_rejected_without_repair(
+    tmp_path: Path, sql: str, error: str
+) -> None:
     session, registry = initial(tmp_path)
     path = tmp_path / "world.sqlite3"
     with Store.create(path, session, registry) as store:
@@ -282,15 +284,23 @@ def test_revision_corruption_is_rejected_without_repair(tmp_path: Path, sql: str
     with sqlite3.connect(path) as connection:
         connection.execute(sql)
     before = path.read_bytes()
-    with pytest.raises(PersistenceError):
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
     assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize(
-    "field", ["prior_session_hash", "session_hash", "request_hash", "duplicate_id"]
+    ("field", "error"),
+    [
+        ("tick", "management commit changed logical time or starting session"),
+        ("prior_session_hash", "management commit changed logical time or starting session"),
+        ("session_hash", "controller continuation hash mismatch"),
+        ("request_hash", "operation request hash mismatch"),
+        ("duplicate_id", "operation ID committed more than once"),
+        ("extra_artifact", "deployment roster differs from artifact roster"),
+    ],
 )
-def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str) -> None:
+def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str, error: str) -> None:
     session, registry = initial(tmp_path)
     path = tmp_path / "world.sqlite3"
     with Store.create(path, session, registry) as store:
@@ -300,7 +310,15 @@ def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str) 
         record = json.loads(
             connection.execute("SELECT payload FROM journal WHERE revision=2").fetchone()[0]
         )
-        if field in ("prior_session_hash", "session_hash"):
+        if field == "tick":
+            record["tick"] = 1
+        elif field == "extra_artifact":
+            # The second revision removed every deployment.
+            previous = connection.execute(
+                "SELECT payload FROM journal WHERE revision=1"
+            ).fetchone()[0]
+            record["artifacts"] = json.loads(previous)["artifacts"]
+        elif field in ("prior_session_hash", "session_hash"):
             record[field] = "wrong"
         elif field == "request_hash":
             record["operation"]["request_hash"] = "wrong"
@@ -308,10 +326,13 @@ def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str) 
             record["operation"]["id"] = "one"
         checksum = digest(record)
         connection.execute(
-            "UPDATE journal SET payload=?,hash=? WHERE revision=2", (canonical(record), checksum)
+            "UPDATE journal SET tick=?,payload=?,hash=? WHERE revision=2",
+            (record["tick"], canonical(record), checksum),
         )
-        connection.execute("UPDATE metadata SET head_hash=?", (checksum,))
-    with pytest.raises(PersistenceError):
+        connection.execute(
+            "UPDATE metadata SET head_tick=?,head_hash=?", (record["tick"], checksum)
+        )
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
 

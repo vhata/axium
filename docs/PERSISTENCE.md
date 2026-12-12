@@ -148,6 +148,14 @@ deployments makes roster changes within a tick recoverable. Each
 invocation entry records the entity, a success flag, proposed actions,
 the replacement deployment and memory, and structured diagnostics.
 
+The journal puts `actions` under `invocations[index]`, two levels deeper
+than in a controller response. Before passing proposals to the rules,
+`Store.advance` checks that they fit the durable nesting limit. A response
+that fits the protocol but exceeds that limit becomes a failed invocation
+with the diagnostic `proposal_limit`, no actions and the original memory.
+The rest of the tick proceeds. Replacement memory is stored as JSON text,
+so it does not need the extra nesting allowance.
+
 A management payload has exactly the fields `version`,
 `kind="management"`, `revision`, `tick`, `previous_hash`,
 `prior_session_hash`, `session_hash`, `deployments`, `artifacts` and
@@ -277,8 +285,8 @@ best-effort recovery automatically.
 A world moves between versions of the code only along a path that was
 written and reviewed for that pair of versions. An unchanged ruleset
 label promises nothing. The one path that exists changes the storage
-schema and the server code, and requires the game rules and the
-controller protocol to be unchanged.
+schema, server code and controller process cleanup. It requires the game
+rules and controller protocol to be unchanged.
 
 | Kind of change | What it means for existing worlds |
 | --- | --- |
@@ -286,7 +294,8 @@ controller protocol to be unchanged.
 | Server or other non-gameplay code | A fingerprint changes, so worlds refuse to open, however small the edit. Each such change needs a declared upgrade path. The existing path goes from the pinned schema 2 build to schema 3. |
 | Storage schema or canonical encoding | Needs a versioned decoder or converter and a validated boundary. The existing path changes schema 2 to 3 and keeps JSON format 1. |
 | Rules or components | Payloads, transitions and observations would need explicit state transformations. The existing path requires byte-identical engine and rules source and keeps the whole snapshot. It cannot reinterpret old actions. |
-| Controller protocol | The existing path requires protocol 5 and identical protocol and runtime source. Nothing converts memory or negotiates between protocols. |
+| Controller protocol | The existing path requires protocol 5 and identical protocol source. Nothing converts memory or negotiates between protocols. |
+| Controller runtime | The importer pins the SHA-256 of the target `axium_runtime/runtime.py` in `upgrade.py`. All other runtime files must match the source build. |
 | Python interpreter | `sys.version` and the interpreter's bytes must match. Different builds are rejected. The check does not capture the standard library or other installed packages. |
 | Controller packaging | Single managed Python scripts keep their exact bytes, labels, memory schema and pins. Only the interpreter and script paths are relocated. Multi-file packages, extra arguments and other languages would need another path. |
 

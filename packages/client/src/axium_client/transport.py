@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import json
 import math
 import re
@@ -38,6 +39,21 @@ class ClientError(Exception):
         return result
 
 
+def _loopback_authority(authority: str) -> bool:
+    # Check the entire authority before urllib can unquote the host. Only
+    # localhost and unambiguous IP literals qualify, never DNS aliases.
+    match = re.fullmatch(r"(localhost|[0-9.]+|\[[0-9a-f:.]+\])(?::[0-9]+)?", authority.lower())
+    if not match:
+        return False
+    host = match[1]
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
 def _safe_url(value: str) -> str:
     try:
         parsed = urllib.parse.urlsplit(value)
@@ -60,6 +76,10 @@ def _safe_url(value: str) -> str:
         _ = parsed.port
     except ValueError as error:
         raise ClientError("invalid_configuration", "URL has an invalid port") from error
+    if parsed.scheme == "http" and not _loopback_authority(parsed.netloc):
+        raise ClientError(
+            "invalid_configuration", "Use HTTPS unless connecting to localhost or a loopback IP"
+        )
     return value.rstrip("/")
 
 
@@ -106,7 +126,8 @@ class Transport:
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
             raise ClientError("invalid_configuration", "Timeout must be a positive finite number")
         self.timeout = float(timeout)
-        self._opener = urllib.request.build_opener(_NoRedirect())
+        # An environment proxy could receive the management token even on loopback.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
     def request(self, method: str, path: str, body: Object | None = None) -> Object:
         if not path.startswith("/") or path.startswith("//"):

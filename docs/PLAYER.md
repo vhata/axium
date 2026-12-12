@@ -27,6 +27,9 @@ token.
 | File holding the token | `AXIUM_TOKEN_FILE` | `--token-file` | none |
 | The token itself | `AXIUM_TOKEN` | none | none |
 
+For the addresses the client accepts and how it handles proxies, see
+[Client configuration](../packages/client/README.md#configuration).
+
 The token is created when the operator initializes a world. It is the file
 `management.token` in the world's data directory, readable only by the
 user who created it. Point the client at that file instead of copying its
@@ -190,14 +193,15 @@ The rules:
 - **Memory schema.** This is a label you choose for the shape of the
   memory this version reads and writes. It matters only when you
   [replace a controller and keep its memory](#memory-reset-or-retain).
-- **The file.** One Python file, UTF-8, not empty, using only the standard
-  library. The server checks that it compiles and does not run it, so a
-  file can publish cleanly and still crash every tick.
+- **The file.** One nonempty UTF-8 Python file using only the standard
+  library. An optional UTF-8 byte-order mark counts toward the file
+  hash. The server compiles the original bytes without running them,
+  so a file can publish cleanly and still crash every tick.
 - **Size.** A request may be at most 8 MiB. The file is sent
   base64-encoded, which leaves room for a source file of a little under
   6 MiB.
 
-A file that is empty, is not UTF-8 or has a syntax error is rejected with
+If the file is empty, is not UTF-8 or fails to compile, you get
 `invalid_artifact`. The server does not say which line is wrong, so check
 first with `.venv/bin/python -m py_compile factory.py`.
 

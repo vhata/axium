@@ -164,8 +164,9 @@ same Python build, and without the option uv may pick a newer 3.12
 release than the old installation has.
 
 Use the `main` branch as cloned. If step 5 refuses with `upgrade target
-gameplay, protocol and runtime sources mismatch`, the game rules on
-`main` have changed since this page was written. In that case run
+gameplay, protocol and runtime sources mismatch`, the new checkout
+has different game rules, controller protocol or process handling than
+the upgrade supports. In that case run
 `git checkout 60dc2dd` in the new checkout, the commit this procedure was
 last run against, and repeat the `uv sync` command.
 
@@ -631,7 +632,7 @@ to before repeating it.
 | `axium-export: [Errno 17] File exists` or `axium-server: [Errno 17] File exists` | The output path exists, perhaps from an earlier attempt. Keep it for inspection and choose a new path. |
 | `axium-export:` followed by another message | The old world failed its own verification, for example because a published controller file is missing or changed. Restore the missing piece or the backup, then export again. |
 | `upgrade Python runtime (interpreter upgrades unsupported) mismatch` or `upgrade exact Python executable mismatch` | The new installation's Python differs from the old one's. Reinstall the new checkout with the `--python` option in step 1. |
-| `upgrade target gameplay, protocol and runtime sources mismatch` | The new checkout's rules differ from the old build's. Use the commit named in step 1. |
+| `upgrade target gameplay, protocol and runtime sources mismatch` | The new checkout has unsupported game rules, controller protocol or process handling. Use the commit named in step 1. |
 | `incomplete migration destination; activation is forbidden` | An earlier `upgrade` stopped part-way and left `.upgrade-incomplete` in the new directory. Do not delete that file. Run `upgrade` again into a new directory. |
 | Another `axium-server:` message from `upgrade` | The handoff does not pass its checks, usually because a file in it is missing or changed. Export again to a new path. |
 
