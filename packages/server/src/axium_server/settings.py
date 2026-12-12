@@ -20,7 +20,9 @@ def validate_interval(interval: float) -> float:
     if type(interval) not in (int, float) or not math.isfinite(interval):
         raise ValueError("tick interval must be a finite number")
     if not MIN_INTERVAL <= interval <= MAX_INTERVAL:
-        raise ValueError("tick interval must be between 0.01 and 86400 seconds")
+        raise ValueError(
+            f"tick interval must be between {MIN_INTERVAL:g} and {MAX_INTERVAL:g} seconds"
+        )
     return float(interval)
 
 
@@ -51,7 +53,8 @@ def initialize_settings(
             connection.execute(
                 "CREATE TABLE server_settings (id INTEGER PRIMARY KEY CHECK(id=1), "
                 "version INTEGER NOT NULL CHECK(version=1), "
-                "interval REAL NOT NULL CHECK(interval>=0.01 AND interval<=86400), "
+                "interval REAL NOT NULL "
+                f"CHECK(interval>={MIN_INTERVAL:g} AND interval<={MAX_INTERVAL:g}), "
                 "paused INTEGER NOT NULL CHECK(paused IN (0,1)), "
                 "tick_active INTEGER NOT NULL CHECK(tick_active IN (0,1))) STRICT"
             )

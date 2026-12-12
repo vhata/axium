@@ -487,6 +487,8 @@ code says what went wrong.
 | Code | HTTP | When it happens | What to do |
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | The token is missing or is not this server's token. | Point `AXIUM_TOKEN_FILE` at this world's `management.token`. |
+| `not_found` | 404 | The server has no route for that path. | Check the URL against the HTTP API. |
+| `method_not_allowed` | 405 | The route does not support that method. | Check the `Allow` response header. |
 | `software_not_found` | 404 | A deployment names an identity and version that were never published. | Check `software list`, then publish or fix the labels. |
 | `backlog_not_found` | 404 | `backlog show` or `close` names a note that does not exist. | Check `backlog list`. |
 | `software_version_conflict` | 409 | You published an existing identity and version with different bytes or a different memory schema. | Publish under a new version. |
@@ -505,9 +507,6 @@ code says what went wrong.
 | `world_failed` | 503 | The server hit an internal failure while carrying out this command. | The same. Do not assume the command had no effect. |
 | `command_queue_full` | 503 | 128 commands are already waiting. | Wait and try again. |
 | `management_unavailable` | 503 | The server could not read its own token file when it started. | The operator has to fix `management.token` and restart. |
-
-A request for a path the server does not have gets a plain 404 or 405
-without one of these codes.
 
 The client adds a few codes of its own. Only `http_error` carries an
 HTTP status. The others have `"status": null`.

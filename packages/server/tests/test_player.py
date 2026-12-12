@@ -464,7 +464,7 @@ def test_manufactured_unit_is_discovered_and_serviced_after_restart(tmp_path: Pa
         assert json.loads(deployment.memory_json) == {"count": 1}
 
 
-@pytest.mark.parametrize("depth", [62, 63, 64, 80])
+@pytest.mark.parametrize("depth", [62, 63, 64, 80, 150, 200, 400])
 def test_memory_depth_boundary_never_latches_invalid_input_as_failure(
     tmp_path: Path, depth: int
 ) -> None:
@@ -497,6 +497,7 @@ def test_memory_depth_boundary_never_latches_invalid_input_as_failure(
             assert client.post("/step", json={}).status_code == 200
         else:
             assert response.json() == {"error": "invalid_memory"}
+            assert client.get("/player/targets").status_code == 200
     with Store.open(tmp_path / "world.sqlite3", make_registry()) as store:
         if depth > 63:
             assert store.revision == 0 and not store.operations
@@ -573,5 +574,22 @@ def test_player_operation_identity_cannot_collide_with_initial_knowledge(tmp_pat
         assert isinstance(records, list)
         identities = [record["operation_id"] for record in records]
         assert len(identities) == len(set(identities)) == 3
+    finally:
+        owner.stop()
+
+
+def test_bad_player_command_never_fails_owner(tmp_path: Path) -> None:
+    initialize(tmp_path)
+    owner = start(tmp_path)
+    try:
+        for name, payload in (
+            ("deploy", '{"memory":' + "[" * 200 + "null" + "]" * 200 + "}"),
+            ("publish", "{}"),
+            ("backlog_put", '{"entry_id":"x","entry":{}}'),
+            ("missing", "{}"),
+        ):
+            with pytest.raises(OperationError, match="invalid_request"):
+                send(owner, name, payload)
+        assert owner.submit("step").result(5).committed_tick == 1
     finally:
         owner.stop()

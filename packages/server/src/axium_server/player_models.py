@@ -2,9 +2,10 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
-from axium_protocol import Observation
+from axium_protocol import Observation, ProtocolError, validate_response
+from axium_server.models import OperationError
 
 Label = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 EntityID = Annotated[int, Field(ge=1, le=9007199254740991)]
@@ -46,6 +47,17 @@ class DeploymentRequest(WireModel):
     version: Label | None = None
     memory_mode: Literal["reset", "retain"]
     memory: JsonValue = None
+
+    @field_validator("memory", mode="before")
+    @classmethod
+    def validate_memory(cls, value: object) -> object:
+        # Check the protocol envelope before Pydantic recurses into JsonValue.
+        # The owner's JSON decoder has a different nesting limit from HTTP.
+        try:
+            validate_response({"protocol_version": 5, "actions": [], "memory": value})
+        except ProtocolError as error:
+            raise OperationError("invalid_memory", 422) from error
+        return value
 
     @model_validator(mode="after")
     def validate_intent(self) -> Self:

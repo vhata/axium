@@ -445,7 +445,7 @@ def test_invalid_operations_do_not_fail_owner(tmp_path: Path) -> None:
     with running(tmp_path, Clock()) as owner:
         with pytest.raises(OperationError, match="world_not_paused"):
             owner.submit("step").result(5)
-        with pytest.raises(OperationError, match="invalid_interval"):
+        with pytest.raises(OperationError, match="invalid_request"):
             owner.submit("interval", interval=float("nan")).result(5)
         assert owner.status().ready and owner.status().committed_tick == 0
 

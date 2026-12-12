@@ -481,7 +481,12 @@ entity or whether it is in reach. `manage` works while the world is
 paused and never runs a controller. `advance(deployments=...)` remains
 for callers that change the roster as part of a tick.
 
-An operation ID has 1 to 128 ASCII characters from `[A-Za-z0-9_.:-]`.
+The store allows 1 to 128 ASCII characters from `[A-Za-z0-9_.:-]` in an
+operation ID. The [player API](PLAYER.md#receipts-and-retries) accepts
+only a label of 1 to 64 characters starting with a letter or digit and
+continuing with letters, digits, `_`, `.` or `-`. The storage limit
+leaves room for internal names. Players cannot use the `initial:`
+prefix used for the server's initial installation records.
 Its request hash is the canonical JSON digest, so `true` and `1` are
 different requests. The server must put the whole requested intent in
 the request value and make the result safe to show its client.

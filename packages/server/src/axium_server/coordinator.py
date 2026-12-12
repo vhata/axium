@@ -282,14 +282,14 @@ class Coordinator:
                     raise ValueError("missing interval")
                 validated = validate_interval(interval)
             except ValueError as error:
-                raise OperationError("invalid_interval", 422) from error
+                raise OperationError("invalid_request", 422) from error
             if validated != settings.interval:
                 self._settings.save(replace(settings, interval=validated))
                 if not settings.paused:
                     self._deadline = self._clock() + validated
                 self._publish(tick_interval=validated)
         else:
-            raise OperationError("unknown_command", 422)
+            raise OperationError("invalid_request", 422)
         return self.status()
 
     def _tick(self) -> bool:

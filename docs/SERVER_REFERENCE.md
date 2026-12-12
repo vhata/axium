@@ -301,9 +301,9 @@ The server checks a request in a fixed order: the token first, then the
 size of the body, then whether the body is well-formed JSON, then the
 route, then the fields. So a request without a valid token gets 401 even
 for a path that does not exist. With a valid token, a path the server
-does not have returns HTTP 404 with `{"detail":"Not Found"}`, and a known
+does not have returns HTTP 404 with `{"error":"not_found"}`, and a known
 path with the wrong method returns HTTP 405 with
-`{"detail":"Method Not Allowed"}`. The server has no interactive API
+`{"error":"method_not_allowed"}`. The server has no interactive API
 browser, so `/docs` is one of the paths that return 404.
 
 ### Lost responses
