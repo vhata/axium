@@ -31,6 +31,14 @@ class WorldLease:
         self._directory = data_dir.resolve()
         self._directory_fd: int | None = None
 
+    @classmethod
+    def existing(cls, data_dir: Path) -> WorldLease:
+        """Require a database before creating the lock file for an existing world."""
+        lease = cls(data_dir)
+        # Let the normal check under the lease reject aliases, even dangling links.
+        (lease._directory / "world.sqlite3").lstat()
+        return lease
+
     @staticmethod
     def _lock(path: Path, *, create: bool) -> int:
         flags = os.O_RDWR | (os.O_CREAT if create else 0)

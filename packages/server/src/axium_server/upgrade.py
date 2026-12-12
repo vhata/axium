@@ -47,7 +47,14 @@ from axium_server.player_models import (
     InitialInstallation,
     SoftwareInfo,
 )
-from axium_server.player_store import PlayerStore, _digest, _implementation, _json, _sync_directory
+from axium_server.player_store import (
+    PlayerStore,
+    _digest,
+    _implementation,
+    _json,
+    _sync_directory,
+    verify_deployment_paths,
+)
 from axium_server.settings import SettingsStore, initialize_settings, validate_interval
 from axium_server.upgrade_archive import (
     MIGRATION,
@@ -379,6 +386,7 @@ def validate_world(directory: Path, *, _allow_incomplete: bool = False) -> dict[
     with Store.open(
         directory / "world.sqlite3", make_registry(), _allow_incomplete=_allow_incomplete
     ) as store:
+        verify_deployment_paths(directory, store.session)
         store.verify_software()
         verify_retained_upgrade(directory, store)
         metadata = PlayerStore(directory)

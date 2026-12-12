@@ -565,10 +565,10 @@ if moved, is in `previous`. Check the saved tick against the
 the server. Check `ops status`, publications and notes after restart.
 Changes made after the backup remain only in the previous copy.
 
-Restore to the original path. A world remembers the full path of its
-controller files. Started from a different directory it either fails with
-`software_unavailable` or, if the original directory still exists, runs
-the controller files from the original.
+Restore to the original path. Each deployed controller records its
+script's full path. Both `serve` and `validate` refuse a copy whose
+controllers point outside its own `artifacts/` directory, even if the
+original files still exist.
 
 ### Disk space and start-up time
 
@@ -695,7 +695,7 @@ before, so finish with `ops resume`.
   and discards the edits, so copy anything you want to keep first.
 - **The program was deleted or `.venv` was removed.** Clone the recorded
   version into the same path and run the same `uv sync` command. The
-  failure this repairs is `controller executable is missing`.
+  `controller executable is missing` message gives the recorded path.
 - **A directory moved.** Move it back.
 - **The image was rebuilt.** Load the saved image, or check out the
   recorded version and build again.
@@ -759,19 +759,19 @@ you fix the cause and restart the server. No command resets it.
 
 | `error_code` | Message in the server's output | Cause | What to do |
 | --- | --- | --- | --- |
-| `initialization_required` | `No such file or directory: '.../.owner.lock'` | The `--data-dir` directory does not exist | Check the path. If there is no world yet, run `init` |
+| `initialization_required` | `No such file or directory: '.../world.sqlite3'` | The data directory or its database is missing | Check the path. Restore a missing world from backup. Run `init` only for a new world |
 | `initialization_required` | `No such file or directory: '.../management.token'` | The token file is missing | [Restore](#restore) it from a backup, or [write a new one](#change-the-management-token) |
-| `persistence_failure` | `unable to open database file` | The directory exists but holds no world | Check the path, or run `init` |
+| `persistence_failure` | `unable to open database file` | SQLite cannot open the database | Check access to the database and its directory |
 | `persistence_failure` | `unsupported SQLite schema version; explicit migration required` | The world was created by an older Axium with a different storage format | [Upgrade from an older world](UPGRADING.md) |
 | `persistence_failure` | `implementation identity changed; migration or original installation required` | The Axium code or Python is not what created the world | [Getting back after a change](#getting-back-after-a-change) |
 | `invalid_initialization` | `incompatible player initialization` | The server's own code is not what created the world | The same |
 | `invalid_initialization` | `management token must be a private regular file` | Other users can read `management.token`, or it has a second name | `chmod 600` the file. If it is a hard link, replace it with a plain copy |
 | `invalid_initialization` | `invalid management token` | The token is too short, too long or has other characters in it | [Change the management token](#change-the-management-token) |
 | `invalid_initialization` | `database must be a regular file without aliases` | `world.sqlite3` is a symbolic link or has a hard link | Restore from a plain copy |
-| `software_unavailable` | `controller artifact is missing or unreadable` | The data directory was moved | Move it back |
+| `software_unavailable` | `recorded controller path ... is outside ...` | A deployed controller still points to the original directory | Restore the world to the recorded location |
 | `software_unavailable` | `managed artifact unavailable` | A file in `artifacts/` is gone | [Restore](#restore) from a backup |
 | `software_unavailable` | `managed artifact bytes changed` | A file in `artifacts/` was edited | [Restore](#restore) from a backup |
-| `software_unavailable` | `controller executable is missing` | `$AXIUM_HOME/server` or its `.venv` was moved or deleted | [Getting back after a change](#getting-back-after-a-change) |
+| `software_unavailable` | `controller executable is missing: ...` | `$AXIUM_HOME/server` or its `.venv` was moved or deleted | [Getting back after a change](#getting-back-after-a-change) |
 | `software_unavailable` | `durable software must use the current Python interpreter` | The server was started from a different copy of Axium than the one that created the world | [Getting back after a change](#getting-back-after-a-change) |
 | `world_in_use` | `world already has a process owner` | Another server, or an `inspect` or `validate`, has this world open | Stop the other process |
 | `stale_owner` | `session head advanced; reopen before continuing` | Something else wrote to the database while the server was running | Stop whatever it was, then restart the server |

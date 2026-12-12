@@ -96,12 +96,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             from axium_server.upgrade import validate_world
 
             directory = args.data_dir.resolve()
-            with WorldLease(directory):
+            with WorldLease.existing(directory):
                 print(json.dumps(validate_world(directory), sort_keys=True))
         else:
             data_dir = args.data_dir.resolve()
             with (
-                WorldLease(data_dir),
+                WorldLease.existing(data_dir),
                 Store.open(data_dir / "world.sqlite3", make_registry()) as store,
             ):
                 print(

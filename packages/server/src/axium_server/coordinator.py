@@ -20,7 +20,7 @@ from axium_server.models import Command, OperationError, State, Status
 from axium_server.ownership import InvalidWorldPath, WorldInUse, WorldLease
 from axium_server.player import Player
 from axium_server.player_models import WireModel
-from axium_server.player_store import PlayerStore
+from axium_server.player_store import PlayerStore, verify_deployment_paths
 from axium_server.settings import SettingsError, SettingsStore, validate_interval
 
 _LOG = logging.getLogger(__name__)
@@ -149,7 +149,7 @@ class Coordinator:
 
     def _run(self) -> None:
         try:
-            with WorldLease(self._data_dir):
+            with WorldLease.existing(self._data_dir):
                 try:
                     try:
                         self._open()
@@ -173,6 +173,7 @@ class Coordinator:
         self._store = Store.open(self._database, make_registry())
         from axium_server.upgrade import verify_retained_upgrade
 
+        verify_deployment_paths(self._data_dir, self._store.session)
         verify_retained_upgrade(self._data_dir, self._store)
         self._publish(committed_tick=self._store.session.snapshot.world.tick)
         self._settings = SettingsStore(self._database)

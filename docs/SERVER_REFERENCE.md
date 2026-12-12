@@ -348,12 +348,12 @@ code and what to do.
 
 | `error_code` | Meaning |
 | --- | --- |
-| `initialization_required` | The data directory, or the token file inside it, does not exist. |
+| `initialization_required` | The data directory, `world.sqlite3` or the token file is missing. |
 | `invalid_initialization` | The data directory is there but is not as `init` left it: the token file, the database file or `artifacts/` breaks a rule, the server's own records in the database are damaged, or the server's code has changed since the world was created. |
 | `world_in_use` | Another process has this world open. |
-| `software_unavailable` | A controller file, or the Python interpreter that runs controllers, is missing or has changed. |
+| `software_unavailable` | A controller file or its Python interpreter is missing or has changed, or a deployed controller points outside this world's `artifacts/` directory. |
 | `stale_owner` | Something other than this server changed the world's database while the server was running. |
-| `persistence_failure` | The world's database is missing, could not be read or written, failed a consistency check, or was created by different Axium code or a different Python version. |
+| `persistence_failure` | The world's database could not be read or written, failed a consistency check, or was created by different Axium code or a different Python version. |
 | `transition_failure` | Any other failure, including one the operating system reported, such as a permission error. |
 
 ## Scheduling
@@ -518,6 +518,9 @@ they work. A second process that wants the same world is turned away:
 `serve` reports `world_in_use` in its status, and the other commands
 print `axium-server: world already has a process owner`.
 
+Before creating a lock file, `serve`, `inspect` and `validate` check for
+`world.sqlite3`. An empty directory stays empty.
+
 Rules that keep the lock meaningful:
 
 - Leave `.owner.lock` alone. Do not delete or replace it while a server
@@ -554,6 +557,11 @@ The two starter controllers keep the names `gather.py` and
   checks the file and uses it.
 - Published versions are never deleted, and there is no command to delete
   one. `artifacts/` only grows.
+- At startup and during `validate`, the server checks the recorded
+  script path of each active deployment against this world's `artifacts/`
+  directory. A mismatch reports both paths to the operator. A missing
+  controller interpreter reports its recorded path. These paths stay
+  out of HTTP status responses.
 - When the server starts, it checks every published file against its
   recorded hash, whether or not anything still uses it. For controllers
   that are deployed, it also checks the Python interpreter that runs
