@@ -402,18 +402,23 @@ def test_recovery_capacity_range_and_hardware_are_enforced_without_spending_ener
         NONBLOCKING.make(Nonblocking()),
         WRECKAGE.make(Wreckage(6)),
     )
-    initial = world(unit(Position(1, 1), cargo=3), wreck)
-    for invalid in (
-        initial,
-        initial.set_integrity(1, RECOVERY.key, 0),
-        initial.set_integrity(1, CARGO.key, 0),
-        initial.replace_component(2, POSITION.make(Position(8, 8))),
+    initial = world(unit(Position(1, 1), cargo=2), wreck)
+    intent = ActionIntent(1, "recover", Recover(2, 2))
+    # The same request fits exactly unless we change the starting cargo.
+    for invalid, reason in (
+        (initial.replace_component(1, CARGO.make(Cargo(3, 4))), "unavailable"),
+        (initial.set_integrity(1, RECOVERY.key, 0), "missing_capability"),
+        (initial.set_integrity(1, CARGO.key, 0), "unavailable"),
+        (initial.replace_component(2, POSITION.make(Position(2, 2))), "invalid_target"),
     ):
         sim = simulation(invalid)
-        assert statuses(step(sim, ActionIntent(1, "recover", Recover(2, 2)))) == ["rejected"]
-        assert sim.world.data == invalid
+        batch = make_registry().prepare(sim.world, (intent,))
+        assert batch.entries == (ActionOutcome(0, 1, "recover", "rejected", reason),)
+        assert sim.step((batch,)).world.data == invalid
     sim = simulation(initial)
-    assert statuses(step(sim, ActionIntent(1, "recover", Recover(2, 1)))) == ["applied"]
+    assert statuses(step(sim, intent)) == ["applied"]
+    assert sim.world.data.entities[0].get_component(CARGO) == Cargo(4, 4)
+    assert sim.world.data.entities[1].get_component(WRECKAGE) == Wreckage(4)
     assert sim.world.data.entities[0].get_component(BATTERY) == Battery(24, 24)
 
 
