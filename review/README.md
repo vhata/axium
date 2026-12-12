@@ -20,3 +20,11 @@ needs to reconcile their findings. Keep the newest review first in the index.
 
 | Finding | Fix commit (and PR when present) | Reviewer | Evidence |
 | --- | --- | --- | --- |
+
+## Documentation and website reviews
+
+These reviews cover the reader paths and publishing tools. The first
+table remains the baseline for whole-codebase reviews and reconciliation.
+
+- [2026-12-12 02:10 UTC](2026-12-12-0210-full.md) at `8b58e50` covered
+  all 44 published pages and the root README. It added 28 open findings.
