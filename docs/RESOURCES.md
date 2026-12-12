@@ -296,7 +296,9 @@ moves.
 ## When several entities want the same thing
 
 All controllers act on the same tick at once, so two units can ask one
-deposit for its last unit of matter. The game does not pick a winner.
+deposit for its last unit of matter. Only actions that pass their
+individual checks count in a contest. For example, a unit with full
+cargo cannot take part in a contest for that last unit of matter.
 
 - **Extracting.** If the units extracting from one deposit on a tick ask
   for more matter in total than it held at the start of the tick, every
@@ -310,7 +312,7 @@ deposit for its last unit of matter. The game does not pick a winner.
 - **Building.** A build and a move into the same cell, or two builds into
   the same cell, are all `blocked`. [Movement](SPATIAL.md) states the rule
   for contested cells.
-- **Charging.** There is no contest. Every unit that asks gets its charge.
+- **Charging.** There is no contest. Every eligible unit gets its charge.
 
 Nothing is filled partly and nobody gets priority from a lower ID or from
 answering first. Requests that fit together all succeed.

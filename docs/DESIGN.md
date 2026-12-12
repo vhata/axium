@@ -165,13 +165,15 @@ protocols. Damaged sensors and intermittent links produce real operational
 consequences. Software versions and deployments should be traceable.
 Remote software updates should respect simulated connectivity.
 
-**Built today:** each entity runs its own controller under the
+**Built today:** an entity with a deployment runs its own controller under the
 [controller protocol](CONTROLLERS.md). The [radio rules](COMMUNICATIONS.md)
 give direct, delayed, addressed messages within range, and the example
 controllers use them for heartbeats and a return-home fallback. Published
 controller versions are kept and named. A controller can be deployed only
-to the base and to units standing next to it. Relays, store-and-forward
-and remote software updates are planned.
+to the base and to visible units you own on the base's cell or one
+step north, south, east or west. Newly built units start without a
+controller. Relays, store-and-forward and remote software updates are
+planned.
 
 ## 5. Expeditions, risk and combat
 
@@ -265,9 +267,10 @@ facts about the live world. Research and exploration improve model
 fidelity. Avoid making laboratory capacity an arbitrary waiting mechanic.
 Live world truth and experimental world state must remain separate.
 
-**Built today:** no laboratory. The simulation is deterministic, and the
-repository's example programs compare controllers under identical
-conditions, but those are developer tools and a player has no equivalent.
+**Built today:** the rules replay deterministically from the same
+starting state and recorded inputs. The repository's example programs
+compare controllers under matched conditions. These are developer tools.
+There is no player laboratory yet.
 
 ## 8. Engineering backlog
 
