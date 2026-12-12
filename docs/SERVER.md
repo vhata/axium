@@ -268,6 +268,13 @@ This section is the Docker route from start to finish. You need Docker
 with the Compose plugin (`docker compose version` prints a version), and
 Git to download Axium. You do not need Python or uv.
 
+Compose names the image and volume after the project. By default the
+project name is the checkout directory name (`server` below). If you
+keep multiple checkouts called `server`, set a different
+`COMPOSE_PROJECT_NAME` for each before building, for example
+`export COMPOSE_PROJECT_NAME=axium_trial`. Use the same name in every
+terminal for that world. Changing it selects different storage.
+
 Download Axium and build the image. The build takes a few minutes the
 first time and the image is about 300 MB.
 
@@ -310,8 +317,8 @@ paused world is healthy.
 
 Inside the container the data directory is `/data`. Docker keeps it in a
 **named volume**, which is storage that Docker manages and that outlives
-the container. Compose names the volume after the directory you ran it
-from, so here it is `server_civilization`. Confirm the name with:
+the container. Compose names the volume after the project, so with the default name
+here it is `server_civilization`. Confirm the name with:
 
 ```bash
 docker volume ls --filter name=civilization
@@ -680,7 +687,9 @@ So, for a world you want to keep:
   different data directory.
 - Do not move or rename `$AXIUM_HOME`, `server/` or the data directory,
   and do not delete `server/.venv`.
-- With Docker, do not rebuild the image, and keep a saved copy of it.
+- With Docker, [save the built image with the volume](#back-up-and-restore-the-volume).
+  The Dockerfile pins the Python and uv images by digest, but rebuilding
+  with a changed checkout can still produce a different installation.
 
 There is no command yet that carries a world created by this version to a
 newer version of Axium. [Upgrade from an older world](UPGRADING.md) covers

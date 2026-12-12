@@ -1,7 +1,6 @@
 services:
   axium:
     build: .
-    image: axium:local
     init: true
     ports:
       - "127.0.0.1:8000:8000"

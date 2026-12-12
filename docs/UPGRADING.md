@@ -417,16 +417,15 @@ cd "$AXIUM_TARGET_CHECKOUT"
 docker build --tag axium-upgraded:local .
 ```
 
-The build ends with a line naming `axium-upgraded:local`. Do not run
-`docker compose build` in the new checkout. Its Compose file tags the
-result `axium:local`, the same tag the old Compose project uses, and the
-old project would then start the new code against the old volume.
+The build ends with a line naming `axium-upgraded:local`. Use that tag
+for the commands below. A normal `docker compose build` in the new
+checkout names the image after the project instead.
 
-Both images must contain exactly the same Python build. They are built on
-the same pinned base image, so this holds if Docker still has the base
-image it used for the old build. If it has been removed and has changed
-upstream since, step 6 refuses with a message naming the Python runtime
-or executable.
+Both images must contain exactly the same Python build. The new
+Dockerfile pins the base by digest. The old image may have been built
+when that Python tag pointed to different bytes. If so, step 6 refuses
+with a message naming the Python runtime or executable. Keep the old
+image and volume together.
 
 If step 6 instead refuses with `upgrade target gameplay, protocol and
 runtime sources mismatch`, run `git checkout 60dc2dd` in the new
