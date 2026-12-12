@@ -23,7 +23,7 @@ It is run from the repository root with
 | Seed | 11 | The example's fixed seed. |
 | Length | 32 ticks | The length of the encounter. |
 | Combat policy | `destroy` | The encounter's policy in which the guard is destroyed, so that a retired controller is part of the recovered state. |
-| Controllers | `combat-base`, `combat-expedition`, `combat-guard`, each version 1 with memory schema 1 | The encounter's three controllers. Each instance keeps its own memory. |
+| Controllers | `combat-base`, `combat-expedition`, `combat-guard`, each version 2 with memory schema 1 | The encounter's three controllers. Each instance keeps its own memory. |
 | Checkpoint interval | 2 ticks | Set by the example so that a checkpoint exists at tick 2. The store's default is 5. |
 
 The databases are created in a temporary directory that the example
@@ -49,24 +49,26 @@ removes when it finishes.
 
 ### Output of one run
 
-Run on 9 December 2026 at commit `60dc2dd`, on macOS arm64 with CPython
-3.12.12. The process IDs differ on every run. Exit codes 71 and 72 are
-the two deliberately terminated children.
+Run on 11 December 2026 on macOS arm64 with CPython 3.12.12. The
+process IDs differ on every run. Exit codes 71 and 72 are the two
+deliberately terminated children. The complete session hash includes
+absolute paths to the interpreter and controller, so it can differ
+between checkouts.
 
 ```text
 guarded-deposit-v1; combat-v1; protocol=5; seed=11; ticks=32; policy=destroy
-combat-base/expedition/guard=1; memory_schema=1; checkpoint interval=2.
+combat-base/expedition/guard=2; memory_schema=1; checkpoint interval=2.
 DEVELOPER recovery evidence; no authoritative data enters controller requests.
-  initialize: pid=40105, published_tick=2, exit=0
-  crash-before: pid=40112, published_tick=2, exit=71
-  crash-after: pid=40117, published_tick=2, exit=72
-  continue: pid=40121, published_tick=32, exit=0
+  initialize: pid=56425, published_tick=2, exit=0
+  crash-before: pid=56530, published_tick=2, exit=71
+  crash-after: pid=56593, published_tick=2, exit=72
+  continue: pid=56674, published_tick=32, exit=0
 Tick 2 checkpoint retained pending radio, damaged hardware and private memories.
 Pre-commit process loss recovered tick 2; committed unpublished loss recovered tick 3.
 Retired guard stayed retired; survivors continued to tick 32 and repaired damage.
 Full session equals uninterrupted play; accepted-input replay ran no controllers.
-Authoritative snapshot SHA-256: 64a605141728bdb149ff67b1b5fd21ae684b5ab7edf8e65889a9977d50034578
-Complete session SHA-256:       d87c05fc2d61cada1135ce6f84cc4458e8fc8049de511419211505629e93d444
+Authoritative snapshot SHA-256: 21d24d1a320f5c6919cf1c3a0527bcfdffe8389ccaa78b1435eb0fba18720954
+Complete session SHA-256:       68c7fbdca65a10c4b467e071ce55d8c448a2ae0872aa6de0e6db9d471e06037b
 Matter and energy balance under the existing encounter's accounting checks.
 Trusted subprocess host effects are outside database rollback guarantees.
 ```

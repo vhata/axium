@@ -8,7 +8,7 @@ behind the "See it run" section of
 [Damage and repair](../../COMBAT.md), which explains the rules
 themselves. This page is for maintainers and reviewers.
 
-The numbers below were reproduced on December 10, 2026 with Python
+The numbers below were reproduced on December 11, 2026 with Python
 3.12.12 on macOS. The program is deterministic, so a rerun should print
 the same output.
 
@@ -22,8 +22,8 @@ uv run --no-sync python -m examples.combat_grid
 ```
 
 The program builds one world, runs it four times, and prints a block of
-measurements for each run and a line saying its checks passed. It took
-about 10 seconds and writes nothing to disk.
+measurements for each run and a line saying its checks passed. It writes
+no results to disk.
 
 | Setting | Value |
 | --- | --- |
@@ -53,7 +53,7 @@ the base, 6 in the deposit and 2 in the guard's cargo.
 
 All three controllers are in
 [`combat_controller.py`](../../../examples/controllers/combat_controller.py),
-labelled version 1, with memory layout version 1. Each entity runs it as
+labelled version 2, with memory layout version 1. Each entity runs it as
 a separate process with its own memory.
 
 - **The base** is deployed knowing the expedition's ID. It keeps the
@@ -67,11 +67,11 @@ a separate process with its own memory.
   weapon range, without going more than 1 cell from the post. It is not
   told who the expedition is.
 - **The expedition** is deployed knowing the base's ID and position, and
-  a policy. It remembers the floor, blocking entities, deposits and
-  wreckage its camera and `nearby` have shown it, reports to the base
-  every tick while its radio works, and returns to the base when its
-  cargo is full or its energy is down to the cost of the walk home plus
-  2.
+  a policy. It remembers floor, deposits and wreckage seen through
+  its camera and `nearby`. Only currently visible units count as
+  blockers. It reports to the base every tick while its radio works
+  and returns when its cargo is full or its energy is down to the
+  cost of the walk home plus 2.
 
 The first three runs start from the same world and differ only in the
 expedition's policy:
@@ -99,7 +99,7 @@ measurements below.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Avoid | Yes | Yes | 0 | 0 | 0 | 1 | 0 | 0 |
 | Incapacitate | Yes | Yes | 4 | 0 | 4 | 21 | 1 | 3 |
-| Destroy | Yes | No | 4 | 2 | 2 | 17 | 2 | 2 |
+| Destroy | Yes | No | 4 | 2 | 2 | 13 | 2 | 2 |
 | Lethal | No | Yes | 0 | 0 | 0 | 3 | 0 | 0 |
 
 The program prints these as `survived`, `guard_intact`, `delivered`,
@@ -111,7 +111,7 @@ spent on repair, worked out here: 0 - 0, 4 - 1, 4 - 2 and 0 - 0.
 | --- | ---: | ---: | --- | --- | ---: | ---: | --- |
 | Avoid | 2 | 0 | None | None | 0 | 0 | None |
 | Incapacitate | 24 | 0 | Radio | Walking, weapon | 14 | 0 | None |
-| Destroy | 22 | 15 | Camera, radio | Structure | 13 | 12 | Entity 3 |
+| Destroy | 18 | 15 | Camera, radio | Structure | 9 | 8 | Entity 3 |
 | Lethal | 6 | 27 | Structure | None | 0 | 0 | Entity 2 |
 
 ## What each number means
@@ -184,16 +184,16 @@ it was carrying.
 | 1 | The expedition shoots the guard's structure, which drops to 1 of 2. The guard shoots the expedition's radio. |
 | 2 | The expedition shoots the guard's structure again. The guard shoots the expedition's camera. Both shots land: the guard is destroyed, and the shot it sent on its last tick still disables the camera. |
 | 3 | The expedition, now with no camera and no radio, recovers the 2 matter in the guard's wreckage, which it can read in `nearby`. |
-| 4 to 6 | It walks to `(6, 4)` using the floor it remembers. |
-| 7, 8 | It extracts 2 matter, filling its cargo. The deposit drops from 6 to 4. |
-| 9 to 13 | It walks back to `(1, 4)`. |
-| 14 | It delivers 4. The base repairs its radio. |
-| 15 | The base repairs its camera. |
+| 4 | It steps onto the remembered floor at `(5, 3)`, the cell the guard used to block. |
+| 5, 6 | It extracts 2 matter, filling its cargo. The deposit drops from 6 to 4. |
+| 7 to 9 | It walks back to `(2, 3)`. |
+| 10 | It delivers 4. The base repairs its radio. |
+| 11 | The base repairs its camera. |
 
-The 13 physical actions on ticks 2 to 14 were taken with no radio, and
-the 12 on ticks 3 to 14 with no camera. The expedition's energy: 9 moves,
-2 shots and 2 extractions cost 9 + 4 + 4 = 17, leaving 13. The guard
-spent 5 (one move, two shots), which makes 22, and the 15 left in its
+The expedition took 9 physical actions without radio on ticks 2 to 10,
+including 8 without a camera on ticks 3 to 10. Its 5 moves, 2 shots
+and 2 extractions cost 5 + 4 + 4 = 13 energy, leaving 17. The guard
+spent 5 (one move, two shots), which makes 18, and the 15 left in its
 battery was lost when it was destroyed. The base ends with 6 + 4 - 2 = 8
 matter. The wreckage ends holding 0.
 
