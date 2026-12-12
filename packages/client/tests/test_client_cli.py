@@ -51,6 +51,17 @@ def test_cli_routes_and_json(
     assert json.loads(capsys.readouterr().out) == {"ok": True}
 
 
+def test_cleartext_remote_url_is_a_configuration_error(
+    monkeypatch: pytest.MonkeyPatch,
+    requests: list[tuple[str, str, Object | None]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("AXIUM_URL", "http://example.invalid")
+    assert main(["ops", "status"]) == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "invalid_configuration"
+    assert not requests
+
+
 def test_publish_and_memory_file(
     tmp_path: Path,
     requests: list[tuple[str, str, Object | None]],
