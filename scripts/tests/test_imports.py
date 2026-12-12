@@ -46,7 +46,9 @@ class PackageImports(unittest.TestCase):
                 package = tomllib.load(stream)["project"]["name"].replace("-", "_")
             allowed = sys.stdlib_module_names | {package} | EXTRA_IMPORTS.get(package, set())
             if package in {"axium_engine", "axium_rules"}:
-                allowed -= {"time", "datetime"}
+                # timeit.default_timer and the datetime implementations also
+                # expose clocks without importing time or datetime by name.
+                allowed -= {"time", "timeit", "datetime", "_datetime", "_pydatetime"}
             sources = sorted((project.parent / "src").rglob("*.py"))
             self.assertTrue(sources, f"No Python sources for {package}")
             for path in sources:
