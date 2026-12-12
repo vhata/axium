@@ -1,12 +1,14 @@
 """Installed component state is distinct from operational availability."""
 
+from random import Random
+
 import pytest
 
 from axium_engine import WorldState
 from axium_rules import ActionIntent, ActionOutcome, Component, RulesWorld
 from axium_rules.radio import RADIO, Radio, Transmit
 from axium_rules.radio import make_registry as radio_registry
-from axium_rules.resources import BATTERY, CARGO, Battery, Cargo, worker_components
+from axium_rules.resources import BATTERY, Battery, worker_components
 from axium_rules.sensors import camera_view
 from axium_rules.spatial import CAMERA, WALKING, Move, Position
 from axium_rules.terrain import GridTerrain
@@ -62,12 +64,14 @@ def test_payload_replacement_cannot_repair_a_broken_component() -> None:
 def test_inoperative_resource_dependencies_and_radio_refuse_actions() -> None:
     registry = radio_registry()
     damaged = world().set_integrity(1, BATTERY.key, 0).set_integrity(1, RADIO.key, 0)
+    start = WorldState(0, damaged)
     batch = registry.prepare(
-        WorldState(0, damaged),
+        start,
         (ActionIntent(1, "move", Move(1, 0)), ActionIntent(1, "transmit", Transmit(2, '"x"'))),
     )
-    assert all(
-        isinstance(entry, ActionOutcome) and entry.status == "rejected" for entry in batch.entries
+    assert batch.entries == (
+        ActionOutcome(0, 1, "move", "rejected", "missing_battery"),
+        ActionOutcome(1, 1, "transmit", "rejected", "missing_capability"),
     )
-    assert damaged.entities[0].get_component(CARGO) == Cargo(0, 4)
+    assert registry.transition(start, (batch,), Random(0)).data == damaged
     assert "grid.move" in registry.capabilities(damaged.entities[0])

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
+import subprocess
+import sys
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -41,8 +44,8 @@ def serve() -> Iterator[Endpoint]:
             )
             self.send_response(state.status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(state.response)))
-            for key, value in state.headers.items():
+            headers = {"Content-Length": str(len(state.response)), **state.headers}
+            for key, value in headers.items():
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(state.response)
@@ -156,6 +159,43 @@ def test_redirects_are_not_followed_or_retried(endpoint: Endpoint) -> None:
     with pytest.raises(ClientError) as failure:
         Client(endpoint.url, "secret-token").step()
     assert failure.value.status == 307 and failure.value.code == "http_error"
+    assert len(endpoint.requests) == 1
+
+
+@pytest.mark.parametrize("status", [200, 409])
+@pytest.mark.parametrize("interruption", ["timeout", "truncated"])
+def test_interrupted_body_is_a_connection_failure(
+    endpoint: Endpoint, status: int, interruption: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    endpoint.status = status
+    endpoint.response = b'{"error":"deployment_exists"}'
+    if interruption == "timeout":
+
+        def stalled(response: http.client.HTTPResponse) -> bytes:
+            raise TimeoutError("body stalled")
+
+        monkeypatch.setattr(http.client.HTTPResponse, "read", stalled)
+    else:
+        # Even a complete JSON object is unusable when the HTTP body ends early.
+        endpoint.headers["Content-Length"] = str(len(endpoint.response) + 1)
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url).deploy("remove", 2, memory_mode="reset", operation_id="retry-id")
+    assert failure.value.code == "connection_failed"
+    assert failure.value.status is None
+    assert failure.value.operation_id == "retry-id"
+    assert len(endpoint.requests) == 1
+
+
+def test_cli_preserves_unicode_with_ascii_stdout(endpoint: Endpoint) -> None:
+    endpoint.response = '{"title":"café"}'.encode()
+    result = subprocess.run(
+        [sys.executable, "-m", "axium_client", "--url", endpoint.url, "backlog", "show", "note"],
+        env={"PYTHONIOENCODING": "ascii"},
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0 and not result.stderr
+    assert json.loads(result.stdout) == {"title": "café"}
     assert len(endpoint.requests) == 1
 
 

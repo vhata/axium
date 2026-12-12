@@ -369,7 +369,9 @@ failed, and its base received it at tick 3.
   keep working without a camera. A unit that has stored the floor it has
   seen can walk back over it. In the example, the unit loses its camera
   and its radio, then recovers matter, extracts, walks home and delivers
-  using its remembered map and `nearby`.
+  using its remembered map and `nearby`. It avoids occupied cells only
+  while it can see them. If the path is still blocked when the unit
+  tries a move, the move can fail.
 - **`combat.attack` in `capabilities` is not enough to attack.** The
   capability says the weapon works. An attack also needs a working
   camera with the target in view, and the energy for the shot.
@@ -401,7 +403,8 @@ failed, and its base received it at tick 3.
 [`examples/controllers/combat_controller.py`](../examples/controllers/combat_controller.py)
 holds three small controllers in one file, chosen by a command-line
 argument: a visiting unit, a guard that shoots at armed units coming near
-its post, and a base that repairs.
+its post, and a base that repairs. Each role needs instructions in
+memory. With `null` memory it idles and returns a diagnostic.
 
 A demonstration program runs them against each other.
 
@@ -431,7 +434,7 @@ are the four summary lines:
 ```text
 avoid         survived=True guard_intact=True delivered=0 recovered=0 extracted=0 expedition_energy_spent=1 repair_matter=0
 incapacitate  survived=True guard_intact=True delivered=4 recovered=0 extracted=4 expedition_energy_spent=21 repair_matter=1
-destroy       survived=True guard_intact=False delivered=4 recovered=2 extracted=2 expedition_energy_spent=17 repair_matter=2
+destroy       survived=True guard_intact=False delivered=4 recovered=2 extracted=2 expedition_energy_spent=13 repair_matter=2
 lethal        survived=False guard_intact=True delivered=0 recovered=0 extracted=0 expedition_energy_spent=3 repair_matter=0
 ```
 
@@ -445,11 +448,11 @@ In the `destroy` run, the detail lines show the rules above at work:
 
 ```text
   expedition losses=('camera', 'radio'); final capabilities=('combat.attack', 'combat.recover', 'grid.camera', 'grid.move', 'radio.transmit', 'resource.charge', 'resource.deliver', 'resource.extract')
-  physical actions without radio=13, without camera=12; retired deployments=(3,)
+  physical actions without radio=9, without camera=8; retired deployments=(3,)
 ```
 
 The visiting unit lost its camera and its radio on the way, carried out
-12 actions with no camera, and ends with every capability back because
+8 actions with no camera, and ends with every capability back because
 the base repaired both parts. `retired deployments=(3,)` is the guard's
 controller, which stopped being run when the guard was destroyed.
 

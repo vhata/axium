@@ -5,7 +5,14 @@ from dataclasses import replace
 import pytest
 
 from axium_engine import Simulation, WorldState
-from axium_protocol import PROTOCOL_VERSION, Action, Request, decode_request, encode_request
+from axium_protocol import (
+    PROTOCOL_VERSION,
+    Action,
+    JsonValue,
+    Request,
+    decode_request,
+    encode_request,
+)
 from axium_rules import Component, PreparedTick, RulesWorld
 from axium_rules.combat import (
     RECOVERY,
@@ -174,6 +181,72 @@ def test_attack_damage_is_visible_as_condition_not_a_private_diagnostic_feed() -
     assert not radio["functional"]
     assert "radio" not in request(result.world, 2)["observation"]
     assert decode_request(encode_request(incoming)) == incoming
+
+
+def service_scenario() -> RulesWorld:
+    world, _ = scenario().create_entity(
+        (
+            POSITION.make(Position(1, 0)),
+            NONBLOCKING.make(Nonblocking()),
+            STORAGE.make(Storage(3, 10)),
+            REPAIR.make(Repair()),
+        )
+    )
+    world, _ = world.create_entity(
+        (
+            POSITION.make(Position(1, 2)),
+            NONBLOCKING.make(Nonblocking()),
+            WRECKAGE.make(Wreckage(7)),
+        )
+    )
+    return world
+
+
+def test_wire_repair_and_recovery_apply_to_the_named_targets() -> None:
+    registry = make_registry()
+    sim = simulation(service_scenario().set_integrity(1, RADIO.key, 0))
+    repair: Action = {"action": "repair", "arguments": {"target": 1, "component": "radio"}}
+    recover: Action = {"action": "recover", "arguments": {"target": 4, "amount": 3}}
+    intents = bind_actions(registry, 3, (repair,)) + bind_actions(registry, 1, (recover,))
+    result = sim.step((registry.prepare(sim.world, intents),))
+    worker, _, base, wreck = result.world.data.entities
+    assert worker.get_operational_component(RADIO) == Radio(5)
+    assert base.get_component(STORAGE) == Storage(2, 10)
+    assert worker.get_component(CARGO) == Cargo(5, 8)
+    assert wreck.get_component(WRECKAGE) == Wreckage(4)
+
+
+@pytest.mark.parametrize(
+    ("actor", "action", "arguments", "reason"),
+    [
+        (1, "attack", {"target": 1, "component": "radio"}, "unavailable"),
+        (3, "repair", {"target": 1, "component": "radio"}, "unavailable"),
+        (3, "repair", {"target": 2, "component": "radio"}, "unavailable"),
+        (1, "attack", {"target": 0, "component": "radio"}, "invalid_action"),
+        (1, "attack", {"target": 2, "component": 0}, "invalid_action"),
+        (3, "repair", {"target": True, "component": "radio"}, "invalid_action"),
+        (3, "repair", {"target": 1, "component": 0}, "invalid_action"),
+        (1, "recover", {"target": 4, "amount": 0}, "invalid_action"),
+        (1, "recover", {"target": 4, "amount": True}, "invalid_action"),
+        (1, "recover", {"target": 4}, "invalid_action"),
+        (1, "recover", {"target": 4, "amount": 1, "actor": 2}, "invalid_action"),
+    ],
+)
+def test_wire_combat_refusals_leave_the_world_unchanged(
+    actor: int, action: str, arguments: dict[str, JsonValue], reason: str
+) -> None:
+    proposal: Action = {"action": action, "arguments": arguments}
+    # Radio 1 is at maximum within reach of base 3. Radio 2 needs repair but is diagonal.
+    initial = service_scenario().set_integrity(2, RADIO.key, 0)
+    registry = make_registry()
+    sim = simulation(initial)
+    intents = bind_actions(registry, actor, (proposal,))
+    assert intents[0].actor == actor
+    result = sim.step((registry.prepare(sim.world, intents),))
+    assert result.world.data == initial
+    assert observe(result.world, actor, result.events)["previous_outcomes"] == [
+        {"index": 0, "action": action, "status": "rejected", "reason": reason}
+    ]
 
 
 def test_recovery_contacts_require_operational_hardware_and_local_reach() -> None:

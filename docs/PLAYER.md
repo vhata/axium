@@ -507,19 +507,19 @@ code says what went wrong.
 A request for a path the server does not have gets a plain 404 or 405
 without one of these codes.
 
-The client adds a few codes of its own. All but `http_error` have
-`"status": null`, because no HTTP answer was involved:
+The client adds a few codes of its own. Only `http_error` carries an
+HTTP status. The others have `"status": null`.
 
 | Code | Exit code | When it happens |
 | --- | --- | --- |
 | `invalid_configuration` | 2 | The URL, token, token file or timeout is unusable. |
 | `invalid_request` | 2 | The client refused to send the request, for example `--memory-file` with `--memory-mode retain`. |
 | `invalid_input` | 2 | A local file could not be read, or a memory file is not valid JSON. |
-| `connection_failed` | 3 | No answer arrived: the server is down, the address is wrong or the request timed out. The server may still have acted; see [Receipts and retries](#receipts-and-retries). |
-| `invalid_response` | 3 | The server's answer was not a JSON object. |
+| `connection_failed` | 3 | The connection failed, timed out or ended before the whole response arrived, even if the server sent an error status. The server may still have acted. See [Receipts and retries](#receipts-and-retries). |
+| `invalid_response` | 3 | The server reported success but the client could not use the response as a JSON object. |
 | `http_error` | 4 | The server answered with an error but no recognizable code. |
 
-Any error that came from the server exits with code 4.
+Every complete HTTP error response gives exit code 4.
 
 ## Python SDK
 

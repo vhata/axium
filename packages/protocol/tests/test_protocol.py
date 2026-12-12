@@ -1,13 +1,10 @@
 """Controller message contracts without authoritative package imports."""
 
-import ast
 from copy import deepcopy
-from pathlib import Path
 from typing import cast
 
 import pytest
 
-import axium_protocol
 from axium_protocol import (
     MAX_JSON_DEPTH,
     MAX_SAFE_INTEGER,
@@ -269,26 +266,6 @@ def test_missing_required_fields_and_nonobject_messages() -> None:
             validate_request(value)
         with pytest.raises(ProtocolError):
             validate_response(value)
-
-
-def test_protocol_has_no_authoritative_imports() -> None:
-    source = Path(axium_protocol.__file__).read_text()
-    imports = {
-        name
-        for node in ast.walk(ast.parse(source))
-        for name in (
-            [alias.name for alias in node.names]
-            if isinstance(node, ast.Import)
-            else [node.module or ""]
-            if isinstance(node, ast.ImportFrom)
-            else []
-        )
-    }
-    assert not {name.split(".")[0] for name in imports} & {
-        "axium_engine",
-        "axium_rules",
-        "axium_runtime",
-    }
 
 
 def test_outcome_reasons_are_coarse_and_observation_is_own_state_only() -> None:

@@ -53,7 +53,7 @@ Three options override the environment for one command:
 | --- | --- | --- |
 | `--url URL` | Server address. Overrides `AXIUM_URL`. | `http://127.0.0.1:8000` |
 | `--token-file PATH` | File holding the token. Overrides `AXIUM_TOKEN_FILE`. | none |
-| `--timeout SECONDS` | How long to wait for an answer. | `30` |
+| `--timeout SECONDS` | How long to wait for each socket operation. | `30` |
 
 These go **before** the command name:
 
@@ -72,6 +72,10 @@ usage: axium [-h] [--url URL] [--token-file TOKEN_FILE] [--timeout TIMEOUT]
              {observe,targets,software,deployments,backlog,ops} ...
 axium: error: unrecognized arguments: --timeout 5
 ```
+
+The CLI and SDK have no overall deadline or response size limit. Each
+read gets a fresh timeout, so a server that keeps sending small amounts
+of data can keep a command waiting longer than `--timeout`.
 
 The token can also be given in the `AXIUM_TOKEN` variable; a token file
 is used in preference to it. [Connecting](../../docs/PLAYER.md#connecting)
@@ -129,7 +133,7 @@ code 0. A command that fails prints a JSON error on standard error instead:
 | --- | --- |
 | `error` | A fixed code naming the failure. All of them are listed under [Errors](../../docs/PLAYER.md#errors). |
 | `message` | A sentence for people. |
-| `status` | The HTTP status the server answered with, or `null` if the failure happened before any answer. |
+| `status` | The HTTP status for a complete server error, or `null` for a client or connection failure. |
 | `operation_id` | Only on a failed deployment: the ID the request used. |
 | `entry_id` | Only on a failed `backlog create` or `update`: the note's ID. |
 
@@ -137,8 +141,8 @@ code 0. A command that fails prints a JSON error on standard error instead:
 | --- | --- |
 | 0 | Success. |
 | 2 | The command line, the configuration or a local file was wrong. Nothing was sent. A mistyped command prints ordinary usage text, not JSON. |
-| 3 | No usable answer came back: the server could not be reached, the request timed out, or the answer was not JSON. |
-| 4 | The server answered with an error. |
+| 3 | The server could not be reached, the response was interrupted or the answer was unusable. |
+| 4 | The server returned a complete error response. |
 
 When the server rejects a request, `message` is always `Server rejected
 the request (HTTP nnn)`, so the code is all you get.

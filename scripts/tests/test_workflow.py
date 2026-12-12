@@ -106,6 +106,35 @@ esac
             "AXIUM_TEST_UV_LOG": str(self.root / ".cache/uv.log"),
         }
 
+    def test_new_workspace_package_is_checked_without_listing_it(self) -> None:
+        shutil.copyfile(ROOT / "pyproject.toml", self.root / "pyproject.toml")
+        self.write(
+            "packages/extra/pyproject.toml", '[project]\nname = "axium-extra"\nversion = "1"\n'
+        )
+        source = "packages/extra/src/axium_extra/__init__.py"
+        test = "packages/extra/tests/test_extra.py"
+        self.write(source, 'number: int = "wrong"\n')
+        self.write(test, 'def test_extra() -> None:\n    value: int = "wrong"\n')
+        self.write("examples/__init__.py", "")
+        self.write("civilization-starter/factory.py", "")
+        self.write("sample.py", "import pytest\n\nimport axium_extra\n")
+
+        with self.subTest(tool="pytest"):
+            result = self.run_command(
+                sys.executable, "-m", "pytest", "--collect-only", "-q", check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn(f"{test}::test_extra", result.stdout)
+        with self.subTest(tool="mypy"):
+            result = self.run_command(sys.executable, "-m", "mypy", check=False)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            for path in (source, test):
+                self.assertIn(f"{path}:", result.stdout)
+        with self.subTest(tool="ruff"):
+            ruff = str(Path(sys.executable).parent / "ruff")
+            result = self.run_command(ruff, "check", "--select", "I", "sample.py", check=False)
+            self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_valid_staged_code_ignores_and_preserves_invalid_unstaged_code(self) -> None:
         self.write("sample.py", "value = 2\n")
         self.run_command("git", "add", "sample.py")
