@@ -14,8 +14,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from axium_client import Client, ClientError, load_config
-from axium_client.transport import JSON, Object
+from axium_client import JSON, Client, ClientError, load_config
+
+type Object = dict[str, JSON]
 
 
 def _number(value: JSON) -> int:

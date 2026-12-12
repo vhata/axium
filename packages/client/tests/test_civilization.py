@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from axium_client.transport import Object
+from axium_client import JSON
+
+type Object = dict[str, JSON]
 
 
 def execute(script: Path, request: Object) -> Object:
@@ -50,12 +52,20 @@ def test_actual_source_edit_changes_factory_behavior_without_authority_imports(
     }
     first = execute(factory, request)
     assert first["actions"] == []
+    assert first["memory"] == {"built": 0}
     factory.write_bytes(factory.read_bytes().replace(b"BUILD_LIMIT = 0", b"BUILD_LIMIT = 1", 1))
     request["memory"] = first["memory"]
     second = execute(factory, request)
     assert second["actions"] == [{"action": "manufacture", "arguments": {"dx": 1, "dy": 0}}]
-    request["memory"] = {"built": 1, "limit": 1}
-    assert execute(factory, request)["actions"] == []
+    request["memory"] = second["memory"]
+    observation = request["observation"]
+    assert isinstance(observation, dict)
+    observation["previous_outcomes"] = [
+        {"action": "manufacture", "status": "applied", "index": 0, "reason": None}
+    ]
+    third = execute(factory, request)
+    assert third["actions"] == []
+    assert third["memory"] == {"built": 1}
 
 
 def test_newborn_patrol_charges_then_uses_only_visible_floor(tmp_path: Path) -> None:
