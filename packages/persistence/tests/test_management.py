@@ -292,10 +292,12 @@ def test_revision_corruption_is_rejected_without_repair(
 @pytest.mark.parametrize(
     ("field", "error"),
     [
+        ("tick", "management commit changed logical time or starting session"),
         ("prior_session_hash", "management commit changed logical time or starting session"),
         ("session_hash", "controller continuation hash mismatch"),
         ("request_hash", "operation request hash mismatch"),
         ("duplicate_id", "operation ID committed more than once"),
+        ("extra_artifact", "deployment roster differs from artifact roster"),
     ],
 )
 def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str, error: str) -> None:
@@ -308,7 +310,15 @@ def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str, 
         record = json.loads(
             connection.execute("SELECT payload FROM journal WHERE revision=2").fetchone()[0]
         )
-        if field in ("prior_session_hash", "session_hash"):
+        if field == "tick":
+            record["tick"] = 1
+        elif field == "extra_artifact":
+            # The second revision removed every deployment.
+            previous = connection.execute(
+                "SELECT payload FROM journal WHERE revision=1"
+            ).fetchone()[0]
+            record["artifacts"] = json.loads(previous)["artifacts"]
+        elif field in ("prior_session_hash", "session_hash"):
             record[field] = "wrong"
         elif field == "request_hash":
             record["operation"]["request_hash"] = "wrong"
@@ -316,9 +326,12 @@ def test_rehashed_management_semantics_are_verified(tmp_path: Path, field: str, 
             record["operation"]["id"] = "one"
         checksum = digest(record)
         connection.execute(
-            "UPDATE journal SET payload=?,hash=? WHERE revision=2", (canonical(record), checksum)
+            "UPDATE journal SET tick=?,payload=?,hash=? WHERE revision=2",
+            (record["tick"], canonical(record), checksum),
         )
-        connection.execute("UPDATE metadata SET head_hash=?", (checksum,))
+        connection.execute(
+            "UPDATE metadata SET head_tick=?,head_hash=?", (record["tick"], checksum)
+        )
     with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
