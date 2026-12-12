@@ -245,7 +245,7 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
 - [TOOLING] `measure-persistent-world-storage-growth` — **Measure database growth, commit latency and recovery time under sustained execution.**
   - Concern: Every committed tick retains accepted inputs, events, controller continuation and diagnostics, alongside periodic complete checkpoints. Short fixed encounters do not establish storage cost or operational latency for a long-lived civilization.
   - Recommendation: Measure sustained runs with recorded tick counts, world/deployment sizes, controller-memory and message volumes, checkpoint cadence and runtime/storage environment. Report database growth, commit latency and startup/full-verification time before choosing compaction, retention or performance changes; do not discard required history to improve measurements.
-  - Evidence: Increment 0.9b adds a reproducible single-starter server lifecycle and measurement run; see docs/SERVER.md. This small local workload does not settle representative long-lived growth or retention policy.
+  - Evidence: Increment 0.9b adds a reproducible single-starter server lifecycle and measurement run; see docs/records/SERVER_VALIDATION.md. This small local workload does not settle representative long-lived growth or retention policy.
   - Related: `support-checkpoint-based-fast-recovery`
   - Upgrade evidence: Offline upgrades retain both the original archive and copied handoff/artifacts; no sustained storage or startup-growth claim follows from the disposable migration tests.
   - Source: User architectural review of increment 0.9a, vhata/axium#9, 2026-12-07.

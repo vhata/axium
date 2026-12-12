@@ -6,12 +6,12 @@ closure. Follow the [review guide](../docket/CODE_REVIEW_GUIDE.md) and
 [project review inputs](../docs/QUALITY.md#review-inputs). Promoted work lives
 in [BACKLOG.md](BACKLOG.md).
 
-No full codebase review has been recorded. Independent reviews of individual
-changes do not establish a codebase baseline. The first full review is a
-separate requested task; an empty index does not mean there are no defects.
+Independent reviews of individual changes do not establish a codebase
+baseline; only the snapshots listed here do.
 
 | Review (UTC) | Type | Reviewed commit | Open findings at close |
 | --- | --- | --- | --- |
+| [2026-12-11 06:51](2026-12-11-0651-full.md) | Full | `107130f` | 56 |
 
 ## Pending reconciliation
 
