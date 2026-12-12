@@ -146,11 +146,12 @@ so damage can land while one is on its way.
   still arrives if the sender's radio is broken afterwards, or the
   sender is destroyed.
 - **The recipient needs a working radio twice:** at the start of the tick
-  the message is sent and at delivery, after that tick's repairs and
-  damage. A radio can break in between. If it works again at delivery,
-  the message gets through. If it is still broken or the recipient was
-  destroyed, the message is lost without telling the sender. A later
-  repair cannot bring it back.
+  the message is sent and at delivery. For a message sent on tick 0, the
+  second check follows the repairs and damage from actions sent on tick 1,
+  before the tick 2 request. A radio can break in between. If it works
+  again at delivery, the message gets through. If it is still broken or
+  the recipient was destroyed, the message is lost without telling the
+  sender. A later repair cannot bring it back.
 
 ## Recovering matter from wreckage
 

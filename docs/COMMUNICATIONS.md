@@ -95,9 +95,9 @@ and have a working radio. A radio that broke in transit can receive the
 message if repaired in time for that check. See
 [Damage and repair](COMBAT.md#messages-to-and-from-damaged-entities).
 
-In every one of these cases the message disappears without trace. The
-sender is not told, the game does not try again, and the recipient never
-learns that anything was sent.
+If either check fails, the message disappears without trace. The sender
+is not told, the game does not try again, and the recipient never learns
+that anything was sent.
 
 A delivered message is shown to the recipient's controller once. If the
 entity has no controller, or its controller's run
