@@ -90,17 +90,22 @@ def _compatible(source: dict[str, JSON]) -> None:
     equal(old["implementation"], current["implementation"], "Python implementation")
     if not isinstance(old["sources"], dict) or not isinstance(current["sources"], dict):
         raise PersistenceError("invalid implementation source manifest")
-    unchanged = {
+    expected = {
         key: value
         for key, value in old["sources"].items()
         if not key.startswith("axium_persistence/")
     }
+    # The source manifest above remains pinned. Only this exact cleanup
+    # fix may differ in the target runtime. No protocol or gameplay edits.
+    expected["axium_runtime/runtime.py"] = (
+        "fde489b233978d99d56d1259423b47c818afd053ee2a51f8ff0feb5bcd3b805b"
+    )
     target = {
         key: value
         for key, value in current["sources"].items()
         if not key.startswith("axium_persistence/")
     }
-    equal(unchanged, target, "target gameplay, protocol and runtime sources")
+    equal(expected, target, "target gameplay, protocol and runtime sources")
 
 
 def _catalog(player: dict[str, JSON]) -> dict[tuple[str, str], tuple[SoftwareInfo, str]]:

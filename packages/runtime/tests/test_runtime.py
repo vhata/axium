@@ -1,9 +1,11 @@
 """Known local subprocess fixtures; none is untrusted controller software."""
 
+import errno
 import json
 import math
 import os
 import sys
+import tempfile
 import time
 from dataclasses import FrozenInstanceError
 from pathlib import Path
@@ -162,6 +164,41 @@ def test_output_flood_is_bounded_while_reading(descriptor: int) -> None:
     assert not result.succeeded and not result.actions and result.replacement is deployment
     assert result.diagnostics[0].code == "output_limit"
     assert all(len(item.message) <= 1024 for item in result.diagnostics)
+
+
+def test_exited_leader_at_output_limit_is_reaped(monkeypatch: pytest.MonkeyPatch) -> None:
+    groups: list[int] = []
+
+    def exited_group(pid: int, sig: int) -> None:
+        # macOS can report EPERM for a group with only a zombie leader.
+        groups.append(pid)
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", exited_group)
+    deployment = Deployment(1, software("import os; os.write(1, b'x' * 2000); os._exit(0)"))
+    result = execute(deployment, 0, OBSERVATION, (), ExecutionLimits(max_stdout_bytes=1024))
+    assert not result.succeeded and not result.actions and result.replacement is deployment
+    assert result.diagnostics[0].code == "output_limit"
+    (leader,) = groups
+    with pytest.raises(ChildProcessError):
+        os.waitpid(leader, os.WNOHANG)
+
+
+def test_working_directory_cleanup_failure_discards_the_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cleanup = tempfile.TemporaryDirectory.cleanup
+
+    def directory_busy(directory: tempfile.TemporaryDirectory[str]) -> None:
+        # Simulate a writer outliving the controller without leaking files or a process.
+        cleanup(directory)
+        raise OSError(errno.ENOTEMPTY, "Directory not empty")
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", directory_busy)
+    deployment = Deployment(1, emit(VALID_RESPONSE), '{"old":true}')
+    result = execute(deployment, 0, OBSERVATION, ())
+    assert not result.succeeded and not result.actions and result.replacement is deployment
+    assert result.diagnostics[0].code == "cleanup_failed"
 
 
 def test_exact_output_byte_limit_is_allowed() -> None:
