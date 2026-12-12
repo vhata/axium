@@ -350,3 +350,12 @@ def test_only_public_reads_allow_no_token(endpoint: Endpoint) -> None:
     with pytest.raises(ClientError, match="AXIUM_TOKEN_FILE"):
         transport.request("POST", "/livez")
     assert len(endpoint.requests) == 3
+
+
+def test_create_never_treats_an_unknown_route_as_a_missing_note(endpoint: Endpoint) -> None:
+    endpoint.status = 404
+    endpoint.response = b'{"error":"not_found"}'
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url, "test-token").create_backlog("note", title="Trip")
+    assert failure.value.code == "not_found" and failure.value.entry_id == "note"
+    assert endpoint.requests == [("GET", "/player/backlog/note", None, "Bearer test-token")]

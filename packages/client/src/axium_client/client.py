@@ -129,42 +129,94 @@ class Client:
         references: tuple[str, ...] = (),
         entry_id: str | None = None,
     ) -> Object:
+        """Write a full note, replacing any existing content at this ID."""
         selected_id = uuid.uuid4().hex if entry_id is None else entry_id
+        return self._write_note(selected_id, _note_fields(title, description, status, references))
+
+    def _write_note(self, entry_id: str, fields: Object) -> Object:
         try:
             return self._transport.request(
-                "PUT",
-                f"/player/backlog/{quote(selected_id, safe='')}",
-                {
-                    "title": title,
-                    "description": description,
-                    "status": status,
-                    "references": list(references),
-                },
+                "PUT", f"/player/backlog/{quote(entry_id, safe='')}", fields
             )
         except ClientError as error:
-            raise ClientError(
-                error.code, error.message, error.status, entry_id=selected_id
-            ) from error
+            raise ClientError(error.code, error.message, error.status, entry_id=entry_id) from error
 
-    def close_backlog(self, entry_id: str) -> Object:
-        """Preserve the fetched note fields and set closed; not a compare-and-swap."""
-        current = self.backlog_entry(entry_id)
-        title, description, references = (
-            current.get("title"),
-            current.get("description"),
-            current.get("references"),
-        )
+    def _editable_note(self, entry_id: str) -> Object:
+        try:
+            current = self.backlog_entry(entry_id)
+        except ClientError as error:
+            raise ClientError(error.code, error.message, error.status, entry_id=entry_id) from error
+        references = current.get("references")
         if (
-            not isinstance(title, str)
-            or not isinstance(description, str)
+            current.get("entry_id") != entry_id
+            or not isinstance(current.get("title"), str)
+            or not isinstance(current.get("description"), str)
+            or current.get("status") not in ("open", "closed")
             or not isinstance(references, list)
             or any(not isinstance(item, str) for item in references)
         ):
-            raise ClientError("invalid_response", "Backlog response has invalid fields")
-        return self.put_backlog(
-            title=title,
-            description=description,
-            status="closed",
-            references=tuple(item for item in references if isinstance(item, str)),
-            entry_id=entry_id,
-        )
+            raise ClientError(
+                "invalid_response", "Backlog response has invalid fields", entry_id=entry_id
+            )
+        return current
+
+    def create_backlog(
+        self,
+        entry_id: str,
+        *,
+        title: str,
+        description: str = "",
+        status: Literal["open", "closed"] = "open",
+        references: tuple[str, ...] = (),
+    ) -> Object:
+        """Accept an identical retry, refusing a different note found at this ID."""
+        fields = _note_fields(title, description, status, references)
+        try:
+            current = self._editable_note(entry_id)
+        except ClientError as error:
+            if error.status != 404 or error.code != "backlog_not_found":
+                raise
+        else:
+            if all(current[key] == value for key, value in fields.items()):
+                return current
+            raise ClientError(
+                "backlog_entry_conflict",
+                "A different note already uses this ID. Choose another ID or update that note.",
+                entry_id=entry_id,
+            )
+        return self._write_note(entry_id, fields)
+
+    def update_backlog(
+        self,
+        entry_id: str,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        status: Literal["open", "closed"] | None = None,
+        references: tuple[str, ...] | None = None,
+    ) -> Object:
+        """Merge fields into the fetched note. A concurrent write can still be lost."""
+        fields = _note_fields(title, description, status, references)
+        if all(value is None for value in fields.values()):
+            raise ClientError("invalid_request", "Specify at least one field", entry_id=entry_id)
+        current = self._editable_note(entry_id)
+        merged = {key: current[key] if value is None else value for key, value in fields.items()}
+        return self._write_note(entry_id, merged)
+
+    def close_backlog(self, entry_id: str) -> Object:
+        return self.update_backlog(entry_id, status="closed")
+
+
+def _note_fields(
+    title: str | None,
+    description: str | None,
+    status: Literal["open", "closed"] | None,
+    references: tuple[str, ...] | None,
+) -> Object:
+    """Only these fields are writable. None means omitted on update."""
+    return {
+        "title": title,
+        "description": description,
+        "status": status,
+        "references": list(references) if references is not None else None,
+    }

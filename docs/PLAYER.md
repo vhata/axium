@@ -319,10 +319,12 @@ so how you handle a timeout depends on the command.
   want that clock setting.
 - **`software publish`** returns the same entry when you repeat the
   command with the same file bytes and labels.
-- **`backlog create`, `update` and `close`** write whole notes. Check
-  `backlog show ENTRY` before trying again. Reuse the entry ID, which
-  the client includes in the error output if `create` times out.
-  Repeating a write can overwrite [someone else's edits](#backlog-notes).
+- **`backlog create`** can be repeated with the same `--entry-id` and
+  content. If you omit the ID, the client prints a random one on
+  standard error before sending the request. Use that ID on the retry.
+- **`backlog update` and `close`** can overwrite
+  [someone else's edits](#backlog-notes). Check `backlog show ENTRY`
+  before trying again.
 
 ## Controlling the clock
 
@@ -395,15 +397,16 @@ and you can keep notes in your own repository instead.
 | `references` | Up to 32 strings of up to 200 characters each. They are free text; the server does not check that they refer to anything. |
 | `created_tick`, `updated_tick` | Set by the server from the world's tick. Writing a note does not advance the clock. |
 
-A note is always written whole. `backlog create` with an existing
-`--entry-id` overwrites that note, and `backlog update` sets every field
-you leave out back to its default, which reopens a closed note.
+`backlog create` accepts an identical note at the same ID, and refuses
+a different one. `backlog update` changes the fields you specify on an
+existing note. The [CLI and Python SDK](../packages/client/README.md#backlog)
+page shows how to choose an ID, retry a create and clear a field.
 
-The last write wins. Even `backlog close` reads the note and writes the
-whole copy back as closed. If someone changes the title between those
-two requests, closing the note restores the old title. Coordinate edits
-to shared notes. [CLI and Python SDK](../packages/client/README.md#backlog)
-lists the commands.
+The CLI reads the note before writing. The HTTP `PUT` and the SDK's
+`put_backlog` always write a whole note, and the last write wins.
+Even `backlog close` writes the whole copy back as closed. If someone
+changes the title between the read and the write, closing the note
+restores the old title. Coordinate edits to shared notes.
 
 ## HTTP API
 
@@ -492,7 +495,7 @@ code says what went wrong.
 | `not_found` | 404 | The server has no route for that path. | Check the URL against the HTTP API. |
 | `method_not_allowed` | 405 | The route does not support that method. | Check the `Allow` response header. |
 | `software_not_found` | 404 | A deployment names an identity and version that were never published. | Check `software list`, then publish or fix the labels. |
-| `backlog_not_found` | 404 | `backlog show` or `close` names a note that does not exist. | Check `backlog list`. |
+| `backlog_not_found` | 404 | `backlog show`, `update` or `close` names a note that does not exist. | Check `backlog list`. |
 | `software_version_conflict` | 409 | You published an existing identity and version with different bytes or a different memory schema. | Publish under a new version. |
 | `deployment_target_unavailable` | 409 | The entity is not [in reach](#where-you-can-deploy): not yours, not seen, too far, destroyed or nonexistent. | Run `targets`. Wait for the unit to come home. |
 | `deployment_exists` | 409 | `install` on an entity that already has a controller. | Use `replace`. |
@@ -515,14 +518,16 @@ HTTP status. The others have `"status": null`.
 
 | Code | Exit code | When it happens |
 | --- | --- | --- |
-| `invalid_configuration` | 2 | The URL, token, token file or timeout is unusable. |
+| `invalid_configuration` | 2 | The URL, token, token file or timeout is unusable, or no token is configured. |
+| `backlog_entry_conflict` | 2 | A note with different content already uses that ID. Read it before deciding whether to update it. |
 | `invalid_request` | 2 | The client refused to send the request, for example `--memory-file` with `--memory-mode retain`. |
 | `invalid_input` | 2 | A local file could not be read, or a memory file is not valid JSON. |
 | `connection_failed` | 3 | The connection failed, timed out or ended before the whole response arrived, even if the server sent an error status. The server may still have acted. See [Receipts and retries](#receipts-and-retries). |
 | `invalid_response` | 3 | The server reported success but the client could not use the response as a JSON object. |
 | `http_error` | 4 | The server answered with an error but no recognizable code. |
 
-Every complete HTTP error response gives exit code 4.
+A server error reported by the CLI gives exit code 4. A create uses
+`backlog_not_found` during its initial check to proceed with a new note.
 
 ## Python SDK
 
@@ -547,7 +552,9 @@ failure above.
 | `deploy(action, entity_id, identity=..., version=..., memory_mode=..., memory=None, operation_id=None)` | `deployments install`, `replace` and `remove`. `memory` is a JSON value, not a file. |
 | `backlog()` | `backlog list` |
 | `backlog_entry(entry_id)` | `backlog show` |
-| `put_backlog(title=..., description="", status="open", references=(), entry_id=None)` | `backlog create` and `update` |
+| `create_backlog(entry_id, title=..., description="", status="open", references=())` | `backlog create --entry-id ENTRY` |
+| `update_backlog(entry_id, title=None, description=None, status=None, references=None)` | `backlog update ENTRY`. Supply at least one field. `None` keeps the fetched value. |
+| `put_backlog(title=..., description="", status="open", references=(), entry_id=None)` | Direct HTTP `PUT`. Creates or replaces a whole note without checking for existing content. |
 | `close_backlog(entry_id)` | `backlog close` |
 
 `ClientError` has `code`, `message`, `status` (the HTTP status, or `None`),
