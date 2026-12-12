@@ -443,6 +443,59 @@ def test_structural_failure_conserves_all_stored_matter_and_dissipates_energy() 
     assert make_registry().capabilities(wreck) == ()
 
 
+@pytest.mark.parametrize(
+    "intent",
+    [
+        ActionIntent(1, "attack", Attack(0, "radio")),
+        ActionIntent(1, "attack", Attack(True, "radio")),
+        ActionIntent(1, "attack", Attack(2, 1)),  # type: ignore[arg-type]
+        ActionIntent(1, "recover", Recover(0, 1)),
+        ActionIntent(1, "recover", Recover(True, 1)),
+        ActionIntent(1, "recover", Recover(2, 0)),
+        ActionIntent(1, "recover", Recover(2, True)),
+        ActionIntent(2, "repair", RepairComponent(0, "radio")),
+        ActionIntent(2, "repair", RepairComponent(True, "radio")),
+        ActionIntent(2, "repair", RepairComponent(1, 1)),  # type: ignore[arg-type]
+    ],
+)
+def test_combat_validators_reject_malformed_fields_without_the_wire_adapter(
+    intent: ActionIntent,
+) -> None:
+    initial = world(unit(Position(1, 1)), base(Position(2, 1), protected=False))
+    batch = make_registry().prepare(WorldState(0, initial), (intent,))
+    assert batch.entries == (
+        ActionOutcome(0, intent.actor, intent.action, "rejected", "invalid_arguments"),
+    )
+
+
+def test_self_repair_restores_own_radio_and_spends_one_matter() -> None:
+    initial = world(base(Position(1, 1))).set_integrity(1, RADIO.key, 0)
+    result = step(simulation(initial), ActionIntent(1, "repair", RepairComponent(1, "radio")))
+    assert statuses(result) == ["applied"]
+    assert result.world.data == initial.set_integrity(1, RADIO.key, 1).replace_component(
+        1, STORAGE.make(Storage(4, 30))
+    )
+
+
+def test_repair_refusals_are_decided_before_competing_for_missing_integrity() -> None:
+    nearby = world(base(Position(1, 1)), unit(Position(2, 1)))
+    damaged = nearby.set_integrity(2, RADIO.key, 0)
+    # A part at maximum also has no room for competing repairs. It should
+    # fail its own validation even when there is only one request.
+    for initial, key, reason in (
+        (nearby, RADIO.key, "unavailable"),
+        (damaged.set_integrity(1, REPAIR.key, 0), RADIO.key, "missing_capability"),
+        (damaged.remove_component(2, RADIO.key), RADIO.key, "unavailable"),
+        (nearby.set_integrity(2, CARGO.key, 0), CARGO.key, "unavailable"),
+        (damaged.replace_component(2, POSITION.make(Position(2, 2))), RADIO.key, "invalid_target"),
+    ):
+        intent = ActionIntent(1, "repair", RepairComponent(2, key))
+        sim = simulation(initial)
+        batch = make_registry().prepare(sim.world, (intent,))
+        assert batch.entries == (ActionOutcome(0, 1, "repair", "rejected", reason),)
+        assert sim.step((batch,)).world.data == initial
+
+
 def test_repair_restores_capability_for_one_matter_and_retains_tick_start_reach() -> None:
     initial = world(base(Position(1, 1)), unit(Position(2, 1))).set_integrity(2, CAMERA.key, 0)
     intents = (
