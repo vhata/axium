@@ -148,6 +148,14 @@ deployments makes roster changes within a tick recoverable. Each
 invocation entry records the entity, a success flag, proposed actions,
 the replacement deployment and memory, and structured diagnostics.
 
+The journal puts `actions` under `invocations[index]`, two levels deeper
+than in a controller response. Before passing proposals to the rules,
+`Store.advance` checks that they fit the durable nesting limit. A response
+that fits the protocol but exceeds that limit becomes a failed invocation
+with the diagnostic `proposal_limit`, no actions and the original memory.
+The rest of the tick proceeds. Replacement memory is stored as JSON text,
+so it does not need the extra nesting allowance.
+
 A management payload has exactly the fields `version`,
 `kind="management"`, `revision`, `tick`, `previous_hash`,
 `prior_session_hash`, `session_hash`, `deployments`, `artifacts` and

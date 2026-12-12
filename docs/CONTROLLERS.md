@@ -57,6 +57,7 @@ controller is started again as usual on the next tick.
 | The exchange takes longer than 1 second | A slow loop, or a controller that never exits. |
 | Standard output is not exactly one valid response | A stray `print`, invalid JSON, a missing or unknown field, or a `protocol_version` other than 5. |
 | Standard output or standard error exceeds its size limit | A very large memory value, or a lot of logging. |
+| An action is too deeply nested for the server to save | A value inside `actions` is deeper than level 62 of the response. The server needs two more levels to store the proposal. |
 | The server cannot remove the working directory | A child process left running and writing files. |
 | The request would exceed its size limit | Memory has grown too large. The controller is not started at all. See [Memory](#memory). |
 

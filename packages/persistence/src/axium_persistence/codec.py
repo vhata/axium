@@ -60,7 +60,7 @@ class PersistenceError(ValueError):
     """Unsupported or inconsistent durable state; never an action rejection."""
 
 
-def _check_json(value: object, depth: int = 0) -> None:
+def check_json(value: object, depth: int = 0) -> None:
     if depth > 64:
         raise PersistenceError("durable JSON nesting exceeds 64")
     if value is None or type(value) in (bool, int):
@@ -72,21 +72,21 @@ def _check_json(value: object, depth: int = 0) -> None:
         return
     if type(value) is list:
         for item in value:
-            _check_json(item, depth + 1)
+            check_json(item, depth + 1)
         return
     if type(value) is dict:
         for key, item in value.items():
             if type(key) is not str:
                 raise PersistenceError("JSON object keys must be strings")
-            _check_json(key, depth + 1)
-            _check_json(item, depth + 1)
+            check_json(key, depth + 1)
+            check_json(item, depth + 1)
         return
     raise PersistenceError("unsupported durable JSON value")
 
 
 def canonical(value: JSON) -> str:
     try:
-        _check_json(value)
+        check_json(value)
         return json.dumps(
             value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False
         )

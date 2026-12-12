@@ -18,6 +18,7 @@ from axium_persistence.codec import (
     PersistenceError,
     array,
     canonical,
+    check_json,
     decode_deployments,
     decode_events,
     decode_inputs,
@@ -56,10 +57,10 @@ from axium_persistence.operations import (
     operation_id as validate_operation_id,
 )
 from axium_persistence.session import Session, Turn, advance
-from axium_protocol import PROTOCOL_VERSION, decode_response
+from axium_protocol import PROTOCOL_VERSION, Observation, decode_response
 from axium_rules import ActionIntent, PreparedTick, Registry, RulesWorld
 from axium_rules.controller import bind_actions
-from axium_runtime import Deployment, ExecutionLimits
+from axium_runtime import Deployment, Diagnostic, ExecutionLimits, Invocation, execute
 
 SCHEMA_VERSION = 3
 DEFAULT_LIMITS = ExecutionLimits()
@@ -96,6 +97,25 @@ def _checkpoint(session: Session, pins: dict[str, JSON], revision: int) -> dict[
 
 def _origin_hash(config: JSON, checkpoint_hash: str) -> str:
     return digest({"version": FORMAT_VERSION, "config": config, "checkpoint_hash": checkpoint_hash})
+
+
+def _execute_for_journal(
+    deployment: Deployment,
+    tick: int,
+    observation: Observation,
+    capabilities: tuple[str, ...],
+    limits: ExecutionLimits,
+) -> Invocation:
+    invocation = execute(deployment, tick, observation, capabilities, limits)
+    if invocation.actions:
+        # Protocol-valid proposals sit two levels deeper in the journal.
+        # Check before binding any action or adopting replacement memory.
+        try:
+            check_json({"invocations": [{"actions": list(invocation.actions)}]})
+        except PersistenceError:
+            failure = Diagnostic("proposal_limit", "actions exceed the journal nesting limit")
+            return Invocation(deployment, (), (failure, *invocation.diagnostics), False)
+    return invocation
 
 
 def _invocations(turn: Turn) -> JSON:
@@ -635,7 +655,7 @@ class Store:
             )
             validate_session(starting, self._registry)
             pins = self._deployment_pins(starting.deployments)
-            turn = advance(starting, self._registry, limits)
+            turn = advance(starting, self._registry, limits, execute_fn=_execute_for_journal)
             validate_session(turn.session, self._registry)
             tick = turn.session.snapshot.world.tick
             revision = self._revision + 1
