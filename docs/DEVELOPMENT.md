@@ -168,7 +168,7 @@ prints `Success: no issues found in 12 source files`.
 
 | File | What it tests |
 | --- | --- |
-| `test_workflow.py` | `scripts/setup.sh` and the two hooks, each in a throwaway Git repository: staged content is what gets checked, unstaged edits are left alone, and setup refuses in the cases listed above. |
+| `test_workflow.py` | `scripts/setup.sh` and the two hooks, each in a throwaway Git repository: staged content is what gets checked, unstaged edits are left alone, and setup refuses in the cases listed above. A separate fixture checks that pytest, mypy and Ruff pick up a new package. |
 | `test_docs_prepare.py` | `scripts/docs_prepare.py`, which prepares the Markdown for the documentation site. |
 | `test_export_world.py` | `scripts/export_world.py`, which exports an older world for the [upgrade procedure](UPGRADING.md). |
 
@@ -201,7 +201,10 @@ in progress).
 
 The root `pyproject.toml` defines a uv workspace whose members are the
 directories under `packages/`. The root itself is not an installable
-package, which is why syncing needs `--all-packages`.
+package, which is why syncing needs `--all-packages`. Keep each package's
+Python source under `src/` and its tests under `tests/`. Pytest looks for
+`packages/*/tests`, mypy checks both trees, and Ruff uses the source
+directories to recognize first-party imports.
 
 | Package and import name | What it holds | Depends on |
 | --- | --- | --- |
