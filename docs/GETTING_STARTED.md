@@ -490,8 +490,8 @@ than a tutorial.
 | --- | --- | --- |
 | `error: Failed to spawn` in Terminal A | You are not in `server/`, or `uv sync` did not finish | `cd "$AXIUM_TUTORIAL/server"` and run the `uv sync` command again |
 | `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Check Terminal A; check `echo $AXIUM_URL` |
-| `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set in this terminal, or names another world's token | Run the two `export` lines again |
-| `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that does not exist or cannot be read | Check the path in the `export` line |
+| `"error": "unauthorized"` | The server rejected the token | Check that the server address and token file belong to the same world |
+| `"error": "invalid_configuration"` | The token file may be unset, missing or unreadable | Check the path and run the two `export` lines in this terminal |
 | `"error": "world_unavailable"` | The server is still starting | Wait a second and repeat the command |
 | `"error": "invalid_artifact"` when publishing | The file is not valid Python | Run `.venv/bin/python -m py_compile yourfile.py` to see the syntax error |
 | `axium: error: unrecognized arguments: --url` | `--url` and `--token-file` go before the command name | `axium --url ... observe` |

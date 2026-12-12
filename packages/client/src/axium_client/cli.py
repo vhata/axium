@@ -119,11 +119,12 @@ def _parser() -> argparse.ArgumentParser:
             )
             operation.add_argument(
                 "--memory-mode",
-                choices=("reset", "retain"),
+                choices=("reset",) if action == "install" else ("reset", "retain"),
                 required=True,
                 help=(
-                    "reset starts the controller with null memory or --memory-file; "
-                    "retain keeps the entity's current memory and works only with replace"
+                    "reset starts the controller with null memory or --memory-file"
+                    if action == "install"
+                    else "reset starts fresh, retain keeps the entity's current memory"
                 ),
             )
             operation.add_argument(

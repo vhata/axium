@@ -173,12 +173,11 @@ what is safe to run again.
 
 ## Deployments
 
-`install` and `replace` need `--memory-mode reset` or `--memory-mode
-retain`. With `reset` you can add `--memory-file FILE` to give the
-controller a starting memory from a JSON file.
-[Memory: reset or retain](../../docs/PLAYER.md#memory-reset-or-retain)
-explains the two modes. The client accepts `retain` with `install` and
-leaves it to the server to reject.
+`install` requires `--memory-mode reset`. Only `replace` accepts
+`--memory-mode retain` as well. With `reset` you can add
+`--memory-file FILE` to give the controller a starting memory from a JSON
+file. [Memory: reset or retain](../../docs/PLAYER.md#memory-reset-or-retain)
+explains the two modes.
 
 ```bash
 .venv/bin/axium deployments replace 1 \

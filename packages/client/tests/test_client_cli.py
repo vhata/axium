@@ -295,3 +295,15 @@ def test_deep_memory_file_is_structured_invalid_input(
     assert captured.out == ""
     assert json.loads(captured.err)["error"] == "invalid_input"
     assert str(memory) not in captured.err
+
+
+def test_install_rejects_retain_locally(
+    requests: list[tuple[str, str, Object | None]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["3", "--identity", "mine", "--version", "1", "--memory-mode", "retain"]
+    with pytest.raises(SystemExit) as error:
+        main(["deployments", "install", *args])
+    assert error.value.code == 2
+    assert "reset" in capsys.readouterr().err and not requests
+    assert main(["deployments", "replace", *args]) == 0
+    assert len(requests) == 1

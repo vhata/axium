@@ -43,8 +43,9 @@ export AXIUM_TOKEN_FILE="$AXIUM_TUTORIAL/world/management.token"
 
 A token file, from the option or the variable, is used in preference to
 `AXIUM_TOKEN`. If the file cannot be read the client stops with
-`invalid_configuration` and does not try the other source. With no token at
-all, or the wrong one, the server answers `unauthorized`.
+`invalid_configuration` and does not try the other source. With no token
+configured, the client reports `invalid_configuration` before sending a
+protected request. With the wrong token, the server answers `unauthorized`.
 
 Every route needs the token except three that reveal nothing about the
 game: `/livez`, `/readyz` and `/openapi.json` (see [HTTP API](#http-api)).
@@ -272,8 +273,9 @@ it.
   schema label is your statement that the new version can read what the
   old one wrote.
 
-`retain` with `install` is rejected with `invalid_request`, because there
-is no memory to keep. The retained memory is never sent back to you.
+The CLI accepts only `reset` for `install` because there is no memory to
+keep. Sending `retain` with `install` directly over HTTP gives
+`invalid_request`. The retained memory is never sent back to you.
 
 ### Receipts and retries
 
