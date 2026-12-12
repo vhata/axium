@@ -50,7 +50,6 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Concern: The current home observation exposes delivered radio messages for only one committed tick. Players who are absent can miss reports entirely even though the home base received them.
   - Recommendation: Define durable player-visible retention, retrieval and provenance for already delivered reports and permitted observations as part of 0.9d. Preserve sender/send/receipt ticks and distinguish last-known claims from current state. Do not expose undelivered messages, remote private memory or authoritative history, and keep controller inbox expiry and application-level radio reliability separate.
   - Starting point: docs/PLAYER.md current-knowledge contract and docs/ROADMAP.md increment 0.9d.
-  - Related: `support-application-message-reliability`
   - Source: User follow-up review of increment 0.9c, vhata/axium#11, 2026-12-08.
 
 - [TOOLING] `verify-catalog-to-deployment-consistency` — **Verify agreement between software catalog metadata, installation records and durable deployment pins at startup.**
@@ -308,11 +307,3 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Recommendation: Fail fast before binding the port when initialization files are missing, naming the directory and the `init` command. Keep the failed-but-live state for errors that appear after a valid start.
   - Starting point: packages/server/src/axium_server/coordinator.py startup; packages/server/src/axium_server/cli.py serve.
   - Source: Documentation audit for the reader-focused rewrite, task/docs-front-door, 2026-12-08.
-
-### P3 Low
-
-- [TOOLING] `support-application-message-reliability` — **Demonstrate application acknowledgements, retries and deduplication in player software.**
-  - Concern: Received messages expire after one tick even if the receiving controller crashes. Heartbeats and repeated telemetry do not establish reliable application delivery or prevent duplicate application effects after retries.
-  - Recommendation: Add a focused player-software example using acknowledgements, bounded retries and message identifiers for deduplication under loss and controller failure. Keep reliability in legitimate radio messages and independent local memory rather than introducing a privileged mailbox or bypassing physical communication limits.
-  - Related: `coordinate-fleet-heartbeat-periods`
-  - Source: User architectural review of increment 0.7, vhata/axium#6, 2026-12-06.
