@@ -137,17 +137,19 @@ uv run --no-sync axium-server inspect --data-dir "$AXIUM_HOME/world"
 | `committed_tick` | The last tick the world completed and saved. |
 | `deployments` | How many entities have a controller. A new starter world has 2: the base and the first unit. |
 | `developer_diagnostics` | Always `true`. It marks the output as operator information that a player could not get through the game. |
-| `session_hash` | A fingerprint of everything the world needs to continue: the world state, which controller each entity runs and each controller's memory. |
-| `snapshot_hash` | A fingerprint of the world state alone. |
+| `session_hash` | A fingerprint of the simulation snapshot, current controller deployments and their memories, and the previous tick's events. |
+| `snapshot_hash` | A fingerprint of the simulation snapshot alone, including the world state and random number generator state. |
 
-Two copies of a world with the same `session_hash` are the same world at
-the same moment. Pausing or changing the interval does not change either
-hash, so the hashes are a better comparison than the database file's
-bytes.
+Use `session_hash` to compare the simulation before and after a restore.
+Two copies with matching hashes can still have different backlog notes,
+published software lists, deployment receipts or clock settings. Check
+those separately after startup with `backlog list`, `software list`,
+`deployments list` and `ops status` in the
+[client](../packages/client/README.md#commands).
 
 ### `validate`
 
-Checks a stopped world completely and prints a summary. On top of what
+Checks a stopped world and prints a summary. On top of what
 `inspect` checks, it verifies that every published controller file is
 present and unaltered, that the token file is usable, and that the clock
 settings, deployment records and notes can be read. It runs no controller
@@ -167,9 +169,13 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 
 | Field | Meaning |
 | --- | --- |
-| `paused` | Whether the world will be paused when served. |
+| `paused` | The saved clock setting at the time of validation. |
 | `provenance` | `null` for a world made by `init`. For a world made by `upgrade`, a description of the world it came from. |
 | `revision` | How many changes have been saved: one for each tick and one for each deployment change. |
+
+Check `ops status` when the server is ready. Even if `validate` reported
+`"paused": false`, the server pauses on startup if it finds an
+[interrupted tick or deployment](#shutdown-and-interruption).
 
 A world that fails a check produces one line and exit status 1, for
 example:
