@@ -29,10 +29,10 @@ tool's output and exits non-zero on failure.
 [Development setup](DEVELOPMENT.md#run-the-checks) says what each step of
 `scripts/check.sh` runs, how long it takes and how to run one test.
 
-The `scripts/tests/` suite covers the repository's own tooling. One
-file tests `scripts/setup.sh` and the hooks in throwaway Git
-repositories. The other two test the documentation preparation script
-and the world export script.
+The `scripts/tests/` suite checks the package boundaries in
+[Architecture](ARCHITECTURE.md) by reading import statements. It also
+tests workspace discovery, setup and hooks in throwaway repositories,
+and covers the documentation preparation and world export scripts.
 
 ### Hooks
 

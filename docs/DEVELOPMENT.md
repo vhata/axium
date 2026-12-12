@@ -163,12 +163,13 @@ Pytest prints a line such as `489 passed in 0.80s`. Ruff prints
 `All checks passed!` or the number of files already formatted, and mypy
 prints `Success: no issues found in 12 source files`.
 
-`scripts/tests/` holds three `unittest` files, and
+`scripts/tests/` holds four `unittest` files, and
 `scripts/test-workflow.sh` runs all of them:
 
 | File | What it tests |
 | --- | --- |
 | `test_workflow.py` | `scripts/setup.sh` and the two hooks, each in a throwaway Git repository: staged content is what gets checked, unstaged edits are left alone, and setup refuses in the cases listed above. A separate fixture checks that pytest, mypy and Ruff pick up a new package. |
+| `test_imports.py` | Package dependencies and clock imports in the kernel and rules. It reads Python import statements in every package's `src/` tree. |
 | `test_docs_prepare.py` | `scripts/docs_prepare.py`, which prepares the Markdown for the documentation site. |
 | `test_export_world.py` | `scripts/export_world.py`, which exports an older world for the [upgrade procedure](UPGRADING.md). |
 
