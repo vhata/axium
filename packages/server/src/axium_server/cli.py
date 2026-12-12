@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sqlite3
 import sys
@@ -79,6 +80,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             from axium_server.app import create_app
 
+            logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
+            logging.getLogger("axium_server").setLevel(logging.INFO)
             uvicorn.run(
                 create_app(args.data_dir),
                 host=args.host,

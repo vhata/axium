@@ -688,3 +688,28 @@ def test_trusted_system_exit_fails_world_and_completes_command(
             owner.submit("step").result(5)
         assert owner.status().state == "failed" and not owner.status().ready
         assert owner.status().committed_tick == 0
+
+
+def test_world_lifecycle_logs_transitions_and_failure_codes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="axium_server.coordinator")
+    script = initialize(tmp_path)
+    with running(tmp_path, Clock()) as owner:
+        for command in ("resume", "resume", "pause", "pause"):
+            owner.submit(command).result(5)
+        script.unlink()
+        with pytest.raises(OperationError, match="world_failed"):
+            owner.submit("resume").result(5)
+    assert caplog.messages[:4] == [
+        "Opening world",
+        "World ready state=paused tick=0",
+        "World resumed tick=0",
+        "World paused tick=0",
+    ]
+    assert "World operation failed error_code=software_unavailable" in caplog.messages
+    assert caplog.messages[-1] == "World stopped"
+    caplog.clear()
+    with running(tmp_path / "missing") as owner:
+        assert owner.status().state == "failed"
+    assert "World initialization failed error_code=initialization_required" in caplog.messages

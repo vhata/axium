@@ -167,7 +167,7 @@ INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 The server keeps this terminal busy until you stop it. Anything it has to
 tell you later, including the reason for a failure, is printed here.
 
-Those four lines mean the web server is up. They do not tell you that the
+These Uvicorn lines mean the web server is up. They do not tell you that the
 world opened. `serve` keeps running even when it cannot open the world, so
 check its status from a second terminal, as the next section shows.
 
@@ -489,10 +489,12 @@ uv run --no-sync axium-server serve --data-dir "$AXIUM_HOME/world" 2>&1 | tee -a
 
 With Docker, `docker compose logs axium` shows the same output.
 
-A healthy server prints almost nothing after it starts. It does not log
-individual requests or ticks. When something goes wrong it prints a short
-message and a Python traceback; the last line of the traceback is usually
-the one to read. Output from players' controllers is not printed.
+Axium writes time-stamped messages to standard error alongside Uvicorn.
+Look for `Opening world`, then `World ready` with the clock state and
+committed tick. Pausing, resuming and stopping also produce a line.
+On failure look for `error_code` and the last line of the traceback.
+Keep logs private because they can include local paths and error details.
+Individual ticks, HTTP requests and controller output are not logged.
 
 ### Is it healthy
 
@@ -801,8 +803,8 @@ Other things that go wrong:
 | `error while attempting to bind on address ... address already in use`, and the server exits | Another program, perhaps another Axium server, is using the port | Stop it, or pass `--port` |
 | `axium-server: WEB_CONCURRENCY must be 1; Axium supports exactly one server process` | Your environment sets `WEB_CONCURRENCY`, `UVICORN_WORKERS` or `UVICORN_RELOAD` | Unset the variable |
 | The client prints `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Start the server, or correct the address |
-| The client prints `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that is missing or that you cannot read | Correct the path. If the data directory moved, move it back |
-| The client prints `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set, or points to a token for a different world | Point it at this world's `management.token` |
+| The client prints `"error": "invalid_configuration"` | No token is configured, or the token file is missing or unreadable | Correct the path. If the data directory moved, move it back |
+| The client prints `"error": "unauthorized"` | The supplied token does not match the server | Point it at this world's `management.token` |
 | The client prints `"error": "management_unavailable"` | The server could not read its own token when it started | Look at `/readyz` and the table above |
 | The client prints `"error": "world_unavailable"` | The world is still opening, is shutting down, or has failed | Wait a few seconds and look at `ops status` |
 | `docker compose ps` shows `(unhealthy)`, about a minute after starting | The server is up but the world has failed | `docker compose logs axium`, then the table above |

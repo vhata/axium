@@ -102,9 +102,9 @@ the world's state is `failed` and
 [`error_code`](#error-codes-in-the-status-object) says why.
 
 All server output goes to standard error in the terminal where `serve`
-runs. Nothing is written to a log file and individual HTTP requests are
-not logged. When the world fails, the server prints one line naming the
-problem, followed by a Python traceback.
+runs. Axium logs lifecycle changes at `INFO`, interrupted tick recovery
+at `WARNING` and failures at `ERROR` with the error code and traceback.
+See [Logs](SERVER.md#logs) for what to look for and how to save them.
 
 `serve` always runs as a single process. It refuses to start if the
 environment asks for anything else:

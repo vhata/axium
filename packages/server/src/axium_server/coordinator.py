@@ -131,6 +131,7 @@ class Coordinator:
         if thread is not None:
             thread.join()
         self._publish(state="stopped")
+        _LOG.info("World stopped")
 
     def _publish(self, **changes: Unpack[_Changes]) -> None:
         with self._condition:
@@ -148,6 +149,7 @@ class Coordinator:
                 future.set_exception(OperationError("world_unavailable", 503))
 
     def _run(self) -> None:
+        _LOG.info("Opening world")
         try:
             with WorldLease.existing(self._data_dir):
                 try:
@@ -160,8 +162,9 @@ class Coordinator:
                     self._close()
         except BaseException as error:
             # In particular, never touch settings after losing ownership.
-            _LOG.exception("World ownership or initialization failed")
-            self._publish(state="failed", error_code=_error_code(error), recovery_required=True)
+            code = _error_code(error)
+            _LOG.exception("World initialization failed error_code=%s", code)
+            self._publish(state="failed", error_code=code, recovery_required=True)
         finally:
             self._close()
             with self._condition:
@@ -187,6 +190,9 @@ class Coordinator:
             self._settings.save(value)
         self._deadline = None if value.paused else self._clock() + value.interval
         self._publish(state="paused" if value.paused else "running", tick_interval=value.interval)
+        status = self.status()
+        if status.ready:
+            _LOG.info("World ready state=%s tick=%s", status.state, status.committed_tick)
 
     def _loop(self) -> None:
         while True:
@@ -264,12 +270,14 @@ class Coordinator:
                 self._settings.save(replace(settings, paused=True))
                 self._deadline = None
                 self._publish(state="paused")
+                _LOG.info("World paused tick=%s", self.status().committed_tick)
         elif command == "resume":
             self._store.verify_software()
             if settings.paused:
                 self._settings.save(replace(settings, paused=False))
                 self._deadline = self._clock() + settings.interval
                 self._publish(state="running")
+                _LOG.info("World resumed tick=%s", self.status().committed_tick)
         elif command == "step":
             if not settings.paused:
                 raise OperationError("world_not_paused")
@@ -317,11 +325,16 @@ class Coordinator:
         return True
 
     def _fail(self, error: BaseException) -> None:
-        _LOG.error("World operation failed", exc_info=(type(error), error, error.__traceback__))
+        code = _error_code(error)
+        _LOG.error(
+            "World operation failed error_code=%s",
+            code,
+            exc_info=(type(error), error, error.__traceback__),
+        )
         self._deadline = None
         self._publish(
             state="failed",
-            error_code=_error_code(error),
+            error_code=code,
             recovery_required=True,
             committed_tick=None,
             tick_in_progress=False,
