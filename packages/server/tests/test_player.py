@@ -104,7 +104,9 @@ def test_immutable_catalog_conflicts_and_restart(tmp_path: Path) -> None:
         reopened.close()
 
 
-@pytest.mark.parametrize("source", [b"", b"\xff", b"def broken(:", b"\x00"])
+@pytest.mark.parametrize(
+    "source", [b"", b"\xff", b"def broken(:", b"\x00", b"\xef\xbb\xbf \n", b"# coding: unknown\n"]
+)
 def test_malformed_source_is_not_published(tmp_path: Path, source: bytes) -> None:
     initialize(tmp_path)
     metadata = PlayerStore(tmp_path)
@@ -114,6 +116,39 @@ def test_malformed_source_is_not_published(tmp_path: Path, source: bytes) -> Non
         assert len(metadata.catalog()) == 2
     finally:
         metadata.close()
+
+
+def test_parser_overflow_rejects_only_the_publication(tmp_path: Path) -> None:
+    initialize(tmp_path)
+    owner = Coordinator(tmp_path)
+    token = (tmp_path / "management.token").read_text().strip()
+    with TestClient(
+        create_app(tmp_path, coordinator=owner), headers={"Authorization": "Bearer " + token}
+    ) as client:
+        with owner._condition:
+            assert owner._condition.wait_for(lambda: owner.status().ready, 5)
+        # CPython 3.12 reports parser stack exhaustion as MemoryError.
+        body = publication(b"not " * 100_000 + b"True\n").model_dump()
+        response = client.post("/player/software", json=body)
+        assert response.status_code == 422
+        assert response.json() == {"error": "invalid_artifact"}
+        assert owner.status().ready
+        assert client.post("/player/software", json=publication().model_dump()).status_code == 200
+
+
+def test_utf8_signature_is_preserved_and_runs(tmp_path: Path) -> None:
+    initialize(tmp_path)
+    source = b"\xef\xbb\xbf" + COUNTER
+    owner = start(tmp_path)
+    try:
+        info = send(owner, "publish", publication(source).model_dump_json())
+        assert info["sha256"] == hashlib.sha256(source).hexdigest()
+        install(owner, "with-signature")
+        owner.submit("step").result(5)
+    finally:
+        owner.stop()
+    with Store.open(tmp_path / "world.sqlite3", make_registry()) as store:
+        assert json.loads(store.session.deployments[0].memory_json) == {"count": 1}
 
 
 def test_non_tick_activation_explicit_memory_and_durable_retries(tmp_path: Path) -> None:

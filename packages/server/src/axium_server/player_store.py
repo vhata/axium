@@ -225,12 +225,11 @@ class PlayerStore:
     def publish(self, request: PublishRequest) -> SoftwareInfo:
         try:
             source = base64.b64decode(request.source_base64, validate=True)
-            text = source.decode("utf-8")
-            if not text.strip():
+            if not source.decode("utf-8-sig").strip():
                 raise ValueError("empty source")
-            # Syntax validation is not execution or a security approval.
-            compile(text, "controller.py", "exec", dont_inherit=True)
-        except (ValueError, UnicodeError, SyntaxError, RecursionError, OverflowError) as error:
+            # Check the same bytes Python will read, including any encoding declaration.
+            compile(source, "controller.py", "exec", dont_inherit=True)
+        except (ValueError, SyntaxError, RecursionError, OverflowError, MemoryError) as error:
             raise OperationError("invalid_artifact", 422) from error
         info = SoftwareInfo(
             identity=request.identity,
