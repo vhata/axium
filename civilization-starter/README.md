@@ -106,8 +106,8 @@ It takes a few seconds and prints a summary:
   ],
   "remote_target_rejected": true,
   "source_edit_preserved_published_v1": true,
-  "v1_sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094",
-  "v2_sha256": "61b4a746e3c3773526d0a3eae5124a4d2b3efa0a9256fa2e6f80c4d967b5b6e0"
+  "v1_sha256": "af838d8a2ca338098ce053f1a42507a298ded2e726a75e2382b907d38578d772",
+  "v2_sha256": "87b1d603072182581abdf54d472df02b3bc4318f837a07b51574c2a2fed7aa9d"
 }
 ```
 

@@ -241,7 +241,7 @@ stores it under a name and a version that you choose:
 ```
 
 ```json
-{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094", "version": "1"}
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "af838d8a2ca338098ce053f1a42507a298ded2e726a75e2382b907d38578d772", "version": "1"}
 ```
 
 - `--identity` is the controller's name on the server.
@@ -349,7 +349,7 @@ and deploy that:
 ```
 
 ```json
-{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "61b4a746e3c3773526d0a3eae5124a4d2b3efa0a9256fa2e6f80c4d967b5b6e0", "version": "2"}
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "87b1d603072182581abdf54d472df02b3bc4318f837a07b51574c2a2fed7aa9d", "version": "2"}
 {"action": "replace", "committed_tick": 73, "entity_id": 1, "memory_mode": "retain", "operation_id": "91eac5de998b4dbd946374ba1a34d27b", "revision": 75, "software": {"identity": "tutorial-factory", "version": "2"}}
 ```
 

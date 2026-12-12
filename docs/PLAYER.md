@@ -169,7 +169,7 @@ From the directory holding `factory.py`:
 ```json
 {"identity": "my-factory", "memory_schema": "my-factory-v1",
  "protocol_version": 5,
- "sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094",
+ "sha256": "af838d8a2ca338098ce053f1a42507a298ded2e726a75e2382b907d38578d772",
  "version": "1"}
 ```
 
