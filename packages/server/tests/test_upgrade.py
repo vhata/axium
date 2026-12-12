@@ -816,6 +816,8 @@ def test_cli_upgrade_and_fresh_process_validation_start_paused(
         "version": 1,
         "source": {"revision": 80, "tick": 76},
     }
+    assert result["schema_version"] == 3 and result["epoch"] == 1
+    assert result["implementation_fingerprint"] == digest(implementation_identity())[:12]
 
 
 def test_explicit_full_provenance_includes_source_manifest(
@@ -831,6 +833,10 @@ def test_explicit_full_provenance_includes_source_manifest(
         created["provenance"]["source"]["implementation"]
         == load_handoff(bundle)["source"]["implementation"]
     )
+    assert main(["inspect", "--data-dir", str(destination)]) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    for key in ("schema_version", "epoch", "implementation_fingerprint"):
+        assert inspected[key] == created[key]
 
 
 @pytest.mark.parametrize("relative", ["handoff.json", "world.sqlite3"])

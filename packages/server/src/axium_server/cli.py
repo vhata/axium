@@ -134,6 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(
                     json.dumps(
                         {
+                            **store.version_info(),
                             "developer_diagnostics": True,
                             "committed_tick": store.session.snapshot.world.tick,
                             "session_hash": hash_session(store.session),

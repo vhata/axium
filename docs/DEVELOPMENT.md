@@ -264,11 +264,11 @@ server package. The first fingerprint also covers Python's full version
 string and implementation name, so a Python patch upgrade stops a world
 opening in the same way. Both must match exactly when the world is
 opened, and there is no override. After any edit to those files, a
-world created
-with the old code fails with `implementation identity changed; migration
-or original installation required` (or `incompatible player
-initialization` for a server edit). Checking out the old code makes it
-open again. Develop against throwaway worlds, and read
+world created with the old code fails with `implementation identity
+changed` followed by the changed packages or Python. A server edit
+gives `incompatible player initialization (axium_server changed)`.
+Restoring the original code and Python lets you open the world again.
+Develop against throwaway worlds, and read
 [Retaining a world](SERVER.md#retaining-a-world) and
 [Canonical encoding and compatibility](PERSISTENCE.md#canonical-encoding-and-compatibility)
 before changing code that a kept world depends on.

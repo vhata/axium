@@ -395,6 +395,7 @@ def validate_world(directory: Path, *, _allow_incomplete: bool = False) -> dict[
             player = Player(store, metadata)
             player.records()
             return {
+                **store.version_info(),
                 "developer_diagnostics": True,
                 "committed_tick": store.session.snapshot.world.tick,
                 "revision": store.revision,

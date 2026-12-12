@@ -610,7 +610,7 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 ```
 
 ```json
-{"committed_tick": 644, "developer_diagnostics": true, "paused": true, "provenance": null, "revision": 644, "session_hash": "69c16912e506bcbdc17eaa04b2ad4171842be28a54c8e73d28371402bfc5440a", "snapshot_hash": "9e6c890ddb30d5eca4dd74aba71845bc040b8e726e0b6cc5d9a3699436e53c2d"}
+{"committed_tick": 644, "developer_diagnostics": true, "epoch": 0, "implementation_fingerprint": "9da7daa95324", "paused": true, "provenance": null, "revision": 644, "schema_version": 3, "session_hash": "69c16912e506bcbdc17eaa04b2ad4171842be28a54c8e73d28371402bfc5440a", "snapshot_hash": "9e6c890ddb30d5eca4dd74aba71845bc040b8e726e0b6cc5d9a3699436e53c2d"}
 ```
 
 `validate` checks history, controller files, settings and the token
@@ -623,8 +623,11 @@ you backed up. `paused` is the stored preference. Recovery from an
 `session_hash` fingerprints the simulation snapshot, deployments and
 previous events. Copies can match while their notes, software catalog,
 operation receipts or settings differ. Check these separately.
+`schema_version` identifies the storage format. `epoch` is 0 and
 `provenance` is `null` unless the world came through an
-[upgrade](UPGRADING.md).
+[upgrade](UPGRADING.md). `implementation_fingerprint` identifies the
+Python build and core game code. Validation also checks the server
+package separately.
 
 `axium-server inspect --data-dir ...` is a quicker, shallower version that
 prints the tick and the fingerprints without checking the controller
@@ -778,9 +781,9 @@ you fix the cause and restart the server. No command resets it.
 | `initialization_required` | `No such file or directory: '.../world.sqlite3'` | The data directory or its database is missing | Check the path. Restore a missing world from backup. Run `init` only for a new world |
 | `initialization_required` | `No such file or directory: '.../management.token'` | The token file is missing | [Restore](#restore) it from a backup, or [write a new one](#change-the-management-token) |
 | `persistence_failure` | `unable to open database file` | SQLite cannot open the database | Check access to the database and its directory |
-| `persistence_failure` | `unsupported SQLite schema version; explicit migration required` | The world was created by an older Axium with a different storage format | [Upgrade from an older world](UPGRADING.md) |
-| `persistence_failure` | `implementation identity changed; migration or original installation required` | The Axium code or Python is not what created the world | [Getting back after a change](#getting-back-after-a-change) |
-| `invalid_initialization` | `incompatible player initialization` | The server's own code is not what created the world | The same |
+| `persistence_failure` | `unsupported SQLite schema version 2; explicit migration required` | The world was created by an older Axium with a different storage format | [Upgrade from an older world](UPGRADING.md) |
+| `persistence_failure` | `implementation identity changed (axium_rules); migration or original installation required` | The named package or Python differs from the one that created the world | [Getting back after a change](#getting-back-after-a-change) |
+| `invalid_initialization` | `incompatible player initialization (axium_server changed)` | The server's own code is not what created the world | The same |
 | `invalid_initialization` | `management token must be a private regular file` | Other users can read `management.token`, or it has a second name | `chmod 600` the file. If it is a hard link, replace it with a plain copy |
 | `invalid_initialization` | `invalid management token` | The token is too short, too long or has other characters in it | [Change the management token](#change-the-management-token) |
 | `invalid_initialization` | `database must be a regular file without aliases` | `world.sqlite3` is a symbolic link or has a hard link | Restore from a plain copy |

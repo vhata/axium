@@ -183,9 +183,10 @@ class PlayerStore:
                 }
                 or config["version"] != 1
                 or config["origin_hash"] != origin
-                or config["implementation"] != _implementation()
             ):
                 raise SettingsError("incompatible player initialization")
+            if config["implementation"] != _implementation():
+                raise SettingsError("incompatible player initialization (axium_server changed)")
             self.home: int = config["home_entity_id"]
             self.owned: set[int] = set(config["owned"])
             self.initial = [InitialInstallation.model_validate(item) for item in config["initial"]]

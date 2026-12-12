@@ -129,7 +129,7 @@ uv run --no-sync axium-server inspect --data-dir "$AXIUM_HOME/world"
 ```
 
 ```json
-{"committed_tick": 0, "deployments": 2, "developer_diagnostics": true, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
+{"committed_tick": 0, "deployments": 2, "developer_diagnostics": true, "epoch": 0, "implementation_fingerprint": "9da7daa95324", "schema_version": 3, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
 ```
 
 | Field | Meaning |
@@ -137,6 +137,9 @@ uv run --no-sync axium-server inspect --data-dir "$AXIUM_HOME/world"
 | `committed_tick` | The last tick the world completed and saved. |
 | `deployments` | How many entities have a controller. A new starter world has 2: the base and the first unit. |
 | `developer_diagnostics` | Always `true`. It marks the output as operator information that a player could not get through the game. |
+| `epoch` | The current stretch of history. A new world starts at 0. Upgrading a schema 2 world starts epoch 1. |
+| `implementation_fingerprint` | First 12 hexadecimal digits of the SHA-256 hash of the saved Python and core package identity. The server package has a separate check during `validate` and startup. |
+| `schema_version` | The SQLite storage format, currently 3. |
 | `session_hash` | A fingerprint of the simulation snapshot, current controller deployments and their memories, and the previous tick's events. |
 | `snapshot_hash` | A fingerprint of the simulation snapshot alone, including the world state and random number generator state. |
 
@@ -161,11 +164,11 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 ```
 
 ```json
-{"committed_tick": 0, "developer_diagnostics": true, "paused": true, "provenance": null, "revision": 0, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
+{"committed_tick": 0, "developer_diagnostics": true, "epoch": 0, "implementation_fingerprint": "9da7daa95324", "paused": true, "provenance": null, "revision": 0, "schema_version": 3, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
 ```
 
-`committed_tick`, `developer_diagnostics`, `session_hash` and
-`snapshot_hash` mean the same as for `inspect`. The other fields:
+Shared fields have the same meaning as for [`inspect`](#inspect).
+Validation also reports these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -181,7 +184,7 @@ A world that fails a check produces one line and exit status 1, for
 example:
 
 ```text
-axium-server: unsupported SQLite schema version; explicit migration required
+axium-server: unsupported SQLite schema version 2; explicit migration required
 ```
 
 `inspect` and `validate` both need the server stopped. While a server has

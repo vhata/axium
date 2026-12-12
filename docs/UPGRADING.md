@@ -88,11 +88,13 @@ print(sqlite3.connect(uri, uri=True).execute("PRAGMA user_version").fetchone()[0
 For a world in Docker, run the check in
 [step 2 of the Docker section](#2-find-the-old-image-and-volume).
 
-The current server also tells you. Given an older world, its `inspect`
-and `validate` commands stop with:
+The current server also tells you. On a compatible world, `inspect` and
+`validate` report `schema_version`, `epoch` and a short fingerprint of
+the Python build and core game code. On a schema 2 world they stop
+with this message.
 
 ```text
-axium-server: unsupported SQLite schema version; explicit migration required
+axium-server: unsupported SQLite schema version 2; explicit migration required
 ```
 
 `serve` keeps running but reports the world as `failed` with
@@ -268,7 +270,7 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_NEW_WORLD"
 Both commands print the same summary. This example shortens the hashes.
 
 ```json
-{"committed_tick": 9, "developer_diagnostics": true, "paused": true, "provenance": {"migration": "schema2-to-epoch1", "source": {"revision": 10, "tick": 9}, "version": 1}, "revision": 11, "session_hash": "cd070684...", "snapshot_hash": "437c89b3..."}
+{"committed_tick": 9, "developer_diagnostics": true, "epoch": 1, "implementation_fingerprint": "9da7daa95324", "paused": true, "provenance": {"migration": "schema2-to-epoch1", "source": {"revision": 10, "tick": 9}, "version": 1}, "revision": 11, "schema_version": 3, "session_hash": "cd070684...", "snapshot_hash": "437c89b3..."}
 ```
 
 Check three fields:
