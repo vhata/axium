@@ -12,35 +12,10 @@ findings. Follow the [queue guide](../docket/TODO_GUIDE.md) and
 
 ## P2 Normal
 
-- [ENGINE] `record-controller-failures-instead-of-failing-ticks` — **Record a failed invocation when a controller exits at a limit, nests its actions deeply or leaves files behind.** Each of these currently raises out of the tick, and the server then fails the world.
-  - Source: review/2026-12-11-0651-full.md, 2026-12-11
-  - Starting point: packages/runtime/src/axium_runtime/runtime.py (`_kill_group`, the `TemporaryDirectory` in `execute`); packages/persistence/src/axium_persistence/store.py (`_invocations`, `_write_record`).
-  - Findings: `runtime-killpg-eperm-on-exited-leader`, `controller-nesting-stalls-tick`, `runtime-tempdir-cleanup-can-raise`
-
-- [TOOLING] `return-invalid-artifact-for-every-unusable-source` — **Answer `invalid_artifact` for source the parser cannot handle, and settle whether a byte-order mark is accepted.** A parser overflow currently fails the world for every player request until restart.
-  - Source: review/2026-12-11-0651-full.md, 2026-12-11
-  - Starting point: packages/server/src/axium_server/player_store.py (`PlayerStore.publish`); docs/PLAYER.md.
-  - Findings: `publish-parser-overflow-fails-world`, `bom-source-rejected`
-
 - [TOOLING] `agree-pause-behaviour-after-a-failed-open` — **Make the operator pages and the server agree on whether a world that failed to open comes back paused.** After an implementation-identity or schema failure a running world resumes ticking once the code is restored, while the pages promise a pause; the owner chooses which side changes.
   - Source: review/2026-12-11-0651-full.md, 2026-12-11
   - Starting point: packages/server/src/axium_server/coordinator.py (`Coordinator._fail`); docs/SERVER.md; docs/SERVER_REFERENCE.md.
   - Findings: `failed-open-not-always-paused`
-
-- [TOOLING] `keep-the-management-token-off-other-hosts` — **Stop the client sending the bearer token through environment proxies, and refuse or warn on cleartext HTTP to a non-loopback host.** The token permits code execution on the server machine.
-  - Source: review/2026-12-11-0651-full.md, 2026-12-11
-  - Starting point: packages/client/src/axium_client/transport.py (`Transport.__init__`, `_safe_url`).
-  - Findings: `client-sends-token-through-env-proxy`, `client-accepts-cleartext-http-to-any-host`
-
-- [TOOLING] `test-each-recovery-continuation-check` — **Give every recovery continuation check a negative test that names the check it expects.** The existing corruption cases all stop at earlier checks, so the later ones could be removed unnoticed.
-  - Source: review/2026-12-11-0651-full.md, 2026-12-11
-  - Starting point: packages/persistence/tests/test_store.py; packages/persistence/tests/test_management.py; packages/persistence/tests/test_codec.py.
-  - Findings: `recovery-continuation-checks-untested`, `malformed-snapshot-test-accepts-bare-valueerror`
-
-- [TOOLING] `test-server-authentication-and-transport-limits` — **Test the body limit, wrong-token rejection, queue admission and token-file rules of the server.** These are correct today and are the only authentication boundary, with no test behind them.
-  - Source: review/2026-12-11-0651-full.md, 2026-12-11
-  - Starting point: packages/server/src/axium_server/app.py (`boundary`); packages/server/src/axium_server/auth.py (`read_token`); packages/server/tests/test_api.py.
-  - Findings: `transport-and-credential-rules-untested`
 
 ## P3 Low
 
