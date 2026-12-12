@@ -49,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         "--timeout",
         type=float,
         default=30.0,
-        help="seconds to wait for the server to answer (default 30); a request is sent once",
+        help="timeout in seconds for each socket operation (default 30); no overall deadline",
     )
     groups = parser.add_subparsers(dest="group", required=True)
     _command(groups, "observe", "print what your home base can see and knows right now")
@@ -281,5 +281,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    print(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False))
+    # JSON escapes preserve Unicode even when stdout can only encode ASCII.
+    print(json.dumps(result, sort_keys=True, allow_nan=False))
     return 0

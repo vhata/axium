@@ -149,18 +149,22 @@ class Transport:
             self.url + path, data=payload, headers=headers, method=method
         )
         try:
+            return self._read_response(request)
+        except (OSError, http.client.HTTPException) as error:
+            # Both success and error bodies can be interrupted after the headers arrive.
+            raise ClientError(
+                "connection_failed",
+                "Could not complete the request; inspect status before repeating a mutation",
+            ) from error
+
+    def _read_response(self, request: urllib.request.Request) -> Object:
+        try:
             response = self._opener.open(request, timeout=self.timeout)
         except urllib.error.HTTPError as error:
             with error:
                 try:
                     problem = _read_json(error)
-                except (
-                    ValueError,
-                    UnicodeError,
-                    OSError,
-                    http.client.HTTPException,
-                    RecursionError,
-                ):
+                except (ValueError, RecursionError):
                     problem = None
             code = problem.get("error") if isinstance(problem, dict) else None
             if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", code):
@@ -168,21 +172,10 @@ class Transport:
             raise ClientError(
                 code, f"Server rejected the request (HTTP {error.code})", error.code
             ) from None
-        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
-            raise ClientError(
-                "connection_failed",
-                "Could not complete the request; inspect status before repeating a mutation",
-            ) from error
         try:
             with response:
                 result = _read_json(response)
-        except (
-            ValueError,
-            UnicodeError,
-            OSError,
-            http.client.HTTPException,
-            RecursionError,
-        ) as error:
+        except (ValueError, RecursionError) as error:
             raise ClientError(
                 "invalid_response", "Server returned an unreadable JSON response"
             ) from error
