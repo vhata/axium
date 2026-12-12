@@ -229,7 +229,11 @@ optional, and `--reference` can be repeated. Without `--entry-id`,
 **Warning:** `backlog create --entry-id X` overwrites an existing note `X`
 without asking, and `backlog update` sets every option you leave out back
 to its default, which empties the description and references and reopens a
-closed note. `backlog close` is safe: it changes only the status.
+closed note.
+
+`backlog close` and the SDK's `close_backlog` read the note, then send
+the same title, description and references back with status `closed`.
+This overwrites any edits made between the read and the write.
 
 ## Python SDK
 

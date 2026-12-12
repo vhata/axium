@@ -305,19 +305,22 @@ and tick 0. The list is a record of what you asked for. It does not tell
 you whether a unit still exists or what it runs now; only `targets` shows
 that, and only for entities in reach.
 
-The other commands do not take an operation ID. After a timeout:
+The client sends each request once. If you lose the response, the server
+can still carry out the command. The other commands have no operation ID,
+so how you handle a timeout depends on the command.
 
-- `software publish`: run it again. Identical bytes return the same entry.
-- `backlog create` and `update`: run it again with the same entry ID. The
-  error output of a failed `create` includes the ID it used.
-- `ops pause`, `resume` and `interval`: run it again. Repeating them
-  changes nothing.
-- `ops step`: check `ops status` first. Each `step` is a new tick, so
-  repeating one that did arrive advances the world twice.
-
-The client sends each request once and never retries by itself. A command
-the server has accepted is carried out even if the client disconnects
-before the answer arrives.
+- **`ops step`** asks for a new tick every time. Treat the result as
+  unknown. Even if `ops status` shows the same tick and
+  `tick_in_progress` is false, your step could still be waiting in line.
+  Send another step only if you are willing to advance twice.
+- **`ops pause`, `resume` and `interval`** can be repeated if you still
+  want that clock setting.
+- **`software publish`** returns the same entry when you repeat the
+  command with the same file bytes and labels.
+- **`backlog create`, `update` and `close`** write whole notes. Check
+  `backlog show ENTRY` before trying again. Reuse the entry ID, which
+  the client includes in the error output if `create` times out.
+  Repeating a write can overwrite [someone else's edits](#backlog-notes).
 
 ## Controlling the clock
 
@@ -392,11 +395,13 @@ and you can keep notes in your own repository instead.
 
 A note is always written whole. `backlog create` with an existing
 `--entry-id` overwrites that note, and `backlog update` sets every field
-you leave out back to its default, which reopens a closed note. `backlog
-close` reads the note and writes it back as closed. If two people edit the
-same note, the later write wins. The
-[CLI and Python SDK](../packages/client/README.md#backlog) page lists the
-commands.
+you leave out back to its default, which reopens a closed note.
+
+The last write wins. Even `backlog close` reads the note and writes the
+whole copy back as closed. If someone changes the title between those
+two requests, closing the note restores the old title. Coordinate edits
+to shared notes. [CLI and Python SDK](../packages/client/README.md#backlog)
+lists the commands.
 
 ## HTTP API
 

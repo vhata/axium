@@ -302,12 +302,14 @@ browser, so `/docs` is one of the paths that return 404.
 
 ### Lost responses
 
-Once the server has accepted a request, it carries the request out even
-if the client disconnects or gives up waiting. Each `POST /step` asks for
-a new tick, so a client that did not get an answer should read `/status`
-before sending another step. Pause, resume and interval can be repeated
-safely because repeating them changes nothing. Deployments have their own
-retry rule, described under
+Disconnecting does not cancel an accepted request. If a `POST /step`
+response is lost, the outcome is unknown. Even an unchanged `/status`
+with `tick_in_progress` set to `false` can mean the step is still in the
+queue. Every step requests a new tick. Send another only if two ticks
+would be acceptable.
+
+You can repeat pause, resume and interval requests if you still want
+that clock setting. For deployment and note retries, see
 [Receipts and retries](PLAYER.md#receipts-and-retries).
 
 ## World states
