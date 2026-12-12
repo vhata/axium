@@ -19,7 +19,8 @@ from typing import cast
 import pytest
 
 from axium_client import Client, ClientError, load_config
-from axium_client.transport import Object
+from axium_client.cli import main
+from axium_client.transport import Object, Transport
 
 
 @dataclass
@@ -104,7 +105,7 @@ def test_home_only_and_catalog_requests(endpoint: Endpoint) -> None:
 
 def test_publishing_preserves_exact_bytes(endpoint: Endpoint) -> None:
     source = '# café\r\nprint("hello")\n'.encode()
-    Client(endpoint.url).publish("test", "1", source, memory_schema="memory-v1")
+    Client(endpoint.url, "test-token").publish("test", "1", source, memory_schema="memory-v1")
     method, path, body, _ = endpoint.requests[-1]
     assert (method, path) == ("POST", "/player/software")
     assert body is not None
@@ -114,7 +115,7 @@ def test_publishing_preserves_exact_bytes(endpoint: Endpoint) -> None:
 
 
 def test_explicit_memory_and_operation_identity(endpoint: Endpoint) -> None:
-    client = Client(endpoint.url)
+    client = Client(endpoint.url, "test-token")
     client.deploy(
         "install",
         3,
@@ -143,7 +144,9 @@ def test_deployment_error_retains_retry_id_without_sensitive_error_body(endpoint
     endpoint.status = 409
     endpoint.response = b'{"error":"target_unavailable","trace":"private-state","token":"secret"}'
     with pytest.raises(ClientError) as failure:
-        Client(endpoint.url).deploy("remove", 32, memory_mode="reset", operation_id="retry-this")
+        Client(endpoint.url, "test-token").deploy(
+            "remove", 32, memory_mode="reset", operation_id="retry-this"
+        )
     error = failure.value
     assert error.code == "target_unavailable" and error.status == 409
     assert error.operation_id == "retry-this"
@@ -179,7 +182,9 @@ def test_interrupted_body_is_a_connection_failure(
         # Even a complete JSON object is unusable when the HTTP body ends early.
         endpoint.headers["Content-Length"] = str(len(endpoint.response) + 1)
     with pytest.raises(ClientError) as failure:
-        Client(endpoint.url).deploy("remove", 2, memory_mode="reset", operation_id="retry-id")
+        Client(endpoint.url, "test-token").deploy(
+            "remove", 2, memory_mode="reset", operation_id="retry-id"
+        )
     assert failure.value.code == "connection_failed"
     assert failure.value.status is None
     assert failure.value.operation_id == "retry-id"
@@ -190,7 +195,7 @@ def test_cli_preserves_unicode_with_ascii_stdout(endpoint: Endpoint) -> None:
     endpoint.response = '{"title":"café"}'.encode()
     result = subprocess.run(
         [sys.executable, "-m", "axium_client", "--url", endpoint.url, "backlog", "show", "note"],
-        env={"PYTHONIOENCODING": "ascii"},
+        env={"PYTHONIOENCODING": "ascii", "AXIUM_TOKEN": "test-token"},
         capture_output=True,
         timeout=10,
     )
@@ -217,12 +222,12 @@ def test_malformed_success_is_an_explicit_protocol_error(
 ) -> None:
     endpoint.response = payload
     with pytest.raises(ClientError) as failure:
-        Client(endpoint.url).status()
+        Client(endpoint.url, "test-token").status()
     assert failure.value.code == "invalid_response"
 
 
 def test_notes_and_operator_controls(endpoint: Endpoint) -> None:
-    client = Client(endpoint.url)
+    client = Client(endpoint.url, "test-token")
     client.put_backlog(
         title="Return policy",
         description="Observed failure",
@@ -319,5 +324,38 @@ def test_allowed_server_addresses(url: str) -> None:
 
 def test_nonfinite_request_does_not_send(endpoint: Endpoint) -> None:
     with pytest.raises(ClientError) as failure:
-        Client(endpoint.url).set_interval(float("nan"))
+        Client(endpoint.url, "test-token").set_interval(float("nan"))
     assert failure.value.code == "invalid_request" and not endpoint.requests
+
+
+def test_missing_token_rejected_before_sending(
+    endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("AXIUM_TOKEN", raising=False)
+    monkeypatch.delenv("AXIUM_TOKEN_FILE", raising=False)
+    assert main(["--url", endpoint.url, "ops", "status"]) == 2
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "invalid_configuration"
+    assert "AXIUM_TOKEN_FILE" in error["message"] and "AXIUM_TOKEN" in error["message"].split()
+    with pytest.raises(ClientError, match="AXIUM_TOKEN_FILE"):
+        Client(endpoint.url).step()
+    assert not endpoint.requests
+
+
+def test_only_public_reads_allow_no_token(endpoint: Endpoint) -> None:
+    transport = Transport(endpoint.url, None)
+    for path in ("/livez", "/readyz", "/openapi.json"):
+        assert transport.request("GET", path) == {"ok": True}
+        assert endpoint.requests[-1] == ("GET", path, None, None)
+    with pytest.raises(ClientError, match="AXIUM_TOKEN_FILE"):
+        transport.request("POST", "/livez")
+    assert len(endpoint.requests) == 3
+
+
+def test_create_never_treats_an_unknown_route_as_a_missing_note(endpoint: Endpoint) -> None:
+    endpoint.status = 404
+    endpoint.response = b'{"error":"not_found"}'
+    with pytest.raises(ClientError) as failure:
+        Client(endpoint.url, "test-token").create_backlog("note", title="Trip")
+    assert failure.value.code == "not_found" and failure.value.entry_id == "note"
+    assert endpoint.requests == [("GET", "/player/backlog/note", None, "Bearer test-token")]

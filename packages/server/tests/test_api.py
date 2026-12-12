@@ -97,7 +97,10 @@ def test_explicit_schema_and_information_boundary(tmp_path: Path) -> None:
             assert client.post(route, json={"memory": "hidden"}).json() == {
                 "error": "invalid_request"
             }
-            assert client.get(route).status_code == 405
+            error = client.get(route)
+            assert error.status_code == 405
+            assert error.json() == {"error": "method_not_allowed"}
+            assert error.headers["allow"] == "POST"
         for route in ("/snapshot", "/world", "/journal", "/deployments", "/memories", "/messages"):
             assert client.get(route).status_code == 404
         for raw in ('{"seconds": NaN}', '{"seconds": Infinity}', '{"seconds": 1e999}'):
@@ -222,7 +225,10 @@ def test_authentication_precedes_routing(tmp_path: Path) -> None:
                 assert response.json() == {"error": "unauthorized"}
                 assert response.headers["WWW-Authenticate"] == "Bearer"
         client.headers["Authorization"] = "Bearer test-token"
-        assert client.get("/unknown").status_code == 404
+        for path in ("/unknown", "/docs", "/redoc"):
+            error = client.get(path)
+            assert error.status_code == 404
+            assert error.json() == {"error": "not_found"}
         assert client.get("/status").status_code == 200
 
 

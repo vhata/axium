@@ -201,8 +201,9 @@ other outcomes. A rejected move is still reported as `blocked` and no
 more, whether or not the unit could see what was in the way.
 
 If an entity has no working camera, its observation has no `camera` key
-and its `capabilities` have no `grid.camera`. Every entity in the starter
-world has a camera and nothing there can break one.
+and its `capabilities` have no `grid.camera`. The starter world's base
+and units have cameras. The deposit has none. Nothing there can break a
+camera.
 
 ## Timing
 

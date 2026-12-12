@@ -141,11 +141,9 @@ survival.
 Protocol tests cover strict validation of every message, including the
 quantities a contact reveals only to a unit with the right hardware.
 
-Adapter tests (`test_*_controller.py` in the rules package) cover
-filtering an observation to the unit's own knowledge, binding actions to
-the right actor, remote state not leaking into an observation, return
-reserves and the boundary at which a newly manufactured unit is
-deployed.
+Adapter tests (`test_controller.py` and `test_*_controller.py` in the
+rules package) cover binding actions to the right actor and filtering
+observations to prevent disclosure of remote state.
 
 Runtime tests use real subprocesses and cover the transport, output and
 deadline limits, crashes and cleanup, and independent memories.
@@ -163,6 +161,12 @@ cover remembered maps, missing hardware, heartbeat age, stale telemetry,
 remembered navigation, resource-aware fallback and reconnection after
 radio loss. Integration tests cover the retirement of a destroyed
 unit's deployment and continued autonomy after radio loss.
+
+[Gatherer tests](../../examples/controllers/test_gather.py) check the
+energy reserve for the trip home, including detours around walls.
+[Resource example tests](../../examples/test_resource_grid.py) check
+that a newly manufactured unit stays idle until a controller is
+deployed on a later tick.
 
 ### Storage and recovery
 
@@ -204,6 +208,12 @@ describes what it does.
 The client is tested alone, and `test_civilization.py` runs the
 `civilization-starter/` controllers without importing any server-side
 package.
+
+[Tutorial tests](../../examples/test_player_tutorial.py) use the
+workspace's installed CLI and SDK over loopback HTTP. They check the
+first controller's delivery ticks, manufacturing and patrol, then run
+the copied starter workflow in a separate world. Both tests stop and
+restart real server processes.
 
 ## What the tests do not establish
 

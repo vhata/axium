@@ -14,7 +14,10 @@ Axium before, start with
 
 ## Install
 
-There is one install procedure, in the tutorial.
+If an operator has already installed the world, follow
+[Connect a player](../../docs/SERVER.md#connect-a-player).
+
+For your own tutorial world,
 [Terminal A](../../docs/GETTING_STARTED.md#terminal-a-install-axium-and-start-a-world)
 builds the client's wheel from an Axium checkout, and
 [Terminal B](../../docs/GETTING_STARTED.md#terminal-b-set-up-your-workspace)
@@ -88,8 +91,8 @@ its own arguments, for example `.venv/bin/axium deployments replace
 
 ## Commands
 
-Each command prints one JSON object on one line. The fields are described
-in [Player commands and API](../../docs/PLAYER.md).
+Each successful command prints one JSON object on standard output.
+The fields are described in [Player commands and API](../../docs/PLAYER.md).
 
 | Command | What it does | What it prints |
 | --- | --- | --- |
@@ -104,7 +107,7 @@ in [Player commands and API](../../docs/PLAYER.md).
 | `backlog list` | Lists your notes. | Every note. |
 | `backlog show ENTRY` | Reads one note. | The note. |
 | `backlog create --title TEXT` | Writes a note. | The note as stored, including its ID. |
-| `backlog update ENTRY --title TEXT` | Rewrites a note. | The note as stored. |
+| `backlog update ENTRY [options]` | Changes selected fields of an existing note. | The note as stored. |
 | `backlog close ENTRY` | Marks a note closed. | The note as stored. |
 | `ops status` | Shows the clock. | The status object. |
 | `ops pause` | Stops the clock. | The status object. |
@@ -118,7 +121,10 @@ in [Player commands and API](../../docs/PLAYER.md).
 ## Output, errors and exit codes
 
 A command that succeeds prints its JSON on standard output and exits with
-code 0. A command that fails prints a JSON error on standard error instead:
+code 0. When [creating a note](#backlog) without an explicit ID, the CLI
+also prints the generated ID on standard error before sending a request.
+If a request fails, its JSON error appears on standard error on a separate
+line. For example, this reports a syntax error in `broken.py`.
 
 ```bash
 .venv/bin/axium software publish broken.py \
@@ -135,12 +141,12 @@ code 0. A command that fails prints a JSON error on standard error instead:
 | `message` | A sentence for people. |
 | `status` | The HTTP status for a complete server error, or `null` for a client or connection failure. |
 | `operation_id` | Only on a failed deployment: the ID the request used. |
-| `entry_id` | Only on a failed `backlog create` or `update`: the note's ID. |
+| `entry_id` | The note's ID on a failed `backlog create`, `update` or `close` request. |
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success. |
-| 2 | The command line, the configuration or a local file was wrong. Nothing was sent. A mistyped command prints ordinary usage text, not JSON. |
+| 2 | The client refused the command. It may have read an existing note but sent no write. A mistyped command prints usage text instead of JSON. |
 | 3 | The server could not be reached, the response was interrupted or the answer was unusable. |
 | 4 | The server returned a complete error response. |
 
@@ -170,12 +176,11 @@ what is safe to run again.
 
 ## Deployments
 
-`install` and `replace` need `--memory-mode reset` or `--memory-mode
-retain`. With `reset` you can add `--memory-file FILE` to give the
-controller a starting memory from a JSON file.
-[Memory: reset or retain](../../docs/PLAYER.md#memory-reset-or-retain)
-explains the two modes. The client accepts `retain` with `install` and
-leaves it to the server to reject.
+`install` requires `--memory-mode reset`. Only `replace` accepts
+`--memory-mode retain` as well. With `reset` you can add
+`--memory-file FILE` to give the controller a starting memory from a JSON
+file. [Memory: reset or retain](../../docs/PLAYER.md#memory-reset-or-retain)
+explains the two modes.
 
 ```bash
 .venv/bin/axium deployments replace 1 \
@@ -222,20 +227,44 @@ and their limits.
 ```
 
 Each command prints the note, or for `list` every note, as stored.
-`--description`, `--status` (`open` or `closed`) and `--reference` are
-optional, and `--reference` can be repeated. Without `--entry-id`,
-`create` makes a random ID that you have to read from its output.
 
-**Warning:** `backlog create --entry-id X` overwrites an existing note `X`
-without asking, and `backlog update` sets every option you leave out back
-to its default, which empties the description and references and reopens a
-closed note. `backlog close` is safe: it changes only the status.
+**Retry a create with the same ID and content.** If you omit
+`--entry-id`, the CLI prints a random ID on standard error before its
+first request. The line looks like this.
+
+```json
+{"entry_id": "fc89270e95114dc591dba505d8bf81af"}
+```
+
+If you lose the response, repeat the command with `--entry-id` and the
+ID you received. Omitting it again creates another ID and can duplicate
+the note. An identical note is returned without writing. If the existing
+note differs, the client stops with `backlog_entry_conflict`.
+
+**Update just the fields you want to change.** For example, this changes
+the title of the note above and prints it with its description,
+references and closed status intact.
+
+```bash
+.venv/bin/axium backlog update track-gatherer --title 'Gatherer found'
+```
+
+Supply at least one of `--title`, `--description`, `--status` (`open` or
+`closed`), `--reference` or `--clear-references`. Use `--description ''`
+to clear the description. Each set of `--reference` options replaces the
+entire list. Use `--clear-references` to empty it.
+
+Coordinate edits with other writers. The client checks the note before
+writing it, so a concurrent change between the two requests can still be
+lost, even when you only [close the note](../../docs/PLAYER.md#backlog-notes).
 
 ## Python SDK
 
 The library has one class, `Client`, with a method for each command. The
 methods return the same JSON the commands print, as dictionaries, and
-raise `ClientError` on failure. The method list is in
+raise `ClientError` on failure. Use `create_backlog` with a stable ID to
+create or retry a note, and `update_backlog` to change individual fields.
+`put_backlog` replaces the full note. The method list is in
 [Player commands and API](../../docs/PLAYER.md#python-sdk).
 
 This script reads the clock, lists the deployment targets, then publishes

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
@@ -119,11 +120,12 @@ def _parser() -> argparse.ArgumentParser:
             )
             operation.add_argument(
                 "--memory-mode",
-                choices=("reset", "retain"),
+                choices=("reset",) if action == "install" else ("reset", "retain"),
                 required=True,
                 help=(
-                    "reset starts the controller with null memory or --memory-file; "
-                    "retain keeps the entity's current memory and works only with replace"
+                    "reset starts the controller with null memory or --memory-file"
+                    if action == "install"
+                    else "reset starts fresh, retain keeps the entity's current memory"
                 ),
             )
             operation.add_argument(
@@ -140,45 +142,55 @@ def _parser() -> argparse.ArgumentParser:
     _command(backlog, "list", "list every note, open and closed")
     show = _command(backlog, "show", "print one note")
     show.add_argument("entry_id", help="ID of the note")
-    close = _command(backlog, "close", "mark a note closed, keeping its other fields")
+    close = _command(backlog, "close", "mark a note closed using its last fetched fields")
     close.add_argument("entry_id", help="ID of the note")
     summaries = {
-        "create": "write a new note; with --entry-id, overwrites any note that has that ID",
-        "update": "rewrite a note; every field you leave out goes back to its default",
+        "create": "create a note or repeat a create with the same ID and content",
+        "update": "change one or more fields on an existing note, keeping the rest",
     }
     for action in ("create", "update"):
         note = _command(backlog, action, summaries[action])
-        if action == "create":
+        creating = action == "create"
+        if creating:
             note.add_argument(
                 "--entry-id",
                 help=(
-                    "ID for the note (1 to 64 letters, digits, . _ -); an existing note "
-                    "with this ID is overwritten (default: a random ID, printed in the output)"
+                    "ID for the note (1 to 64 letters, digits, . _ -). "
+                    "The default is a random ID printed on stderr before sending. "
+                    "Reuse the ID and content to retry."
                 ),
             )
         else:
-            note.add_argument(
-                "entry_id", help="ID of the note to rewrite; an unknown ID creates the note"
-            )
-        note.add_argument("--title", required=True, help="one-line title, 1 to 200 characters")
+            note.add_argument("entry_id", help="ID of the note to update")
+        note.add_argument("--title", required=creating, help="one-line title, 1 to 200 characters")
         note.add_argument(
-            "--description", default="", help="longer text, up to 4000 characters (default: empty)"
+            "--description",
+            default="" if creating else None,
+            help="longer text, up to 4000 characters",
         )
         note.add_argument(
             "--status",
             choices=("open", "closed"),
-            default="open",
-            help="whether the note still needs attention (default: open)",
+            default="open" if creating else None,
+            help="whether the note still needs attention (new notes default to open)",
         )
-        note.add_argument(
+        refs = note.add_mutually_exclusive_group()
+        refs.add_argument(
             "--reference",
             action="append",
-            default=[],
             help=(
-                "free text pointing at something related, such as tick:42; up to 200 "
-                "characters, repeat the option for up to 32 references (default: none)"
+                "replace the references with free text such as tick:42, up to 200 "
+                "characters each. Repeat the option for up to 32 references"
             ),
         )
+        if not creating:
+            refs.add_argument(
+                "--clear-references",
+                dest="reference",
+                action="store_const",
+                const=(),
+                help="remove all references",
+            )
     operations = _command(
         groups, "ops", "show or control the world's clock: status, pause, resume, step, interval"
     ).add_subparsers(dest="action", required=True)
@@ -240,12 +252,24 @@ def _run(client: Client, args: argparse.Namespace) -> Object:
             return client.backlog_entry(args.entry_id)
         if args.action == "close":
             return client.close_backlog(args.entry_id)
-        return client.put_backlog(
+        if args.action == "create":
+            entry_id = args.entry_id
+            if entry_id is None:
+                entry_id = uuid.uuid4().hex
+                print(json.dumps({"entry_id": entry_id}), file=sys.stderr, flush=True)
+            return client.create_backlog(
+                entry_id,
+                title=args.title,
+                description=args.description,
+                status=args.status,
+                references=tuple(args.reference or ()),
+            )
+        return client.update_backlog(
+            args.entry_id,
             title=args.title,
             description=args.description,
             status=args.status,
-            references=tuple(args.reference),
-            entry_id=args.entry_id,
+            references=tuple(args.reference) if args.reference is not None else None,
         )
     operations = {
         "status": client.status,

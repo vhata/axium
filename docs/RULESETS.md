@@ -177,8 +177,9 @@ Run it with `uv run --no-sync python examples/grid.py`.
 the passive capability `grid.camera`. The range is a strict integer from 1
 through `MAX_SAFE_INTEGER` (9007199254740991, the protocol's interoperable
 integer limit); Booleans, fractions and values outside that interval are
-invalid. Visibility work is clipped to the finite map, so an oversized
-range costs no more than the map's area.
+invalid. The map's area bounds the number of candidate cells even at
+maximum range. Visibility also requires tracing a line to each candidate
+and scanning the entities to find those in view.
 
 `sensors.camera_view(world, entity_id)` returns a view only when the
 entity has an operational camera and a `Position`. A camera without a
@@ -247,11 +248,11 @@ out-of-range values raise `ValueError`, in the payload's `__post_init__`.
 Invalid trusted state is therefore a programming error and never a
 rejected player action.
 
-`deposit`, `storage` and `charger` grant no capability. They are exposed
-to controllers only through the adapter's `services` and `nearby`
-projections. A capability grants eligibility only; whether an action is
-affordable is checked separately against battery, cargo and storage
-balances.
+`deposit`, `storage` and `charger` grant no capability. Controllers can
+discover other entities' services through `services` and `nearby`.
+An entity with working storage also receives its own `storage` amount
+and capacity. A capability grants eligibility only. Affordability is
+checked separately against battery, cargo and storage balances.
 
 The ruleset's `validate_world` runs the spatial world validator and then
 requires every entity carrying `deposit`, `storage`, `charger` or

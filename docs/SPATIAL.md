@@ -57,11 +57,12 @@ start of that tick, before anything moved. Three rules follow from that.
    on the same tick. So two units cannot swap places, three units cannot
    rotate round a loop, and a unit cannot follow another into the cell it
    is leaving. A vacated cell can be entered on the next tick.
-3. **If two or more units ask for the same free cell, none of them gets
-   it.** There is no winner, whatever their IDs and whichever controller
-   answered first. All of them stay where they are. A base that tries to
-   [manufacture](RESOURCES.md) a unit into a cell is one of the contenders
-   for that cell.
+3. **If two or more eligible moves or builds compete for the same free
+   cell, all are blocked.** Only actions that pass their individual
+   checks can compete. For example, a base without enough matter to
+   [manufacture](RESOURCES.md) a unit cannot block a move by asking to
+   build there. Neither the units' IDs nor the order of replies gives
+   anyone priority.
 
 Moves that do not run into each other all happen together. The order in
 which controllers are run gives no unit an advantage.
@@ -82,8 +83,9 @@ asked for too.
 ```
 
 `position` is the unit's own cell. `previous_outcomes` has one entry for
-each action the controller sent on the previous tick; here the one move
-was rejected and the unit is still at `(2, 8)`.
+each action the unit tried on the previous tick, even if its controller
+has since changed. Here the one move was rejected and the unit is still
+at `(2, 8)`.
 [Controller protocol](CONTROLLERS.md#previous_outcomes) describes every
 field.
 
@@ -120,7 +122,7 @@ The outcome of a move is one of these four. The
 | Outcome | When |
 | --- | --- |
 | `applied` | The unit moved. `position` shows the new cell and, in the starter world, the battery holds 1 less energy. |
-| `rejected`, `blocked` | The destination could not be used: it is a wall, it is outside the world, a unit stood on it at the start of the tick, or another unit or a manufacturing base asked for the same cell on the same tick. |
+| `rejected`, `blocked` | The destination could not be used: it is a wall, it is outside the world, a unit stood on it at the start of the tick, or another eligible move or build competed for the same cell. |
 | `rejected`, `unavailable` | The unit could not move at all: it has no working Walking hardware (a base, for example), or its battery holds less than 1 energy. |
 | `rejected`, `invalid_action` | The action was malformed: a step of zero cells, a diagonal, a step of two or more cells, wrong or missing arguments, or a response holding two or more physical actions that could each have happened alone. |
 
@@ -188,8 +190,8 @@ The same two units show the three rules in order. Entity 2 started at
   controller that assumes its last move worked will lose track of where
   it is going. `position` is always the truth about where the unit is.
 - **A cell seen empty can still refuse you.** The camera shows the start
-  of the tick. Another unit may ask for the same cell on the same tick,
-  and then both moves are blocked.
+  of the tick. If another eligible move competes for the same cell,
+  both moves are blocked.
 - **Budget energy for the way back.** Each step costs 1 energy in the
   starter world and only the base recharges, so a unit that walks out n
   cells needs n more energy to come home. A rejected move costs nothing,

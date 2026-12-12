@@ -102,9 +102,9 @@ the world's state is `failed` and
 [`error_code`](#error-codes-in-the-status-object) says why.
 
 All server output goes to standard error in the terminal where `serve`
-runs. Nothing is written to a log file and individual HTTP requests are
-not logged. When the world fails, the server prints one line naming the
-problem, followed by a Python traceback.
+runs. Axium logs lifecycle changes at `INFO`, interrupted tick recovery
+at `WARNING` and failures at `ERROR` with the error code and traceback.
+See [Logs](SERVER.md#logs) for what to look for and how to save them.
 
 `serve` always runs as a single process. It refuses to start if the
 environment asks for anything else:
@@ -129,7 +129,7 @@ uv run --no-sync axium-server inspect --data-dir "$AXIUM_HOME/world"
 ```
 
 ```json
-{"committed_tick": 0, "deployments": 2, "developer_diagnostics": true, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
+{"committed_tick": 0, "deployments": 2, "developer_diagnostics": true, "epoch": 0, "implementation_fingerprint": "9da7daa95324", "schema_version": 3, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
 ```
 
 | Field | Meaning |
@@ -137,17 +137,22 @@ uv run --no-sync axium-server inspect --data-dir "$AXIUM_HOME/world"
 | `committed_tick` | The last tick the world completed and saved. |
 | `deployments` | How many entities have a controller. A new starter world has 2: the base and the first unit. |
 | `developer_diagnostics` | Always `true`. It marks the output as operator information that a player could not get through the game. |
-| `session_hash` | A fingerprint of everything the world needs to continue: the world state, which controller each entity runs and each controller's memory. |
-| `snapshot_hash` | A fingerprint of the world state alone. |
+| `epoch` | The current stretch of history. A new world starts at 0. Upgrading a schema 2 world starts epoch 1. |
+| `implementation_fingerprint` | First 12 hexadecimal digits of the SHA-256 hash of the saved Python and core package identity. The server package has a separate check during `validate` and startup. |
+| `schema_version` | The SQLite storage format, currently 3. |
+| `session_hash` | A fingerprint of the simulation snapshot, current controller deployments and their memories, and the previous tick's events. |
+| `snapshot_hash` | A fingerprint of the simulation snapshot alone, including the world state and random number generator state. |
 
-Two copies of a world with the same `session_hash` are the same world at
-the same moment. Pausing or changing the interval does not change either
-hash, so the hashes are a better comparison than the database file's
-bytes.
+Use `session_hash` to compare the simulation before and after a restore.
+Two copies with matching hashes can still have different backlog notes,
+published software lists, deployment receipts or clock settings. Check
+those separately after startup with `backlog list`, `software list`,
+`deployments list` and `ops status` in the
+[client](../packages/client/README.md#commands).
 
 ### `validate`
 
-Checks a stopped world completely and prints a summary. On top of what
+Checks a stopped world and prints a summary. On top of what
 `inspect` checks, it verifies that every published controller file is
 present and unaltered, that the token file is usable, and that the clock
 settings, deployment records and notes can be read. It runs no controller
@@ -159,23 +164,27 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 ```
 
 ```json
-{"committed_tick": 0, "developer_diagnostics": true, "paused": true, "provenance": null, "revision": 0, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
+{"committed_tick": 0, "developer_diagnostics": true, "epoch": 0, "implementation_fingerprint": "9da7daa95324", "paused": true, "provenance": null, "revision": 0, "schema_version": 3, "session_hash": "be4cc435e3297ba094396da5dbe12a4b9878e0d8a981543479805ab6c51497bc", "snapshot_hash": "c3f22796a0549e3e8c40db9b2b5f66d5556e22d7f56d254729e0a497ad056407"}
 ```
 
-`committed_tick`, `developer_diagnostics`, `session_hash` and
-`snapshot_hash` mean the same as for `inspect`. The other fields:
+Shared fields have the same meaning as for [`inspect`](#inspect).
+Validation also reports these fields.
 
 | Field | Meaning |
 | --- | --- |
-| `paused` | Whether the world will be paused when served. |
-| `provenance` | `null` for a world made by `init`. For a world made by `upgrade`, a description of the world it came from. |
+| `paused` | The saved clock setting at the time of validation. |
+| `provenance` | `null` for a world made by `init`. For a world made by `upgrade`, the migration name, metadata version and source tick and revision. Add `--full-provenance` to include the source-file hashes and other source metadata. |
 | `revision` | How many changes have been saved: one for each tick and one for each deployment change. |
+
+Check `ops status` when the server is ready. Even if `validate` reported
+`"paused": false`, the server pauses on startup if it finds an
+[interrupted tick or deployment](#shutdown-and-interruption).
 
 A world that fails a check produces one line and exit status 1, for
 example:
 
 ```text
-axium-server: unsupported SQLite schema version; explicit migration required
+axium-server: unsupported SQLite schema version 2; explicit migration required
 ```
 
 `inspect` and `validate` both need the server stopped. While a server has
@@ -189,7 +198,8 @@ axium-server: world already has a process owner
 
 Builds a new world in a new data directory from the exported files of an
 older one. It takes `--bundle PATH`, the directory holding the export, and
-`--data-dir PATH`, the directory to create. The whole procedure, including
+`--data-dir PATH`, the directory to create. The output and optional
+`--full-provenance` flag match [`validate`](#validate). The whole procedure, including
 how to produce the export, is in
 [Upgrade from an older world](UPGRADING.md).
 
@@ -216,33 +226,36 @@ been saved, and return the status object as it stands at that moment.
 
 ### Sending requests
 
-Routes marked "yes" need the management token in an `Authorization`
-header. Run this in a second terminal, with `AXIUM_HOME` set as above,
-while the server is running:
+For routes marked "yes", the client reads the management token from a
+file and sends it in the [Authorization header](PLAYER.md#http-api).
+Using the client keeps the token out of command arguments and bypasses
+proxies.
+
+With a new world running on this machine, open a second terminal in
+`$AXIUM_HOME/server`, with `AXIUM_HOME` set as above. Send `GET /status`
+to check that the clock is paused at tick 0.
 
 ```bash
-curl -s \
-  -H "Authorization: Bearer $(cat "$AXIUM_HOME/world/management.token")" \
-  http://127.0.0.1:8000/status
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
+.venv/bin/axium ops status
 ```
 
 ```json
-{"state":"paused","committed_tick":0,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
+{"committed_tick": 0, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
 A `POST` or `PUT` body must be a JSON object sent with
 `Content-Type: application/json`. Routes that take no parameters still
-need an empty object:
+need an empty object. In the same terminal, this sends `POST /step` with
+`{}` and advances the paused world to tick 1.
 
 ```bash
-curl -s -X POST \
-  -H "Authorization: Bearer $(cat "$AXIUM_HOME/world/management.token")" \
-  -H "Content-Type: application/json" -d '{}' \
-  http://127.0.0.1:8000/step
+.venv/bin/axium ops step
 ```
 
 ```json
-{"state":"paused","committed_tick":1,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
+{"committed_tick": 1, "error_code": null, "ready": true, "recovery_required": false, "state": "paused", "tick_in_progress": false, "tick_interval": 5.0}
 ```
 
 The server reads the token file once, when it starts.
@@ -292,19 +305,21 @@ The server checks a request in a fixed order: the token first, then the
 size of the body, then whether the body is well-formed JSON, then the
 route, then the fields. So a request without a valid token gets 401 even
 for a path that does not exist. With a valid token, a path the server
-does not have returns HTTP 404 with `{"detail":"Not Found"}`, and a known
+does not have returns HTTP 404 with `{"error":"not_found"}`, and a known
 path with the wrong method returns HTTP 405 with
-`{"detail":"Method Not Allowed"}`. The server has no interactive API
+`{"error":"method_not_allowed"}`. The server has no interactive API
 browser, so `/docs` is one of the paths that return 404.
 
 ### Lost responses
 
-Once the server has accepted a request, it carries the request out even
-if the client disconnects or gives up waiting. Each `POST /step` asks for
-a new tick, so a client that did not get an answer should read `/status`
-before sending another step. Pause, resume and interval can be repeated
-safely because repeating them changes nothing. Deployments have their own
-retry rule, described under
+Disconnecting does not cancel an accepted request. If a `POST /step`
+response is lost, the outcome is unknown. Even an unchanged `/status`
+with `tick_in_progress` set to `false` can mean the step is still in the
+queue. Every step requests a new tick. Send another only if two ticks
+would be acceptable.
+
+You can repeat pause, resume and interval requests if you still want
+that clock setting. For deployment and note retries, see
 [Receipts and retries](PLAYER.md#receipts-and-retries).
 
 ## World states
@@ -337,12 +352,12 @@ code and what to do.
 
 | `error_code` | Meaning |
 | --- | --- |
-| `initialization_required` | The data directory, or the token file inside it, does not exist. |
+| `initialization_required` | The data directory, `world.sqlite3` or the token file is missing. |
 | `invalid_initialization` | The data directory is there but is not as `init` left it: the token file, the database file or `artifacts/` breaks a rule, the server's own records in the database are damaged, or the server's code has changed since the world was created. |
 | `world_in_use` | Another process has this world open. |
-| `software_unavailable` | A controller file, or the Python interpreter that runs controllers, is missing or has changed. |
+| `software_unavailable` | A controller file or its Python interpreter is missing or has changed, or a deployed controller points outside this world's `artifacts/` directory. |
 | `stale_owner` | Something other than this server changed the world's database while the server was running. |
-| `persistence_failure` | The world's database is missing, could not be read or written, failed a consistency check, or was created by different Axium code or a different Python version. |
+| `persistence_failure` | The world's database could not be read or written, failed a consistency check, or was created by different Axium code or a different Python version. |
 | `transition_failure` | Any other failure, including one the operating system reported, such as a permission error. |
 
 ## Scheduling
@@ -507,6 +522,9 @@ they work. A second process that wants the same world is turned away:
 `serve` reports `world_in_use` in its status, and the other commands
 print `axium-server: world already has a process owner`.
 
+Before creating a lock file, `serve`, `inspect` and `validate` check for
+`world.sqlite3`. An empty directory stays empty.
+
 Rules that keep the lock meaningful:
 
 - Leave `.owner.lock` alone. Do not delete or replace it while a server
@@ -543,6 +561,11 @@ The two starter controllers keep the names `gather.py` and
   checks the file and uses it.
 - Published versions are never deleted, and there is no command to delete
   one. `artifacts/` only grows.
+- At startup and during `validate`, the server checks the recorded
+  script path of each active deployment against this world's `artifacts/`
+  directory. A mismatch reports both paths to the operator. A missing
+  controller interpreter reports its recorded path. These paths stay
+  out of HTTP status responses.
 - When the server starts, it checks every published file against its
   recorded hash, whether or not anything still uses it. For controllers
   that are deployed, it also checks the Python interpreter that runs

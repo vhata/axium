@@ -75,11 +75,12 @@ In order, it checks that:
    reports the world as failed and not ready, stays alive, and does not
    reset the world.
 
-For the restart comparison it reads the stopped world directly from the
-database, which an operator can do and a player cannot. It compares the
-session hash, a fingerprint of the complete saved world including every
-controller's memory, and the controllers' private memories before and
-after. None of that information is available over HTTP.
+The demonstration reads the database after shutdown and again after
+pausing the restarted server. It compares the saved tick, the
+[session hash](../SERVER_REFERENCE.md#inspect) and each controller's
+private memory. Only the tick is available over HTTP. It checks the
+clock interval separately. This comparison cannot show that backlog
+notes, the software catalog or deployment receipts survived restart.
 
 The output includes timings and sizes (`step_http_latency_median_seconds`,
 `final_database_bytes` and others) labelled with the run's duration and

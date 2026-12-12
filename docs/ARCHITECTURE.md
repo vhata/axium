@@ -174,9 +174,13 @@ full account of steps 4 to 7, and
 [Persistence internals](PERSISTENCE.md#transaction-boundary) of steps 3
 and 8.
 
-The example programs under `examples/` call `advance` from
-`axium_persistence.session` directly, without a store or a server, so
-they exercise steps 4 to 7 exactly as the server does.
+The [example programs](DEVELOPMENT.md#example-programs) exercise
+different parts of this flow. The clock, entity and grid examples use
+the kernel or rules directly. The in-memory controller demonstrations
+use `examples.controller_grid.advance`, which calls
+`axium_persistence.session.advance` for steps 4 to 7. The persistence
+example goes through `Store.advance`, and the server lifecycle example
+starts actual server processes.
 
 Requests from the client take a different path. FastAPI handlers in
 `axium_server/app.py` check the token, put a command on the

@@ -90,14 +90,14 @@ these is true:
 - the recipient has no working radio;
 - the recipient is out of range.
 
-It is also lost if the recipient's radio is broken, or the recipient is
-destroyed, before the message arrives.
-[Damage and repair](COMBAT.md#messages-to-and-from-damaged-entities) has
-that rule.
+At delivery the game checks the recipient again. It must still exist
+and have a working radio. A radio that broke in transit can receive the
+message if repaired in time for that check. See
+[Damage and repair](COMBAT.md#messages-to-and-from-damaged-entities).
 
-In every one of these cases the message disappears without trace. The
-sender is not told, the game does not try again, and the recipient never
-learns that anything was sent.
+If either check fails, the message disappears without trace. The sender
+is not told, the game does not try again, and the recipient never learns
+that anything was sent.
 
 A delivered message is shown to the recipient's controller once. If the
 entity has no controller, or its controller's run
@@ -274,8 +274,8 @@ Two example controllers use radio.
 a base: every tick it sends one unit an instruction, and it keeps each
 unit's newest report together with the tick the report describes.
 [`examples/controllers/expedition.py`](../examples/controllers/expedition.py)
-runs on a unit: it gathers matter, reports home every tick, and counts
-the ticks since it last heard from the base.
+runs on a unit. It gathers matter, reports home every tick and measures
+the age of the latest heartbeat from the base using its `sent_tick`.
 
 A demonstration program runs the two together.
 
@@ -294,9 +294,10 @@ disk. The world is a corridor with a base at its west end and a unit
 starting on the base. Both have a radio of range 3. One deposit is in
 range of the base and another, much larger, is 10 cells away, far out of
 range. The two runs differ in one setting of the unit's controller: what
-to do after more than 6 ticks without a message from the base. In the
-`resilient` run it turns for home. In the `wait` run it stays where it is
-until it hears from the base again.
+to do when the latest heartbeat is more than 6 ticks old. The heartbeat
+sent at tick 7 arrives at tick 9 and is already 2 ticks old. At tick 14
+its age reaches 7. In the `resilient` run the unit turns for home. In
+the `wait` run it stays where it is until it hears from the base again.
 
 The lines marked `DEVELOPER` show the whole world, which no controller
 gets. The first block compares the two runs:

@@ -9,8 +9,9 @@ which explains the rules themselves. This page is for maintainers and
 reviewers.
 
 The numbers below were reproduced on December 10, 2026 with Python
-3.12.12 on macOS. The program is deterministic, so a rerun should print
-the same output.
+3.12.12 on macOS. A fresh run starts controller processes that can miss
+their deadlines even with the same seeds. [Replay](../../PERSISTENCE.md#authoritative-state-and-controller-continuation)
+uses the same starting state, rules and recorded inputs.
 
 ## What was run
 
@@ -37,7 +38,7 @@ end of the first run and a line saying its checks passed. It took about
 | Unit | Entity 2, starting on the base's cell. The starter unit's hardware (walking, camera of range 2, battery of 24 starting full, cargo of 4 starting empty, extractor) plus a radio of range 3 |
 | Deposits | Entity 3 at `(4, 7)` with 1 matter, and entity 4 at `(11, 7)` with 30 |
 | Length | 40 ticks per run. Each controller is run 40 times, on ticks 0 to 39, and the last actions produce tick 40 |
-| Runs | Two, one per policy. There are no repeats, because nothing varies between repeats |
+| Runs | Two, one per policy. No repeats |
 
 Radio range is measured as the larger of the east-west and north-south
 distances, so in this corridor the unit is in range of the base at

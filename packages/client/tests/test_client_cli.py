@@ -111,37 +111,115 @@ def test_install_sends_reset_memory_and_explicit_id(
     ]
 
 
-@pytest.mark.parametrize("args", [["create", "--entry-id", "note"], ["update", "note"]])
-def test_backlog_write_uses_the_supplied_id_and_all_references(
-    args: list[str], requests: list[tuple[str, str, Object | None]]
-) -> None:
-    argv = [
-        "backlog",
-        *args,
-        "--title",
-        "Trip",
-        "--description",
-        "Returned",
-        "--status",
-        "closed",
-        "--reference",
-        "tick:1",
-        "--reference",
-        "tick:2",
-    ]
-    assert main(argv) == 0
-    assert requests == [
-        (
-            "PUT",
-            "/player/backlog/note",
-            {
-                "title": "Trip",
-                "description": "Returned",
-                "status": "closed",
-                "references": ["tick:1", "tick:2"],
-            },
+@pytest.fixture
+def notes(monkeypatch: pytest.MonkeyPatch) -> dict[str, Object]:
+    records: dict[str, Object] = {}
+
+    def request(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        prefix = "/player/backlog/"
+        assert path.startswith(prefix)
+        entry_id = path.removeprefix(prefix)
+        if method == "GET":
+            if entry_id not in records:
+                raise ClientError("backlog_not_found", "Note missing", 404)
+        else:
+            assert method == "PUT" and body is not None
+            records[entry_id] = {"entry_id": entry_id, **body}
+        return records[entry_id].copy()
+
+    monkeypatch.setattr(Transport, "request", request)
+    return records
+
+
+def test_backlog_update_preserves_omitted_fields(notes: dict[str, Object]) -> None:
+    assert (
+        main(
+            [
+                "backlog",
+                "create",
+                "--entry-id",
+                "note",
+                "--title",
+                "Trip",
+                "--description",
+                "Returned",
+                "--status",
+                "closed",
+                "--reference",
+                "tick:1",
+                "--reference",
+                "tick:2",
+            ]
         )
-    ]
+        == 0
+    )
+    update = ["backlog", "update", "note"]
+    assert main([*update, "--title", "Home"]) == 0
+    assert notes["note"] == {
+        "entry_id": "note",
+        "title": "Home",
+        "description": "Returned",
+        "status": "closed",
+        "references": ["tick:1", "tick:2"],
+    }
+    assert main([*update, "--description", "", "--reference", "tick:3"]) == 0
+    assert notes["note"]["title"] == "Home" and notes["note"]["description"] == ""
+    assert notes["note"]["references"] == ["tick:3"]
+    assert main([*update, "--clear-references", "--status", "open"]) == 0
+    assert notes["note"]["references"] == [] and notes["note"]["status"] == "open"
+
+
+def test_backlog_create_allows_identical_retry_only(
+    notes: dict[str, Object], capsys: pytest.CaptureFixture[str]
+) -> None:
+    create = ["backlog", "create", "--entry-id", "note", "--title", "Trip"]
+    assert main(create) == 0
+    initial = notes["note"]
+    assert main(create) == 0
+    assert notes["note"] is initial  # No second write.
+    assert main([*create, "--description", "changed"]) == 2
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "backlog_entry_conflict" and error["entry_id"] == "note"
+    assert notes["note"] is initial
+
+
+def test_backlog_update_refuses_missing_note(
+    notes: dict[str, Object], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["backlog", "update", "missing", "--title", "Trip"]) == 4
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "backlog_not_found" and error["entry_id"] == "missing"
+    assert not notes
+
+
+def test_generated_id_is_available_before_sending_and_reusable_after_timeout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    note: Object = {}
+    announced_id: str | None = None
+
+    def request(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        nonlocal announced_id
+        if announced_id is None:
+            announced_id = json.loads(capsys.readouterr().err)["entry_id"]
+        assert announced_id and path == "/player/backlog/" + announced_id
+        if method == "GET":
+            if not note:
+                raise ClientError("backlog_not_found", "Note missing", 404)
+            return note
+        assert method == "PUT" and body and not note
+        note.update(entry_id=announced_id, **body)
+        raise ClientError("connection_failed", "Response lost")
+
+    monkeypatch.setattr(Transport, "request", request)
+    create = ["backlog", "create", "--title", "Trip"]
+    assert main(create) == 3
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert announced_id and json.loads(captured.err)["entry_id"] == announced_id
+    assert main([*create, "--entry-id", announced_id]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == note and not captured.err
 
 
 def test_server_rejection_preserves_generated_entry_id(
@@ -157,16 +235,20 @@ def test_server_rejection_preserves_generated_entry_id(
     assert main(["backlog", "create", "--title", "Trip"]) == 4
     captured = capsys.readouterr()
     assert not captured.out
-    error = json.loads(captured.err)
+    announcement, error = map(json.loads, captured.err.splitlines())
+    assert announcement == {"entry_id": error["entry_id"]}
     assert error["error"] == "world_unavailable" and error["status"] == 503
     assert error["entry_id"] and paths == ["/player/backlog/" + error["entry_id"]]
 
 
-def test_invalid_note_response_stops_close_before_writing(
-    requests: list[tuple[str, str, Object | None]], capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("args", [["close", "note"], ["update", "note", "--status", "open"]])
+def test_invalid_note_response_stops_write(
+    args: list[str],
+    requests: list[tuple[str, str, Object | None]],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The stub returns a JSON object without the fields needed to preserve the note.
-    assert main(["backlog", "close", "note"]) == 3
+    assert main(["backlog", *args]) == 3
     assert requests == [("GET", "/player/backlog/note", None)]
     captured = capsys.readouterr()
     assert not captured.out
@@ -295,3 +377,23 @@ def test_deep_memory_file_is_structured_invalid_input(
     assert captured.out == ""
     assert json.loads(captured.err)["error"] == "invalid_input"
     assert str(memory) not in captured.err
+
+
+def test_install_rejects_retain_locally(
+    requests: list[tuple[str, str, Object | None]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["3", "--identity", "mine", "--version", "1", "--memory-mode", "retain"]
+    with pytest.raises(SystemExit) as error:
+        main(["deployments", "install", *args])
+    assert error.value.code == 2
+    assert "reset" in capsys.readouterr().err and not requests
+    assert main(["deployments", "replace", *args]) == 0
+    assert len(requests) == 1
+
+
+def test_update_requires_a_change(
+    requests: list[tuple[str, str, Object | None]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["backlog", "update", "note"]) == 2
+    assert not requests
+    assert json.loads(capsys.readouterr().err)["error"] == "invalid_request"

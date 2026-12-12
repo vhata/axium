@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
@@ -34,7 +34,7 @@ from axium_server.player_models import (
     Targets,
     WireModel,
 )
-from axium_server.settings import SettingsError
+from axium_server.settings import MAX_INTERVAL, MIN_INTERVAL, SettingsError
 
 
 class EmptyRequest(BaseModel):
@@ -42,7 +42,7 @@ class EmptyRequest(BaseModel):
 
 
 class IntervalRequest(EmptyRequest):
-    seconds: float = Field(ge=0.01, le=86400, allow_inf_nan=False)
+    seconds: float = Field(ge=MIN_INTERVAL, le=MAX_INTERVAL, allow_inf_nan=False)
 
 
 class StatusResponse(BaseModel):
@@ -156,6 +156,12 @@ def create_app(
                 except (ValueError, UnicodeError, RecursionError):
                     return JSONResponse(status_code=422, content={"error": "invalid_request"})
         return await call_next(request)
+
+    @app.exception_handler(404)
+    @app.exception_handler(405)
+    async def routing_error(request: Request, error: HTTPException) -> JSONResponse:
+        code = "not_found" if error.status_code == 404 else "method_not_allowed"
+        return JSONResponse({"error": code}, status_code=error.status_code, headers=error.headers)
 
     @app.exception_handler(OperationError)
     async def operation_error(request: Request, error: OperationError) -> JSONResponse:

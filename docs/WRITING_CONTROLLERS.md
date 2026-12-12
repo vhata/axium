@@ -65,9 +65,9 @@ the list of hardware and the memory.
 | `observation.camera` | Terrain (`cells`) and other entities (`entities`) within `range` cells. A cell that is not `traversable` cannot be walked on. An entity that is `blocking` occupies its cell. `services` says what an entity offers, such as `deposit` or `charging`. |
 | `observation.nearby` | Entities on this one's cell or one of the four cells beside it (diagonals do not count) that it can interact with, and the detail needed to do so: a deposit's remaining matter, a base's storage and charger. |
 | `observation.hardware` | The components installed on this entity and whether each still works. The real list has one entry per component. |
-| `observation.previous_outcomes` | What happened to the actions this controller asked for on the previous tick. |
+| `observation.previous_outcomes` | Results of this entity's actions on the previous tick, even if a different controller sent them. |
 | `capabilities` | What this entity's hardware lets it do. |
-| `memory` | Whatever this controller returned as `memory` last tick. |
+| `memory` | The initial or retained value for this deployment, updated after each successful run. |
 
 A base's request has `storage` where a unit's has `battery` and `cargo`.
 Fields only appear when the entity has the hardware for them.
@@ -108,9 +108,9 @@ happened and `rejected` if it did not, and a rejected outcome carries a
 | `unavailable` | The entity could not do it just then: not enough energy, nothing in reach, no room. |
 | `invalid_action` | The action or its arguments made no sense for this entity. |
 
-`memory` can be any JSON value. It is handed back to the same controller
-on the next tick, and it is the only thing that carries over: the process
-exits, and anything it wrote to disk is thrown away.
+Use `memory` to carry data between runs. It can be any JSON value.
+Replacing a controller can reset the memory while leaving the entity's
+[previous outcomes](CONTROLLERS.md#previous_outcomes) in place.
 
 ## A first controller
 
@@ -127,7 +127,7 @@ observation = request["observation"]
 x = observation["position"]["x"]
 battery = observation["battery"]
 
-# Memory is null on the first run after a reset deployment.
+# We deploy with a reset and no initial memory, so the first value is null.
 memory = request["memory"] or {"start_x": x, "direction": 1}
 
 # Turn round after three cells, or if the last move did not happen.
@@ -160,17 +160,21 @@ Four things in it are worth copying into anything you write:
   rejected.
 - **It finds things by what they offer.** It does not assume the base is
   entity 1. It looks in `nearby` for anything with a `charger`.
-- **It gives way.** When two units try to enter the same cell on the same
-  tick, both moves are rejected. Two controllers that each retry straight
-  away will reject each other for ever, and neither unit moves again. This
-  one waits a tick when it is blocked on its way out, which lets the
-  gatherer through.
+- **It gives way.** When two otherwise valid moves compete for the same
+  cell on the same tick, both moves are rejected. If both controllers
+  retry straight away they can keep blocking each other. This one waits
+  a tick when blocked on its way out, which lets the gatherer through.
 
 ## Test it before you deploy
 
 You can run a controller yourself, because it is only a program that reads
-JSON and prints JSON. Save this as `request.json`. It describes a unit two
-cells from where it started, whose last move was blocked:
+JSON and prints JSON. Check [Trust and safety](CONCEPTS.md#trust-and-safety)
+before running someone else's code. A local test runs with your own file
+permissions and in your current directory.
+
+Save this as `request.json`. This test unit has no camera, so the request
+omits both `grid.camera` and the camera view. It is two cells from where
+it started and its last move was blocked.
 
 ```json
 {"protocol_version": 5,
@@ -185,7 +189,7 @@ cells from where it started, whose last move was blocked:
      {"action": "move", "index": 0, "reason": "blocked", "status": "rejected"}
    ]
  },
- "capabilities": ["grid.camera", "grid.move", "resource.charge",
+ "capabilities": ["grid.move", "resource.charge",
                   "resource.deliver", "resource.extract"],
  "memory": {"start_x": 1, "direction": 1}}
 ```
@@ -271,8 +275,9 @@ altogether. If yours does, replace it, or take it off the unit with
   stopped.
 - **Standard library only.** It is a single file, run without any
   installed packages.
-- **Nothing persists except memory.** Files written during a tick are
-  gone by the next one.
+- **Temporary working directory.** The server tries to remove this
+  directory after each run. Files written elsewhere can persist. The
+  process has the server user's permissions.
 - **One JSON object on standard output.** Anything else printed there,
   such as a stray `print` for debugging, makes the response invalid. Print
   debugging text to standard error instead.

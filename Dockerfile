@@ -1,7 +1,7 @@
 # Retain this exact built image for a retained world. Rebuilding a different
 # Python or Axium implementation may deliberately fail identity verification.
-FROM ghcr.io/astral-sh/uv:0.12.17 AS uv
-FROM python:3.12.12-slim-bookworm
+FROM ghcr.io/astral-sh/uv:0.12.17@sha256:10787c682e4184e4f290de1171fd4703dc63de99221f10fe1c99002ce7fa9acc AS uv
+FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./

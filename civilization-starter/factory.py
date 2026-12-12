@@ -21,9 +21,8 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
     assert isinstance(observation, dict) and isinstance(capabilities, list)
     memory = request["memory"]
     memory = memory if isinstance(memory, dict) else {}
-    count, limit = memory.get("built", 0), BUILD_LIMIT
+    count = memory.get("built", 0)
     count = count if type(count) is int and count >= 0 else 0
-    limit = limit if type(limit) is int and limit >= 0 else 1
     outcomes = observation["previous_outcomes"]
     assert isinstance(outcomes, list)
     count += sum(
@@ -39,7 +38,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
         observation.get("camera"),
     )
     if (
-        count < limit
+        count < BUILD_LIMIT
         and "resource.manufacture" in capabilities
         and "grid.camera" in capabilities
         and isinstance(current, dict)
@@ -72,7 +71,7 @@ def decide(request: dict[str, JsonValue]) -> dict[str, JsonValue]:
                 if destination in floor and destination not in occupied:
                     actions.append({"action": "manufacture", "arguments": {"dx": dx, "dy": dy}})
                     break
-    return {"protocol_version": 5, "actions": actions, "memory": {"built": count, "limit": limit}}
+    return {"protocol_version": 5, "actions": actions, "memory": {"built": count}}
 
 
 if __name__ == "__main__":

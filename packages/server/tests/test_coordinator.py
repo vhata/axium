@@ -1,6 +1,7 @@
 """Controllable scheduling and real durable-owner lifecycle checks."""
 
 import json
+import shutil
 import sqlite3
 import sys
 import threading
@@ -21,6 +22,7 @@ from axium_rules.combat import make_registry
 from axium_rules.spatial import POSITION, Position
 from axium_rules.terrain import GridTerrain
 from axium_runtime import Deployment, Software
+from axium_server.cli import main
 from axium_server.coordinator import Coordinator, next_deadline
 from axium_server.models import OperationError, Status
 from axium_server.player_store import initialize_player
@@ -387,7 +389,7 @@ def test_resume_verifies_artifacts_before_acknowledging(tmp_path: Path) -> None:
 
 def test_ordinary_controller_failure_commits_tick_and_retains_memory(tmp_path: Path) -> None:
     initialize(tmp_path)
-    failing = tmp_path / "failure.py"
+    failing = tmp_path / "artifacts" / "failure.py"
     failing.write_text("raise RuntimeError('ordinary invocation failure')")
     with Store.open(tmp_path / "world.sqlite3", make_registry()) as store:
         deployment = store.session.deployments[0]
@@ -434,10 +436,70 @@ def test_interrupted_tick_marker_recovers_and_pauses(tmp_path: Path) -> None:
         assert owner.submit("step").result(5).committed_tick == 1
 
 
-def test_missing_initialization_never_creates_database(tmp_path: Path) -> None:
-    with running(tmp_path) as owner:
+@pytest.mark.parametrize("existing", [False, True])
+def test_missing_initialization_never_creates_files(tmp_path: Path, existing: bool) -> None:
+    data = tmp_path / "world"
+    if existing:
+        data.mkdir()
+    with running(data) as owner:
         assert owner.status().state == "failed"
-    assert not (tmp_path / "world.sqlite3").exists()
+        assert owner.status().error_code == "initialization_required"
+    for command in ("inspect", "validate"):
+        assert main([command, "--data-dir", str(data)]) == 1
+    assert data.exists() == existing
+    assert not (data / "world.sqlite3").exists()
+    assert not (data / ".owner.lock").exists()
+
+
+@pytest.mark.parametrize("keep_original", [True, False])
+def test_relocated_world_refuses_to_run_original_scripts(
+    tmp_path: Path,
+    keep_original: bool,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source, copy = tmp_path / "original", tmp_path / "copy"
+    source.mkdir()
+    script = initialize(source, paused=False)
+    if keep_original:
+        shutil.copytree(source, copy)
+    else:
+        source.rename(copy)
+    assert main(["validate", "--data-dir", str(copy)]) == 1
+    diagnostic = capsys.readouterr().err
+    with running(copy, Clock()) as owner:
+        assert owner.status().state == "failed"
+        assert owner.status().error_code == "software_unavailable"
+    for output in (diagnostic, caplog.text):
+        assert str(script) in output and str(copy / "artifacts") in output
+    if keep_original:
+        alias = tmp_path / "alias"
+        alias.symlink_to(source, target_is_directory=True)
+        with running(alias, Clock()) as owner:
+            assert owner.status().state == "running"
+            assert owner.status().committed_tick == 0
+
+
+def test_missing_controller_python_reports_recorded_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    executable = tmp_path / "program" / "python"
+    executable.parent.mkdir()
+    executable.symlink_to(sys.executable)
+    with monkeypatch.context() as context:
+        context.setattr(sys, "executable", str(executable))
+        initialize(tmp_path)
+    executable.unlink()
+    assert main(["validate", "--data-dir", str(tmp_path)]) == 1
+    diagnostic = capsys.readouterr().err
+    with running(tmp_path) as owner:
+        assert owner.status().error_code == "software_unavailable"
+        assert str(executable) not in str(owner.status())
+    for output in (diagnostic, caplog.text):
+        assert f"controller executable is missing: {executable}" in output
 
 
 def test_invalid_operations_do_not_fail_owner(tmp_path: Path) -> None:
@@ -445,7 +507,7 @@ def test_invalid_operations_do_not_fail_owner(tmp_path: Path) -> None:
     with running(tmp_path, Clock()) as owner:
         with pytest.raises(OperationError, match="world_not_paused"):
             owner.submit("step").result(5)
-        with pytest.raises(OperationError, match="invalid_interval"):
+        with pytest.raises(OperationError, match="invalid_request"):
             owner.submit("interval", interval=float("nan")).result(5)
         assert owner.status().ready and owner.status().committed_tick == 0
 
@@ -626,3 +688,28 @@ def test_trusted_system_exit_fails_world_and_completes_command(
             owner.submit("step").result(5)
         assert owner.status().state == "failed" and not owner.status().ready
         assert owner.status().committed_tick == 0
+
+
+def test_world_lifecycle_logs_transitions_and_failure_codes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="axium_server.coordinator")
+    script = initialize(tmp_path)
+    with running(tmp_path, Clock()) as owner:
+        for command in ("resume", "resume", "pause", "pause"):
+            owner.submit(command).result(5)
+        script.unlink()
+        with pytest.raises(OperationError, match="world_failed"):
+            owner.submit("resume").result(5)
+    assert caplog.messages[:4] == [
+        "Opening world",
+        "World ready state=paused tick=0",
+        "World resumed tick=0",
+        "World paused tick=0",
+    ]
+    assert "World operation failed error_code=software_unavailable" in caplog.messages
+    assert caplog.messages[-1] == "World stopped"
+    caplog.clear()
+    with running(tmp_path / "missing") as owner:
+        assert owner.status().state == "failed"
+    assert "World initialization failed error_code=initialization_required" in caplog.messages

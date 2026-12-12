@@ -1,0 +1,78 @@
+<script>
+  (() => {
+    // Keep the theme's checkbox labels and its native search dialog.
+    // Handle Enter here as well as Space so the global shortcut can't
+    // activate the label a second time after focus moves.
+    function button(label) {
+      label.tabIndex = 0;
+      label.setAttribute("role", "button");
+      label.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) label.click();
+      });
+    }
+
+    const search = document.querySelector(".md-header [for=__search]");
+    if (search) {
+      button(search);
+      search.setAttribute("aria-haspopup", "dialog");
+    }
+
+    const contents = document.querySelector(".md-sidebar-button[for=__toc]");
+    if (contents) {
+      button(contents);
+      contents.setAttribute("aria-label", "On this page");
+      const sync = () => {
+        contents.ariaExpanded = String(contents.control.checked);
+      };
+      // Zensical also unchecks this control without a change event on outside clicks.
+      document.addEventListener("click", sync);
+      contents.control.addEventListener("change", sync);
+      contents.closest(".md-sidebar").addEventListener("keydown", event => {
+        if (event.key === "Escape" && contents.control.checked) {
+          contents.control.click();
+          contents.focus();
+        }
+      });
+      sync();
+    }
+
+    const menu = document.querySelector(".md-header [for=__drawer]");
+    const drawer = document.querySelector(".md-sidebar--primary");
+    if (!menu || !drawer) return;
+    button(menu);
+    // Even the current section can collapse in the mobile drawer.
+    for (const section of drawer.querySelectorAll("label.md-nav__link[for^=__nav_]")) {
+      button(section);
+      const sync = () => {
+        section.ariaExpanded = String(section.control.checked);
+      };
+      section.control.addEventListener("change", sync);
+      sync();
+    }
+    const background = document.querySelectorAll(
+      ".md-skip, .md-header, .md-tabs, .md-sidebar--secondary, .md-content, .md-top, .md-footer"
+    );
+    function syncDrawer() {
+      const mobile = menu.getClientRects().length > 0;
+      if (!mobile) menu.control.checked = false;
+      const open = menu.control.checked;
+      menu.ariaExpanded = String(open);
+      drawer.inert = mobile && !open;
+      for (const element of background) element.inert = open;
+    }
+    menu.control.addEventListener("change", () => {
+      syncDrawer();
+      if (menu.control.checked) drawer.querySelector("a").focus();
+      else menu.focus();
+    });
+    drawer.addEventListener("keydown", event => {
+      if (event.key === "Escape" && menu.control.checked) menu.control.click();
+    });
+    // Follow the theme's breakpoint, including when the user zooms.
+    new ResizeObserver(syncDrawer).observe(menu);
+    syncDrawer();
+  })();
+</script>

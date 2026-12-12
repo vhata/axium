@@ -131,6 +131,31 @@ def initialize_player(data_dir: Path, session: Session, *, home_entity_id: int =
         connection.close()
 
 
+def verify_deployment_paths(data_dir: Path, session: Session) -> None:
+    """Reject copies still pointing at another world's controller files.
+
+    Only active deployments need local paths. An upgrade retains the
+    original historical bindings as evidence alongside its new paths.
+    """
+    artifacts = data_dir.resolve() / "artifacts"
+    for deployment in session.deployments:
+        command = deployment.software.command
+        if len(command) < 4:
+            raise SoftwareUnavailable("invalid managed controller command")
+        script = Path(command[3])
+        if script.parent != artifacts:
+            raise SoftwareUnavailable(
+                f"recorded controller path {script} is outside {artifacts}. "
+                "Restore the world to its original data directory."
+            )
+        executable = Path(command[0])
+        if not executable.is_file():
+            raise SoftwareUnavailable(
+                f"controller executable is missing: {executable}. "
+                "Restore the original installation at its recorded path."
+            )
+
+
 class PlayerStore:
     """Non-simulation metadata. Connection never leaves the production owner."""
 
@@ -158,9 +183,10 @@ class PlayerStore:
                 }
                 or config["version"] != 1
                 or config["origin_hash"] != origin
-                or config["implementation"] != _implementation()
             ):
                 raise SettingsError("incompatible player initialization")
+            if config["implementation"] != _implementation():
+                raise SettingsError("incompatible player initialization (axium_server changed)")
             self.home: int = config["home_entity_id"]
             self.owned: set[int] = set(config["owned"])
             self.initial = [InitialInstallation.model_validate(item) for item in config["initial"]]

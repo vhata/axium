@@ -39,6 +39,7 @@ from axium_persistence.codec import (
 )
 from axium_persistence.epochs import continuity, detached, migration_source
 from axium_persistence.identity import (
+    changed_components,
     check_registry,
     decode_pins,
     implementation_identity,
@@ -241,6 +242,14 @@ class Store:
         """Monotonic committed position, including non-ticking management."""
         return self._revision
 
+    def version_info(self) -> dict[str, JSON]:
+        """Short operator diagnostics from verified metadata, never used to accept a world."""
+        return {
+            "schema_version": self._config["schema_version"],
+            "epoch": 0 if self._config["migration"] is None else 1,
+            "implementation_fingerprint": digest(self._config["implementation"])[:12],
+        }
+
     @property
     def provenance(self) -> JSON:
         """Privileged migration boundary, or None for an unmigrated origin.
@@ -422,8 +431,11 @@ class Store:
         *,
         collect_events: list[TickEvent] | None = None,
     ) -> tuple[dict[str, JSON], Session, dict[str, JSON], str, int, dict[str, OperationReceipt]]:
-        if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
-            raise PersistenceError("unsupported SQLite schema version; explicit migration required")
+        schema = connection.execute("PRAGMA user_version").fetchone()[0]
+        if schema != SCHEMA_VERSION:
+            raise PersistenceError(
+                f"unsupported SQLite schema version {schema}; explicit migration required"
+            )
         rows = connection.execute(
             "SELECT config, origin_hash, head_tick, head_hash, head_revision "
             "FROM metadata WHERE id=1"
@@ -443,9 +455,12 @@ class Store:
             or config["ruleset_version"] != registry.version
         ):
             raise PersistenceError("unsupported schema, protocol or ruleset version")
-        if config["implementation"] != implementation_identity():
+        current = implementation_identity()
+        if config["implementation"] != current:
+            changes = changed_components(config["implementation"], current)
             raise PersistenceError(
-                "implementation identity changed; migration or original installation required"
+                f"implementation identity changed ({changes}); "
+                "migration or original installation required"
             )
         origin = integer(config["origin_tick"], 0)
         origin_revision = integer(config["origin_revision"], 0)

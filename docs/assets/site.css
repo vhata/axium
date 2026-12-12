@@ -28,3 +28,14 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+/* The mobile contents panel is transparent when closed but still focusable. */
+@media screen and (width < 60em) {
+  #__toc:not(:checked) ~ .md-sidebar__inner { visibility: hidden; }
+}
+.md-header [role="button"]:focus-visible,
+.md-sidebar--secondary .md-sidebar-button:focus-visible,
+.md-sidebar a:focus-visible,
+.md-sidebar label:focus-visible {
+  outline: 3px solid var(--md-accent-fg-color);
+  outline-offset: -2px;
+}

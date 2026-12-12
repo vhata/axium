@@ -246,11 +246,12 @@ default to `ExecutionLimits()`. The server does not override it.
 
 There is no separate cap on memory. A response whose memory fits within
 the stdout limit can still produce a request over the request limit on
-the next tick, because the request adds the observation. From then on
-every run fails with `request_limit` and the old memory is retained, so
-the deployment cannot recover without being redeployed with its memory
-reset. Choosing a policy for it is queued as
-`handle-memory-exceeding-request-limit` in [TODO.md](../TODO.md).
+the next tick, because the request adds the observation. `execute`
+checks the size on each invocation. A `request_limit` failure keeps the
+old memory and submits no actions. The next observation can be smaller
+because `previous_outcomes` is empty. If the request still exceeds the
+limit every tick, the controller cannot reduce its own memory and may
+need a [reset](PLAYER.md#memory-reset-or-retain).
 
 ## Protocol versions and encoding
 
@@ -336,9 +337,9 @@ Tick 1
     memory={"heading":0,"visited":[[2,4]]}
 ```
 
-The map is the host's view of the full world. The controllers receive
-only their own position and outcomes, because entities in this scenario
-have no camera.
+The map is the host's view of the full world. Each controller's
+observation includes its own position, hardware and previous outcomes.
+Neither entity has a camera, so neither receives a camera view.
 
 Two things to look for further down the output:
 

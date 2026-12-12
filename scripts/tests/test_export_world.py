@@ -118,6 +118,18 @@ class SourceExportTests(unittest.TestCase):
                     export_world(self.source, output)
         self.assertFalse((self.source / "bundle").exists())
 
+    def test_existing_path_diagnostic_names_output(self) -> None:
+        diagnostics = io.StringIO()
+        conflict = FileExistsError(17, "File exists", str(self.output))
+        with (
+            patch("scripts.export_world.export_world", side_effect=conflict),
+            redirect_stderr(diagnostics),
+        ):
+            self.assertEqual(main(["--data-dir", "source", "--output", str(self.output)]), 1)
+        self.assertEqual(
+            diagnostics.getvalue(), f"axium-export: output path already exists: {self.output}\n"
+        )
+
     def test_validation_diagnostics_do_not_echo_private_input(self) -> None:
         diagnostics = io.StringIO()
         with (

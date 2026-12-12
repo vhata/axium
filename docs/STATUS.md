@@ -13,7 +13,8 @@ is still an idea.
   controllers that you can replace. Follow
   [Your first controller](GETTING_STARTED.md).
 - Write controllers in Python, publish versions of them and deploy them to
-  your base and to units standing next to it.
+  your base and to your visible units on its cell or one step north,
+  south, east or west.
 - Read what your home base can see, and pause, step and resume the world's
   clock, from the `axium` command-line client or its Python library.
 - Keep a list of notes with the world (`axium backlog`).

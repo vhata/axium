@@ -95,11 +95,15 @@ ticks without a simulation step. The next tick invokes the deployments
 that result.
 
 Tick records also keep each invocation's success or failure, its
-diagnostics, and the replacement deployment and memory. Replay
-establishes the world, events and random number state. It does not
-establish that a controller would produce the same output again, so
-recovery takes memories and diagnostics from the record. Crashes,
-timeouts and stderr cannot be inferred from accepted actions.
+diagnostics, and the replacement deployment and memory. The simulation
+seed initializes the engine's random number generator. With the same
+starting snapshot, rules and recorded inputs, replay reproduces the
+world, events and random number state without running controllers.
+
+Running the controllers again is a different experiment. External
+inputs can change and a process can miss its deadline. Recovery takes
+memories and diagnostics from the record because accepted actions alone
+cannot tell us about crashes, timeouts or stderr.
 
 The stored representation has an explicit field layout and does not rely
 on Python dataclass reflection:
@@ -259,12 +263,17 @@ A store records several separate identities:
 | Server fingerprint | One hash over the SHA-256 of every `.py` file in `axium_server`. Built by `_implementation` in the server's `player_store.py` and stored with the player metadata. |
 | Software pins | Each deployment's label and argv, tied to its interpreter and script bytes. |
 
-Both fingerprints must match exactly before a world opens. A change to a
-core package fails with `implementation identity changed; migration or
-original installation required`. A change to any server file, not only
-to the parts that deal with players, fails with `incompatible player
-initialization`. There is no override. Files that are not `.py` files in
-those packages, such as documentation, do not affect either fingerprint.
+Serving and validating a world require exact matches for both
+fingerprints. A core mismatch reports `implementation identity changed`
+and names the changed packages or Python. Changing any server source
+file gives `incompatible player initialization (axium_server changed)`.
+There is no override. Documentation and other files outside the Python
+sources do not affect either fingerprint.
+
+`inspect` checks the core identity alone. Its `implementation_fingerprint`
+and the one in `validate` show the first 12 hexadecimal digits of the
+SHA-256 digest of the canonical core identity. Both report epoch 0 for
+an original world and epoch 1 after the supported schema 2 migration.
 
 Only the exact built-in registry is accepted. A matching ruleset label
 cannot stand in for custom callbacks. The fingerprints detect a different
@@ -477,7 +486,12 @@ entity or whether it is in reach. `manage` works while the world is
 paused and never runs a controller. `advance(deployments=...)` remains
 for callers that change the roster as part of a tick.
 
-An operation ID has 1 to 128 ASCII characters from `[A-Za-z0-9_.:-]`.
+The store allows 1 to 128 ASCII characters from `[A-Za-z0-9_.:-]` in an
+operation ID. The [player API](PLAYER.md#receipts-and-retries) accepts
+only a label of 1 to 64 characters starting with a letter or digit and
+continuing with letters, digits, `_`, `.` or `-`. The storage limit
+leaves room for internal names. Players cannot use the `initial:`
+prefix used for the server's initial installation records.
 Its request hash is the canonical JSON digest, so `true` and `1` are
 different requests. The server must put the whole requested intent in
 the request value and make the result safe to show its client.

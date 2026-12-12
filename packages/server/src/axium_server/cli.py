@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sqlite3
 import sys
@@ -13,6 +14,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from axium_persistence import PersistenceError, Store, hash_session, hash_snapshot
+from axium_persistence.codec import JSON
 from axium_rules.combat import make_registry
 from axium_server.ownership import WorldInUse, WorldLease
 from axium_server.starter import DEFAULT_SEED, SCENARIO, initialize
@@ -42,7 +44,23 @@ def _parser() -> argparse.ArgumentParser:
     upgrade.add_argument("--data-dir", required=True, type=Path)
     validate = commands.add_parser("validate", help="offline complete civilization validation")
     validate.add_argument("--data-dir", required=True, type=Path)
+    for command in (upgrade, validate):
+        command.add_argument(
+            "--full-provenance",
+            action="store_true",
+            help="include all upgrade source metadata and the source-file hash manifest",
+        )
     return parser
+
+
+def _print_validation(result: dict[str, JSON], *, full_provenance: bool) -> None:
+    provenance = result["provenance"]
+    if not full_provenance and isinstance(provenance, dict):
+        source = provenance["source"]
+        assert isinstance(source, dict)
+        summary: JSON = {key: source[key] for key in ("revision", "tick")}
+        result = {**result, "provenance": {**provenance, "source": summary}}
+    print(json.dumps(result, sort_keys=True))
 
 
 def _single_worker() -> None:
@@ -79,6 +97,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             from axium_server.app import create_app
 
+            logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
+            logging.getLogger("axium_server").setLevel(logging.INFO)
             uvicorn.run(
                 create_app(args.data_dir),
                 host=args.host,
@@ -91,22 +111,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "upgrade":
             from axium_server.upgrade import migrate
 
-            print(json.dumps(migrate(args.bundle, args.data_dir), sort_keys=True))
+            try:
+                result = migrate(args.bundle, args.data_dir)
+            except FileExistsError as error:
+                print(
+                    f"axium-server: output path already exists: {error.filename}", file=sys.stderr
+                )
+                return 1
+            _print_validation(result, full_provenance=args.full_provenance)
         elif args.command == "validate":
             from axium_server.upgrade import validate_world
 
             directory = args.data_dir.resolve()
-            with WorldLease(directory):
-                print(json.dumps(validate_world(directory), sort_keys=True))
+            with WorldLease.existing(directory):
+                _print_validation(validate_world(directory), full_provenance=args.full_provenance)
         else:
             data_dir = args.data_dir.resolve()
             with (
-                WorldLease(data_dir),
+                WorldLease.existing(data_dir),
                 Store.open(data_dir / "world.sqlite3", make_registry()) as store,
             ):
                 print(
                     json.dumps(
                         {
+                            **store.version_info(),
                             "developer_diagnostics": True,
                             "committed_tick": store.session.snapshot.world.tick,
                             "session_hash": hash_session(store.session),

@@ -137,6 +137,11 @@ class Transport:
         headers = {"Accept": "application/json"}
         if self._token is not None:
             headers["Authorization"] = f"Bearer {self._token}"
+        elif method != "GET" or path not in ("/livez", "/readyz", "/openapi.json"):
+            raise ClientError(
+                "invalid_configuration",
+                "Set AXIUM_TOKEN_FILE or AXIUM_TOKEN before contacting the server",
+            )
         try:
             payload = None if body is None else json.dumps(body, allow_nan=False).encode("utf-8")
         except (ValueError, TypeError, UnicodeError, RecursionError) as error:

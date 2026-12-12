@@ -47,7 +47,14 @@ from axium_server.player_models import (
     InitialInstallation,
     SoftwareInfo,
 )
-from axium_server.player_store import PlayerStore, _digest, _implementation, _json, _sync_directory
+from axium_server.player_store import (
+    PlayerStore,
+    _digest,
+    _implementation,
+    _json,
+    _sync_directory,
+    verify_deployment_paths,
+)
 from axium_server.settings import SettingsStore, initialize_settings, validate_interval
 from axium_server.upgrade_archive import (
     MIGRATION,
@@ -379,6 +386,7 @@ def validate_world(directory: Path, *, _allow_incomplete: bool = False) -> dict[
     with Store.open(
         directory / "world.sqlite3", make_registry(), _allow_incomplete=_allow_incomplete
     ) as store:
+        verify_deployment_paths(directory, store.session)
         store.verify_software()
         verify_retained_upgrade(directory, store)
         metadata = PlayerStore(directory)
@@ -387,6 +395,7 @@ def validate_world(directory: Path, *, _allow_incomplete: bool = False) -> dict[
             player = Player(store, metadata)
             player.records()
             return {
+                **store.version_info(),
                 "developer_diagnostics": True,
                 "committed_tick": store.session.snapshot.world.tick,
                 "revision": store.revision,
@@ -419,7 +428,8 @@ def migrate(
         if fault is not None:
             fault("after_reservation")
         history = destination / "history" / "schema2"
-        history.mkdir(mode=0o700, parents=True)
+        history.parent.mkdir(mode=0o700)
+        history.mkdir(mode=0o700)
         for relative, source_path in bundle.files.items():
             target = history / relative
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

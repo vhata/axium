@@ -241,7 +241,7 @@ stores it under a name and a version that you choose:
 ```
 
 ```json
-{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094", "version": "1"}
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "af838d8a2ca338098ce053f1a42507a298ded2e726a75e2382b907d38578d772", "version": "1"}
 ```
 
 - `--identity` is the controller's name on the server.
@@ -349,7 +349,7 @@ and deploy that:
 ```
 
 ```json
-{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "61b4a746e3c3773526d0a3eae5124a4d2b3efa0a9256fa2e6f80c4d967b5b6e0", "version": "2"}
+{"identity": "tutorial-factory", "memory_schema": "tutorial-factory-v1", "protocol_version": 5, "sha256": "87b1d603072182581abdf54d472df02b3bc4318f837a07b51574c2a2fed7aa9d", "version": "2"}
 {"action": "replace", "committed_tick": 73, "entity_id": 1, "memory_mode": "retain", "operation_id": "91eac5de998b4dbd946374ba1a34d27b", "revision": 75, "software": {"identity": "tutorial-factory", "version": "2"}}
 ```
 
@@ -490,8 +490,8 @@ than a tutorial.
 | --- | --- | --- |
 | `error: Failed to spawn` in Terminal A | You are not in `server/`, or `uv sync` did not finish | `cd "$AXIUM_TUTORIAL/server"` and run the `uv sync` command again |
 | `"error": "connection_failed"` | The server is not running, or `AXIUM_URL` has the wrong port | Check Terminal A; check `echo $AXIUM_URL` |
-| `"error": "unauthorized"` | `AXIUM_TOKEN_FILE` is not set in this terminal, or names another world's token | Run the two `export` lines again |
-| `"error": "invalid_configuration"` | `AXIUM_TOKEN_FILE` names a file that does not exist or cannot be read | Check the path in the `export` line |
+| `"error": "unauthorized"` | The server rejected the token | Check that the server address and token file belong to the same world |
+| `"error": "invalid_configuration"` | The token file may be unset, missing or unreadable | Check the path and run the two `export` lines in this terminal |
 | `"error": "world_unavailable"` | The server is still starting | Wait a second and repeat the command |
 | `"error": "invalid_artifact"` when publishing | The file is not valid Python | Run `.venv/bin/python -m py_compile yourfile.py` to see the syntax error |
 | `axium: error: unrecognized arguments: --url` | `--url` and `--token-file` go before the command name | `axium --url ... observe` |
@@ -502,33 +502,53 @@ about that.
 
 ## Start over
 
-To throw this world away and begin the tutorial again with a fresh one,
-keeping the installed server:
+Keep the installed server and move the old world and controller files
+aside. If the install itself was interrupted, use [Clean up](#clean-up)
+instead, then start from Terminal A.
 
-1. In Terminal A, press Ctrl-C to stop the server.
-2. Delete the world and your workspace. **This permanently deletes the
-   world and any edits you made in `civilization/`**, so copy out anything
-   you want to keep first:
+1.  Stop the server with Ctrl-C. Close any editors using the workspace.
+2.  In Terminal A, even in a fresh shell, run the block below. Check the
+    two printed paths before typing `move`. It uses the tutorial location
+    under your home directory and refuses symbolic links.
 
-   ```bash
-   rm -rf "$AXIUM_TUTORIAL/world" "$AXIUM_TUTORIAL/civilization"
-   ```
+    ```bash
+    export AXIUM_TUTORIAL="$HOME/axium-first-world"
+    (
+      set -eu
+      cd -P "$AXIUM_TUTORIAL"
+      test "$PWD" = "$AXIUM_TUTORIAL"
+      test -x server/.venv/bin/axium-server
+      test -f world/world.sqlite3
+      test ! -L world
+      test ! -L civilization
+      printf '%s\n' "$PWD/world" "$PWD/civilization"
+      printf 'Type move to set these aside: '
+      read -r answer
+      test "$answer" = move
+      saved=$(mktemp -d "$PWD/previous.XXXXXXXX")
+      echo "Keep this directory: $saved"
+      mv world "$saved/"
+      if [ -d civilization ]; then mv civilization "$saved/"; fi
+      echo "Ready to start over"
+    )
+    ```
 
-3. In Terminal A, run the `init` and `serve` commands again.
-4. In Terminal B, repeat everything from
-   [Terminal B: set up your workspace](#terminal-b-set-up-your-workspace),
-   starting with the `cp -R` line.
+3.  Only after `Ready to start over`, run `cd "$AXIUM_TUTORIAL/server"`
+    in Terminal A. Repeat the [world creation and server commands](#terminal-a-install-axium-and-start-a-world)
+    starting with `init`.
+4.  In a fresh Terminal B, repeat [workspace setup](#terminal-b-set-up-your-workspace)
+    starting with `export AXIUM_TUTORIAL`.
+
+The private `previous` directory holds your old files, including your
+token. A saved world needs its original path to run again.
 
 ## Clean up
 
-Everything this tutorial created is inside `$HOME/axium-first-world`. To
-remove all of it, stop the server and run:
-
-```bash
-rm -rf "$HOME/axium-first-world"
-```
-
-uv and the Python 3.12 it installed are separate and stay on your machine.
+Stop the server. In your file manager open your home directory and
+inspect `axium-first-world`. Check for controller edits and earlier
+worlds in `previous` directories before moving the tutorial directory
+to the trash. Emptying the trash permanently deletes those files.
+Keep anything you need elsewhere first. Python and uv stay installed.
 
 ## Where to go next
 

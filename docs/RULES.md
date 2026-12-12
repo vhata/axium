@@ -272,9 +272,10 @@ Constructing an `Entity` or a `RulesWorld` directly raises if the IDs or
 keys are duplicated or out of order, or if `next_entity_id` is not above
 every existing ID. The editing methods keep the ordering for you.
 
-Component definitions, capability names and payload types are Python
-contracts inside the server. They are not a wire format and are never
-sent to players.
+Component definitions and payload types are internal Python contracts.
+The adapter selects the [public capability names](CONTROLLERS.md#capabilities)
+and observation fields that a controller receives. Adding a capability
+to the registry alone does not expose it.
 
 ## Definitions
 
@@ -448,9 +449,11 @@ rules check that the actor exists and has the capability.
 Binding a controller to its own entity is done by `bind_actions` in the
 adapter, which stamps every action from a deployment with that
 deployment's entity ID. Which entities belong to the player is tracked
-by the server (`Player.owned` in `axium_server.player`: the home base
-and the units manufactured there) and is used to decide where the player
-may deploy. With one player per server there is nothing more to it.
+by the server. `Player.owned` in `axium_server.player` starts with the
+initial deployments (the base and starting worker) and includes units
+manufactured at home, even before they have a controller. `Player.targets`
+checks ownership, visibility, condition and distance to determine
+[where the player may deploy](PLAYER.md#where-you-can-deploy).
 Ownership among several players is not designed; see
 [What exists today](STATUS.md).
 

@@ -23,13 +23,15 @@ The server runs the file with its own Python 3.12 interpreter:
 `-I` is Python's isolated mode and `-S` skips site-packages. Together
 they mean:
 
-- Only the Python standard library can be imported. Third-party packages
-  are not available, and neither are other files of your own, so a
-  controller has to be a single file.
-- Each run starts in a fresh temporary directory. The server tries to
-  delete it when the process exits.
-- The environment contains only `PATH`, set to the system default.
-- Nothing carries over between ticks except [memory](#memory).
+- Python skips the usual installed packages and leaves the controller's
+  directory off the import path. Write a single file using the standard
+  library.
+- The controller cannot rely on `PYTHONPATH` to find modules.
+
+The server supplies only `PATH` in the environment and starts each run
+in a fresh temporary directory. It tries to delete that directory when
+the process exits. Files written elsewhere can persist. Use
+[memory](#memory) to carry state between runs.
 
 The server does not sandbox controllers. See
 [Trust and safety](CONCEPTS.md#trust-and-safety) before publishing code
@@ -147,7 +149,7 @@ All six top-level fields are always present.
 | `entity_id` | The ID of the entity this controller is deployed to. |
 | `observation` | What the entity knows right now. See [Observation](#observation). |
 | `capabilities` | What the entity's working hardware allows, as a sorted list of strings. See [Capabilities](#capabilities). |
-| `memory` | The value this controller returned on its previous successful run. See [Memory](#memory). |
+| `memory` | The deployment's [memory](#memory), updated after each successful run. |
 
 A request never contains the size of the world, a map, entities out of
 view, or anything about another entity's memory or controller.
@@ -167,7 +169,7 @@ Diagonal cells do not count.
 | Key | Contents | Present when | In the starter world |
 | --- | --- | --- | --- |
 | [`position`](#position) | The entity's own cell. | Always. | Yes: base and unit |
-| [`previous_outcomes`](#previous_outcomes) | Results of the actions this controller sent on the previous tick. | Always. Empty if there were none. | Yes: base and unit |
+| [`previous_outcomes`](#previous_outcomes) | Results of this entity's actions on the previous tick. | Always. Empty if there were none. | Yes: base and unit |
 | [`camera`](#camera) | Terrain and entities in view. | `grid.camera` is in `capabilities`. | Yes: base and unit |
 | [`battery`](#battery) | Own charge and capacity. | `resource.charge` is in `capabilities`. | Yes: unit |
 | [`cargo`](#cargo) | Matter carried and carrying capacity. | `resource.deliver` is in `capabilities`. | Yes: unit |
@@ -196,10 +198,14 @@ has no place in the world, which does not occur in the starter world.
 
 ### previous_outcomes
 
-One entry for each action in the response this controller sent on the
-previous tick, in the same order. This unit sent five actions in one
-response, chosen so that the list shows `applied` and each of the three
-rejection reasons:
+There is one entry per action the entity proposed on the previous tick,
+in the order sent. Replacing its controller between ticks preserves
+those results, even if you reset the memory. A new controller can see
+results for actions it never sent. Check which actions you recorded in
+memory before matching results to your own plans.
+
+This unit sent five actions in one response, chosen so that the list
+shows `applied` and each of the three rejection reasons.
 
 ```json
 "previous_outcomes": [
@@ -522,8 +528,8 @@ still saved.
 Memory is one JSON value per deployed controller. The server sends it in
 each request and replaces it with the `memory` from each valid response.
 
-- It starts as `null` unless a value is supplied when the controller is
-  deployed.
+- It starts as `null` unless you supply an initial value or
+  [retain the old memory](PLAYER.md#memory-reset-or-retain) on replacement.
 - The response's value replaces the old one whole. To keep something,
   send it back.
 - It is saved whenever the response is valid, even if every action in it
@@ -540,12 +546,14 @@ bytes. A response that is too large fails, and the old memory is kept.
 
 **Warning.** A memory value can fit in a response and still be too large
 for the next request, because the request also carries the observation.
-When that happens the server cannot start the controller: it fails on
-every tick, the entity stops acting, and since it never runs it can never
-shrink its memory. The only way out is to deploy to the entity again with
-its memory reset, which is possible only while the entity is within one
-step of the home base. Keep memory far below the limit. Cap any list
-that grows over time, such as visited cells or received messages.
+The server skips the controller for that tick and keeps the old memory.
+A smaller observation on the next tick can make the request fit again.
+For example, the skipped controller has no action outcomes to report.
+
+If the request stays too large, the controller cannot run to shrink its
+memory. You can [deploy again](PLAYER.md#where-you-can-deploy) with a
+reset only while the entity is in reach of the home base. Keep memory
+far below the limit. Cap lists such as visited cells or received messages.
 
 ## Diagnostics
 

@@ -13,7 +13,7 @@ from typing import cast
 
 import pytest
 
-from axium_protocol import Observation, ProtocolError, decode_json
+from axium_protocol import Observation, ProtocolError, decode_json, encode_request
 from axium_runtime import Deployment, ExecutionLimits, Software, execute
 
 OBSERVATION: Observation = {"position": {"x": 2, "y": 3}, "previous_outcomes": []}
@@ -217,6 +217,52 @@ def test_request_limit_fails_without_launching() -> None:
     result = execute(deployment, 0, OBSERVATION, (), ExecutionLimits(max_request_bytes=1))
     assert not result.succeeded and result.replacement is deployment
     assert result.diagnostics[0].code == "request_limit"
+
+
+@pytest.mark.parametrize("excess_bytes", [0, 1])
+def test_memory_that_fits_in_a_response_can_block_later_requests(excess_bytes: int) -> None:
+    limits = ExecutionLimits()
+    capabilities = ("grid.move",)
+    # Size the ASCII memory so the request without outcomes just fits or is one byte over.
+    envelope = encode_request(
+        {
+            "protocol_version": 5,
+            "tick": 2,
+            "entity_id": 1,
+            "observation": OBSERVATION,
+            "capabilities": list(capabilities),
+            "memory": "",
+        }
+    )
+    size = limits.max_request_bytes - len(envelope) + excess_bytes
+    controller = software(
+        "import json, sys\n"
+        "request = json.load(sys.stdin)\n"
+        f"memory = 'x' * {size} if request['memory'] is None else None\n"
+        "move = {'action': 'move', 'arguments': {'dx': 1, 'dy': 0}}\n"
+        "print(json.dumps({'protocol_version': 5, 'actions': [move], 'memory': memory}))"
+    )
+    first = execute(Deployment(1, controller), 0, OBSERVATION, capabilities, limits)
+    assert first.succeeded and first.replacement.memory_json == json.dumps("x" * size)
+    blocked: Observation = {
+        **OBSERVATION,
+        "previous_outcomes": [
+            {"index": 0, "action": "move", "status": "rejected", "reason": "blocked"}
+        ],
+    }
+    skipped = execute(first.replacement, 1, blocked, capabilities, limits)
+    assert not skipped.succeeded and not skipped.actions
+    assert skipped.diagnostics[0].code == "request_limit"
+    assert skipped.replacement is first.replacement
+
+    # With no actions submitted, the previous outcome falls out of the next observation.
+    retry = execute(skipped.replacement, 2, OBSERVATION, capabilities, limits)
+    if excess_bytes:
+        assert not retry.succeeded and not retry.actions
+        assert retry.diagnostics[0].code == "request_limit"
+        assert retry.replacement is first.replacement
+    else:
+        assert retry.succeeded and retry.replacement.memory_json == "null"
 
 
 def test_success_retains_bounded_stderr_without_treating_it_as_protocol() -> None:

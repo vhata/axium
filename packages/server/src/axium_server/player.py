@@ -1,13 +1,14 @@
 """Home-base player policy, executed exclusively by the production owner."""
 
-import json
 from collections.abc import Iterable
 from typing import cast
+
+from pydantic import ValidationError
 
 from axium_engine import TickEvent
 from axium_persistence import OperationConflict, Store
 from axium_persistence.codec import canonical
-from axium_protocol import JsonValue, decode_response, encode_json
+from axium_protocol import JsonValue, encode_json
 from axium_rules.combat import STRUCTURE, WRECKAGE
 from axium_rules.controller import controller_capabilities, observe
 from axium_rules.spatial import POSITION
@@ -21,6 +22,7 @@ from axium_server.player_models import (
     DeploymentReceipt,
     DeploymentRequest,
     HomeObservation,
+    Label,
     PositionValue,
     PublishRequest,
     SoftwareList,
@@ -30,6 +32,23 @@ from axium_server.player_models import (
     WireModel,
 )
 from axium_server.player_store import PlayerStore
+
+
+class _BacklogLookup(WireModel):
+    entry_id: Label
+
+
+class _BacklogWrite(_BacklogLookup):
+    entry: BacklogRequest
+
+
+def _parse_request[T: WireModel](model: type[T], payload: str) -> T:
+    # Restrict the catch to incoming commands. Bad persisted receipts and
+    # invalid output models still signal a real world failure.
+    try:
+        return model.model_validate_json(payload)
+    except ValidationError as error:
+        raise OperationError("invalid_request", 422) from error
 
 
 class Player:
@@ -144,13 +163,7 @@ class Player:
         # Canonicalize the whole intent, including supplied initial memory.
         # The immutable catalog fixes content/schema for each identity/version.
         try:
-            response = decode_response(
-                json.dumps(
-                    {"protocol_version": 5, "actions": [], "memory": request.memory},
-                    allow_nan=False,
-                )
-            )
-            initial_memory = encode_json(response["memory"])
+            initial_memory = encode_json(request.memory)
             intent = request.model_dump(exclude={"memory"})
             # Retain exact normalized memory as JSON text, as Deployment does.
             # Wrapping it in journal metadata must not consume its depth budget.
@@ -219,24 +232,24 @@ class Player:
         if command == "catalog":
             return SoftwareList(software=self.metadata.catalog())
         if command == "publish":
-            return self.metadata.publish(PublishRequest.model_validate_json(payload))
+            return self.metadata.publish(_parse_request(PublishRequest, payload))
         if command == "deployments":
             return self.records()
         if command == "deploy":
-            return self.deploy(DeploymentRequest.model_validate_json(payload))
+            return self.deploy(_parse_request(DeploymentRequest, payload))
         if command == "backlog":
             return BacklogList(entries=self.metadata.backlog())
-        value = json.loads(payload)
         if command == "backlog_get":
-            entries = self.metadata.backlog(value["entry_id"])
+            entries = self.metadata.backlog(_parse_request(_BacklogLookup, payload).entry_id)
             if not entries:
                 raise OperationError("backlog_not_found", 404)
             return entries[0]
         if command == "backlog_put":
+            write = _parse_request(_BacklogWrite, payload)
             entry: BacklogEntry = self.metadata.put_backlog(
-                value["entry_id"],
-                BacklogRequest.model_validate(value["entry"]),
+                write.entry_id,
+                write.entry,
                 self.store.session.snapshot.world.tick,
             )
             return entry
-        raise OperationError("unknown_command", 422)
+        raise OperationError("invalid_request", 422)

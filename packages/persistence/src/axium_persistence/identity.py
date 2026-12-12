@@ -66,6 +66,24 @@ def implementation_identity() -> JSON:
     }
 
 
+def changed_components(saved: JSON, current: JSON) -> str:
+    """Describe a failed exact comparison without printing unverified file names."""
+    if not isinstance(saved, dict) or not isinstance(current, dict):
+        return "invalid identity"
+    before, after = saved.get("sources"), current.get("sources")
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "invalid source manifest"
+    changed = set()
+    if any(saved.get(key) != current[key] for key in ("python", "implementation")):
+        changed.add("Python")
+    packages = {path.partition("/")[0] for path in after}
+    for path in before.keys() | after.keys():
+        if path not in before or path not in after or before[path] != after[path]:
+            package = path.partition("/")[0]
+            changed.add(package if package in packages else "unknown package")
+    return ", ".join(sorted(changed)) or "invalid identity"
+
+
 def software_key(software: Software) -> str:
     return digest(encode_software(software))
 

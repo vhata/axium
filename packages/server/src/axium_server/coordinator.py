@@ -20,7 +20,7 @@ from axium_server.models import Command, OperationError, State, Status
 from axium_server.ownership import InvalidWorldPath, WorldInUse, WorldLease
 from axium_server.player import Player
 from axium_server.player_models import WireModel
-from axium_server.player_store import PlayerStore
+from axium_server.player_store import PlayerStore, verify_deployment_paths
 from axium_server.settings import SettingsError, SettingsStore, validate_interval
 
 _LOG = logging.getLogger(__name__)
@@ -131,6 +131,7 @@ class Coordinator:
         if thread is not None:
             thread.join()
         self._publish(state="stopped")
+        _LOG.info("World stopped")
 
     def _publish(self, **changes: Unpack[_Changes]) -> None:
         with self._condition:
@@ -148,8 +149,9 @@ class Coordinator:
                 future.set_exception(OperationError("world_unavailable", 503))
 
     def _run(self) -> None:
+        _LOG.info("Opening world")
         try:
-            with WorldLease(self._data_dir):
+            with WorldLease.existing(self._data_dir):
                 try:
                     try:
                         self._open()
@@ -160,8 +162,9 @@ class Coordinator:
                     self._close()
         except BaseException as error:
             # In particular, never touch settings after losing ownership.
-            _LOG.exception("World ownership or initialization failed")
-            self._publish(state="failed", error_code=_error_code(error), recovery_required=True)
+            code = _error_code(error)
+            _LOG.exception("World initialization failed error_code=%s", code)
+            self._publish(state="failed", error_code=code, recovery_required=True)
         finally:
             self._close()
             with self._condition:
@@ -173,6 +176,7 @@ class Coordinator:
         self._store = Store.open(self._database, make_registry())
         from axium_server.upgrade import verify_retained_upgrade
 
+        verify_deployment_paths(self._data_dir, self._store.session)
         verify_retained_upgrade(self._data_dir, self._store)
         self._publish(committed_tick=self._store.session.snapshot.world.tick)
         self._settings = SettingsStore(self._database)
@@ -186,6 +190,9 @@ class Coordinator:
             self._settings.save(value)
         self._deadline = None if value.paused else self._clock() + value.interval
         self._publish(state="paused" if value.paused else "running", tick_interval=value.interval)
+        status = self.status()
+        if status.ready:
+            _LOG.info("World ready state=%s tick=%s", status.state, status.committed_tick)
 
     def _loop(self) -> None:
         while True:
@@ -263,12 +270,14 @@ class Coordinator:
                 self._settings.save(replace(settings, paused=True))
                 self._deadline = None
                 self._publish(state="paused")
+                _LOG.info("World paused tick=%s", self.status().committed_tick)
         elif command == "resume":
             self._store.verify_software()
             if settings.paused:
                 self._settings.save(replace(settings, paused=False))
                 self._deadline = self._clock() + settings.interval
                 self._publish(state="running")
+                _LOG.info("World resumed tick=%s", self.status().committed_tick)
         elif command == "step":
             if not settings.paused:
                 raise OperationError("world_not_paused")
@@ -282,14 +291,14 @@ class Coordinator:
                     raise ValueError("missing interval")
                 validated = validate_interval(interval)
             except ValueError as error:
-                raise OperationError("invalid_interval", 422) from error
+                raise OperationError("invalid_request", 422) from error
             if validated != settings.interval:
                 self._settings.save(replace(settings, interval=validated))
                 if not settings.paused:
                     self._deadline = self._clock() + validated
                 self._publish(tick_interval=validated)
         else:
-            raise OperationError("unknown_command", 422)
+            raise OperationError("invalid_request", 422)
         return self.status()
 
     def _tick(self) -> bool:
@@ -316,11 +325,16 @@ class Coordinator:
         return True
 
     def _fail(self, error: BaseException) -> None:
-        _LOG.error("World operation failed", exc_info=(type(error), error, error.__traceback__))
+        code = _error_code(error)
+        _LOG.error(
+            "World operation failed error_code=%s",
+            code,
+            exc_info=(type(error), error, error.__traceback__),
+        )
         self._deadline = None
         self._publish(
             state="failed",
-            error_code=_error_code(error),
+            error_code=code,
             recovery_required=True,
             committed_tick=None,
             tick_in_progress=False,

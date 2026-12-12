@@ -3,9 +3,9 @@
 This page is the reference for everything a player can ask a server to do:
 what each command reads or changes, the rules the server applies, the HTTP
 routes underneath and every error you can get back. It assumes you have
-done [Your first controller](GETTING_STARTED.md), which also holds the one
-install procedure. The words used here are defined in
-[How Axium works](CONCEPTS.md).
+done [Your first controller](GETTING_STARTED.md) or
+[connected to a world an operator installed](SERVER.md#connect-a-player).
+The words used here are defined in [How Axium works](CONCEPTS.md).
 
 The examples run the client as `.venv/bin/axium` from the player directory
 the tutorial created (`$AXIUM_TUTORIAL/civilization`). The client prints
@@ -43,8 +43,9 @@ export AXIUM_TOKEN_FILE="$AXIUM_TUTORIAL/world/management.token"
 
 A token file, from the option or the variable, is used in preference to
 `AXIUM_TOKEN`. If the file cannot be read the client stops with
-`invalid_configuration` and does not try the other source. With no token at
-all, or the wrong one, the server answers `unauthorized`.
+`invalid_configuration` and does not try the other source. With no token
+configured, the client reports `invalid_configuration` before sending a
+protected request. With the wrong token, the server answers `unauthorized`.
 
 Every route needs the token except three that reveal nothing about the
 game: `/livez`, `/readyz` and `/openapi.json` (see [HTTP API](#http-api)).
@@ -169,7 +170,7 @@ From the directory holding `factory.py`:
 ```json
 {"identity": "my-factory", "memory_schema": "my-factory-v1",
  "protocol_version": 5,
- "sha256": "5cd83c5a1a65e7bad3fc0bffcd7285e2766c5d51b095cd186db7a5628ddf2094",
+ "sha256": "af838d8a2ca338098ce053f1a42507a298ded2e726a75e2382b907d38578d772",
  "version": "1"}
 ```
 
@@ -272,8 +273,9 @@ it.
   schema label is your statement that the new version can read what the
   old one wrote.
 
-`retain` with `install` is rejected with `invalid_request`, because there
-is no memory to keep. The retained memory is never sent back to you.
+The CLI accepts only `reset` for `install` because there is no memory to
+keep. Sending `retain` with `install` directly over HTTP gives
+`invalid_request`. The retained memory is never sent back to you.
 
 ### Receipts and retries
 
@@ -305,19 +307,24 @@ and tick 0. The list is a record of what you asked for. It does not tell
 you whether a unit still exists or what it runs now; only `targets` shows
 that, and only for entities in reach.
 
-The other commands do not take an operation ID. After a timeout:
+The client sends each request once. If you lose the response, the server
+can still carry out the command. The other commands have no operation ID,
+so how you handle a timeout depends on the command.
 
-- `software publish`: run it again. Identical bytes return the same entry.
-- `backlog create` and `update`: run it again with the same entry ID. The
-  error output of a failed `create` includes the ID it used.
-- `ops pause`, `resume` and `interval`: run it again. Repeating them
-  changes nothing.
-- `ops step`: check `ops status` first. Each `step` is a new tick, so
-  repeating one that did arrive advances the world twice.
-
-The client sends each request once and never retries by itself. A command
-the server has accepted is carried out even if the client disconnects
-before the answer arrives.
+- **`ops step`** asks for a new tick every time. Treat the result as
+  unknown. Even if `ops status` shows the same tick and
+  `tick_in_progress` is false, your step could still be waiting in line.
+  Send another step only if you are willing to advance twice.
+- **`ops pause`, `resume` and `interval`** can be repeated if you still
+  want that clock setting.
+- **`software publish`** returns the same entry when you repeat the
+  command with the same file bytes and labels.
+- **`backlog create`** can be repeated with the same `--entry-id` and
+  content. If you omit the ID, the client prints a random one on
+  standard error before sending the request. Use that ID on the retry.
+- **`backlog update` and `close`** can overwrite
+  [someone else's edits](#backlog-notes). Check `backlog show ENTRY`
+  before trying again.
 
 ## Controlling the clock
 
@@ -390,28 +397,28 @@ and you can keep notes in your own repository instead.
 | `references` | Up to 32 strings of up to 200 characters each. They are free text; the server does not check that they refer to anything. |
 | `created_tick`, `updated_tick` | Set by the server from the world's tick. Writing a note does not advance the clock. |
 
-A note is always written whole. `backlog create` with an existing
-`--entry-id` overwrites that note, and `backlog update` sets every field
-you leave out back to its default, which reopens a closed note. `backlog
-close` reads the note and writes it back as closed. If two people edit the
-same note, the later write wins. The
-[CLI and Python SDK](../packages/client/README.md#backlog) page lists the
-commands.
+`backlog create` accepts an identical note at the same ID, and refuses
+a different one. `backlog update` changes the fields you specify on an
+existing note. The [CLI and Python SDK](../packages/client/README.md#backlog)
+page shows how to choose an ID, retry a create and clear a field.
+
+The CLI reads the note before writing. The HTTP `PUT` and the SDK's
+`put_backlog` always write a whole note, and the last write wins.
+Even `backlog close` writes the whole copy back as closed. If someone
+changes the title between the read and the write, closing the note
+restores the old title. Coordinate edits to shared notes.
 
 ## HTTP API
 
-The client is a thin layer over an HTTP API, and anything that can send
-JSON over HTTP can play. Send the token in an `Authorization: Bearer`
-header:
+The client sends JSON over HTTP. For example, `ops status` sends
+`GET /status` and prints the [clock status](#controlling-the-clock).
+It reads the token from the file you [configured](#connecting) and
+connects directly, ignoring proxy settings.
 
-```bash
-curl -s -H "Authorization: Bearer $(cat "$AXIUM_TOKEN_FILE")" \
-  "$AXIUM_URL/status"
-```
-
-```json
-{"state":"paused","committed_tick":7,"tick_interval":5.0,"tick_in_progress":false,"error_code":null,"recovery_required":false,"ready":true}
-```
+If you write your own client, send the token in the `Authorization`
+header as `Bearer`, a space and the token. Keep the token out of command
+arguments, which other processes can read. Connect directly to the
+intended server and refuse redirects so the token stays private.
 
 Request bodies are JSON objects. A `POST` with nothing to say still needs
 an empty object, `{}`. Unknown fields, repeated keys and values of the
@@ -485,8 +492,10 @@ code says what went wrong.
 | Code | HTTP | When it happens | What to do |
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | The token is missing or is not this server's token. | Point `AXIUM_TOKEN_FILE` at this world's `management.token`. |
+| `not_found` | 404 | The server has no route for that path. | Check the URL against the HTTP API. |
+| `method_not_allowed` | 405 | The route does not support that method. | Check the `Allow` response header. |
 | `software_not_found` | 404 | A deployment names an identity and version that were never published. | Check `software list`, then publish or fix the labels. |
-| `backlog_not_found` | 404 | `backlog show` or `close` names a note that does not exist. | Check `backlog list`. |
+| `backlog_not_found` | 404 | `backlog show`, `update` or `close` names a note that does not exist. | Check `backlog list`. |
 | `software_version_conflict` | 409 | You published an existing identity and version with different bytes or a different memory schema. | Publish under a new version. |
 | `deployment_target_unavailable` | 409 | The entity is not [in reach](#where-you-can-deploy): not yours, not seen, too far, destroyed or nonexistent. | Run `targets`. Wait for the unit to come home. |
 | `deployment_exists` | 409 | `install` on an entity that already has a controller. | Use `replace`. |
@@ -504,22 +513,21 @@ code says what went wrong.
 | `command_queue_full` | 503 | 128 commands are already waiting. | Wait and try again. |
 | `management_unavailable` | 503 | The server could not read its own token file when it started. | The operator has to fix `management.token` and restart. |
 
-A request for a path the server does not have gets a plain 404 or 405
-without one of these codes.
-
 The client adds a few codes of its own. Only `http_error` carries an
 HTTP status. The others have `"status": null`.
 
 | Code | Exit code | When it happens |
 | --- | --- | --- |
-| `invalid_configuration` | 2 | The URL, token, token file or timeout is unusable. |
+| `invalid_configuration` | 2 | The URL, token, token file or timeout is unusable, or no token is configured. |
+| `backlog_entry_conflict` | 2 | A note with different content already uses that ID. Read it before deciding whether to update it. |
 | `invalid_request` | 2 | The client refused to send the request, for example `--memory-file` with `--memory-mode retain`. |
 | `invalid_input` | 2 | A local file could not be read, or a memory file is not valid JSON. |
 | `connection_failed` | 3 | The connection failed, timed out or ended before the whole response arrived, even if the server sent an error status. The server may still have acted. See [Receipts and retries](#receipts-and-retries). |
 | `invalid_response` | 3 | The server reported success but the client could not use the response as a JSON object. |
 | `http_error` | 4 | The server answered with an error but no recognizable code. |
 
-Every complete HTTP error response gives exit code 4.
+A server error reported by the CLI gives exit code 4. A create uses
+`backlog_not_found` during its initial check to proceed with a new note.
 
 ## Python SDK
 
@@ -544,7 +552,9 @@ failure above.
 | `deploy(action, entity_id, identity=..., version=..., memory_mode=..., memory=None, operation_id=None)` | `deployments install`, `replace` and `remove`. `memory` is a JSON value, not a file. |
 | `backlog()` | `backlog list` |
 | `backlog_entry(entry_id)` | `backlog show` |
-| `put_backlog(title=..., description="", status="open", references=(), entry_id=None)` | `backlog create` and `update` |
+| `create_backlog(entry_id, title=..., description="", status="open", references=())` | `backlog create --entry-id ENTRY` |
+| `update_backlog(entry_id, title=None, description=None, status=None, references=None)` | `backlog update ENTRY`. Supply at least one field. `None` keeps the fetched value. |
+| `put_backlog(title=..., description="", status="open", references=(), entry_id=None)` | Direct HTTP `PUT`. Creates or replaces a whole note without checking for existing content. |
 | `close_backlog(entry_id)` | `backlog close` |
 
 `ClientError` has `code`, `message`, `status` (the HTTP status, or `None`),
