@@ -165,23 +165,28 @@ def test_stale_owner_fails_before_invoking_controllers(
 
 
 @pytest.mark.parametrize(
-    "sql",
+    ("sql", "error"),
     [
-        "DELETE FROM checkpoints WHERE tick=0",
-        "DELETE FROM checkpoints WHERE tick=2",
-        "DELETE FROM journal WHERE tick=1",
-        "DELETE FROM journal WHERE tick=2",
-        "UPDATE journal SET tick=9 WHERE tick=2",
-        "UPDATE metadata SET head_tick=1",
-        "UPDATE metadata SET head_hash='wrong'",
-        "UPDATE checkpoints SET hash='wrong' WHERE tick=2",
-        "UPDATE journal SET hash='wrong' WHERE tick=2",
-        "UPDATE journal SET payload='{' WHERE tick=2",
-        "INSERT INTO checkpoints SELECT 99,tick,payload,hash FROM checkpoints WHERE tick=0",
-        "PRAGMA user_version=99",
+        ("DELETE FROM checkpoints WHERE tick=0", "missing initial checkpoint"),
+        ("DELETE FROM checkpoints WHERE tick=2", "missing committed checkpoint"),
+        ("DELETE FROM journal WHERE tick=1", "journal revisions are not contiguous"),
+        ("DELETE FROM journal WHERE tick=2", "retained journal is incomplete"),
+        ("UPDATE journal SET tick=9 WHERE tick=2", "journal hash chain mismatch"),
+        ("UPDATE metadata SET head_tick=1", "retained journal is incomplete"),
+        ("UPDATE metadata SET head_hash='wrong'", "retained journal is incomplete"),
+        ("UPDATE checkpoints SET hash='wrong' WHERE tick=2", "checkpoint differs"),
+        ("UPDATE journal SET hash='wrong' WHERE tick=2", "journal hash chain mismatch"),
+        ("UPDATE journal SET payload='{' WHERE tick=2", "invalid or noncanonical durable JSON"),
+        (
+            "INSERT INTO checkpoints SELECT 99,tick,payload,hash FROM checkpoints WHERE tick=0",
+            "retained journal is incomplete",
+        ),
+        ("PRAGMA user_version=99", "unsupported SQLite schema version"),
     ],
 )
-def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: str) -> None:
+def test_corrupt_or_missing_retained_records_fail_recovery(
+    tmp_path: Path, sql: str, error: str
+) -> None:
     session, registry = make_session(tmp_path)
     path = tmp_path / "session.sqlite"
     with Store.create(path, session, registry, checkpoint_interval=2) as store:
@@ -189,22 +194,22 @@ def test_corrupt_or_missing_retained_records_fail_recovery(tmp_path: Path, sql: 
         store.advance()
     with sqlite3.connect(path) as database:
         database.execute(sql)
-    with pytest.raises(PersistenceError):
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "error"),
     [
-        ("checkpoint_interval", 6),
-        ("version", True),
-        ("schema_version", 99),
-        ("protocol_version", 99),
-        ("implementation", {}),
+        ("checkpoint_interval", 6, "initial checkpoint hash mismatch"),
+        ("version", True, "expected integer"),
+        ("schema_version", 99, "unsupported schema, protocol or ruleset version"),
+        ("protocol_version", 99, "unsupported schema, protocol or ruleset version"),
+        ("implementation", {}, "implementation identity changed"),
     ],
 )
 def test_metadata_changes_are_not_silently_accepted(
-    tmp_path: Path, field: str, value: JSON
+    tmp_path: Path, field: str, value: JSON, error: str
 ) -> None:
     session, registry = make_session(tmp_path)
     path = tmp_path / "session.sqlite"
@@ -217,7 +222,7 @@ def test_metadata_changes_are_not_silently_accepted(
         )
         config[field] = value
         database.execute("UPDATE metadata SET config=?", (canonical(config),))
-    with pytest.raises(PersistenceError):
+    with pytest.raises(PersistenceError, match=error):
         Store.open(path, registry)
 
 

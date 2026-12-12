@@ -209,7 +209,7 @@ def test_illustrative_payloads_and_none_argument_remain_explicit() -> None:
 def test_malformed_snapshot_fields_are_rejected(path: tuple[str | int, ...], value: JSON) -> None:
     data = encode_snapshot(snapshot())
     set_path(data, path, value)
-    with pytest.raises((PersistenceError, ValueError)):
+    with pytest.raises(PersistenceError):
         decode_snapshot(data, make_registry())
 
 
