@@ -158,8 +158,13 @@ content, navigation or styling, open the preview and:
 - Narrow the window to phone width. Text should stay readable, and wide
   tables or diagrams should scroll on their own.
 - Search for a term the page uses and follow a result.
-- Move through the page with the keyboard alone, including the skip link,
-  search and the mobile menu.
+- At 375 pixels wide, open [How Axium works](CONCEPTS.md) and press Tab
+  from the skip link through the header to the article. Focus should
+  stay visible and skip links in closed panels. Open the mobile menu
+  with Enter, expand Play with Space and Tab to the first tutorial.
+  Escape should return focus to the menu button. Repeat with search and
+  the page contents button, then check that the sidebars are reachable
+  at desktop width.
 - Follow one link that leads to a source file on GitHub.
 
 The `Documentation` workflow runs `bash scripts/docs-check.sh` on every
