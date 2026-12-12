@@ -346,3 +346,47 @@ round. At tick 20 the unit was back in range, and the base's report was
 
 The [radio expedition experiment record](records/experiments/RADIO_EXPEDITION.md)
 has the full set-up, every measurement and the checks behind them.
+
+## Retry a report without counting it twice
+
+Suppose a unit reports each departure so its base can count trips. If the
+base counts a trip and its reply goes missing, sending the same report
+again could inflate the count. Give each trip an ID and keep that ID
+across retries.
+
+The [report controller](../examples/controllers/reliable_report.py)
+handles one trip. Each end starts with its peer's entity ID and the trip
+ID `trip-1` in its own memory. The unit sends
+`{"kind":"departure","id":"trip-1"}`. The base remembers the ID when
+it increments its count. It replies with an acknowledgement (ACK),
+`{"kind":"ack","id":"trip-1"}`, even when it has already counted that
+trip. Both ends check the sender and the message before acting.
+
+The unit allows four ticks for a reply, two each way. It checks for an
+ACK before retrying, even on the last tick of the wait. This controller
+stops after three sends to limit radio use. If the last wait ends in
+silence, the unit records `unconfirmed`. The base may still have counted
+the trip. For more trips, use a fresh ID each time and remember every
+ID that could still be retried.
+
+From the root of a [development checkout](DEVELOPMENT.md), run the
+example to see what happens when the unit's controller crashes on the
+tick its ACK arrives.
+
+```bash
+uv run --no-sync python -m examples.reliable_radio
+```
+
+The developer trace shows the base as actor 1 and the unit as actor 2.
+Only the developer can see whether the game queued a message.
+The unit retries while out of range, so you see `queued=False`
+even though the unit moves closer on that tick. The second retry reaches
+the base. The final line shows that the unit received an ACK and the
+base counted one departure.
+
+```text
+sends=3 status=confirmed departures=1
+```
+
+The [radio experiment record](records/experiments/RADIO_EXPEDITION.md#departure-reports)
+also covers a run where the last reply never comes.

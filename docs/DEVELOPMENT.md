@@ -356,9 +356,14 @@ directories. The examples that run controllers need macOS or Linux.
 | `uv run --no-sync python -m examples.persistence_grid` | A world saved, killed around a commit and recovered across separate processes. | [Persistence internals](PERSISTENCE.md#restart-demonstration) |
 | `uv run --no-sync python -m examples.server_lifecycle` | Real server processes started, paused, stepped, restarted and made to fail. Runs for over a minute and prints one JSON object. | [Server validation record](records/SERVER_VALIDATION.md#local-lifecycle-demonstration) |
 
-The seven examples run with `-m` each have a test beside them
-(`examples/test_*.py`), so `bash scripts/check.sh` runs those.
+The examples run with `-m` each have a test beside them
+(`examples/test_*.py`), so `bash scripts/check.sh` runs those tests.
 `clock.py`, `entities.py` and `grid.py` have no test in `examples/`.
+
+For a shorter radio example, [retry a departure report](COMMUNICATIONS.md#retry-a-report-without-counting-it-twice).
+The two controllers handle a lost acknowledgement using their own
+memory. The [experiment record](records/experiments/RADIO_EXPEDITION.md#departure-reports)
+includes the command to run its tests.
 
 To try the player's side from a checkout, follow
 [Your first controller](GETTING_STARTED.md). It copies
