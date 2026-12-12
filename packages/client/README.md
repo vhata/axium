@@ -14,7 +14,10 @@ Axium before, start with
 
 ## Install
 
-There is one install procedure, in the tutorial.
+If an operator has already installed the world, follow
+[Connect a player](../../docs/SERVER.md#connect-a-player).
+
+For your own tutorial world,
 [Terminal A](../../docs/GETTING_STARTED.md#terminal-a-install-axium-and-start-a-world)
 builds the client's wheel from an Axium checkout, and
 [Terminal B](../../docs/GETTING_STARTED.md#terminal-b-set-up-your-workspace)

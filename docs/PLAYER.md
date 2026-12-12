@@ -3,9 +3,9 @@
 This page is the reference for everything a player can ask a server to do:
 what each command reads or changes, the rules the server applies, the HTTP
 routes underneath and every error you can get back. It assumes you have
-done [Your first controller](GETTING_STARTED.md), which also holds the one
-install procedure. The words used here are defined in
-[How Axium works](CONCEPTS.md).
+done [Your first controller](GETTING_STARTED.md) or
+[connected to a world an operator installed](SERVER.md#connect-a-player).
+The words used here are defined in [How Axium works](CONCEPTS.md).
 
 The examples run the client as `.venv/bin/axium` from the player directory
 the tutorial created (`$AXIUM_TUTORIAL/civilization`). The client prints
