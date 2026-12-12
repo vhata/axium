@@ -510,6 +510,8 @@ Ctrl-C. From `$AXIUM_HOME/server`, make a fresh private backup:
 (
   set -eu
   umask 077
+  test ! -L ../world
+  test -f ../world/world.sqlite3
   mkdir -p "../backups"
   backup=$(mktemp -d "$PWD/../backups/world.XXXXXXXX")
   cp -a ../world "$backup/world"
@@ -519,6 +521,8 @@ Ctrl-C. From `$AXIUM_HOME/server`, make a fresh private backup:
 ```
 
 Use only a directory printed after success. Each run chooses a new name.
+If `world` is a symbolic link, stop and back up the actual directory
+at its original path. Copying just the link leaves you without a backup.
 
 Copy the directory as a whole. The database alone is not enough, because
 the world also needs the controller files in `artifacts/`. Three things to
@@ -546,6 +550,7 @@ before moving any existing world aside. This changes which world starts.
 backup=/full/path/to/backups/world.XXXXXXXX
 (
   set -eu
+  test ! -L "$backup/world"
   test -f "$backup/world/world.sqlite3"
   saved=$(mktemp -d "$PWD/../restore.XXXXXXXX")
   echo "Restore directory: $saved"

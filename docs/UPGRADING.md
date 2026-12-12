@@ -206,7 +206,9 @@ alive it holds the world, and the export will refuse to run.
 This copies the whole stopped data directory. Run it from any directory:
 
 ```bash
-if [ -e "$AXIUM_BACKUP" ]; then
+if [ -L "$AXIUM_SOURCE_WORLD" ] || [ ! -f "$AXIUM_SOURCE_WORLD/world.sqlite3" ]; then
+  echo "stop and choose the original world directory"
+elif [ -e "$AXIUM_BACKUP" ] || [ -L "$AXIUM_BACKUP" ]; then
   echo "backup path already exists; choose another"
 else
   cp -a "$AXIUM_SOURCE_WORLD" "$AXIUM_BACKUP" && echo "backup complete"
@@ -459,14 +461,22 @@ To restore later, load the image with
 volume archive into a new, empty volume:
 
 ```bash
-docker volume create axium-restored
-docker run --rm -i --network none \
-  --mount type=volume,src=axium-restored,dst=/data \
-  --entrypoint tar "$AXIUM_SOURCE_IMAGE" -C /data -xf - \
-  < "$AXIUM_BACKUP/source-volume.tar"
+(
+  set -eu
+  docker image inspect "$AXIUM_SOURCE_IMAGE" > /dev/null
+  volume=$(docker volume create)
+  echo "Restoring to $volume"
+  docker run --rm -i --network none \
+    --mount "type=volume,src=$volume,dst=/data" \
+    --entrypoint tar "$AXIUM_SOURCE_IMAGE" -C /data -xf - \
+    < "$AXIUM_BACKUP/source-volume.tar"
+  echo "Restored to $volume"
+)
 ```
 
-A restored volume must be mounted at `/data`, as the original was.
+Use the new volume only after `Restored to` appears. Mount it at `/data`,
+as the original was. Keep the original and verify the restored world
+with its original image and the saved tick before switching to it.
 
 ### 5. Export the old world
 
