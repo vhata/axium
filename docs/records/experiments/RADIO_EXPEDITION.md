@@ -214,6 +214,10 @@ here measures many units sharing one base's attention.
 
 ## Departure reports
 
+The December 10 reproduction covers only the two policies above. The
+departure report results below come from separate runs on December 11,
+2026 with Python 3.12.12 on macOS.
+
 The [retry example](../../COMMUNICATIONS.md#retry-a-report-without-counting-it-twice)
 reuses the `communication-expedition-v1` map, seed 11 and `radio-v1`
 rules above. Both actors run `reliable-report` version 1 under
