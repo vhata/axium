@@ -53,6 +53,7 @@ Run them from the repository root after setup:
 | `uv run --no-sync python -m examples.exploration_grid` | Exploring with and without a camera |
 | `uv run --no-sync python -m examples.resource_grid` | Gathering, energy and manufacturing |
 | `uv run --no-sync python -m examples.communication_grid` | Radio and losing contact |
+| `uv run --no-sync python -m examples.reliable_radio` | Retrying a radio report and counting it once |
 | `uv run --no-sync python -m examples.combat_grid` | Damage, recovery and repair |
 | `uv run --no-sync python -m examples.persistence_grid` | Saving a world and restarting it |
 

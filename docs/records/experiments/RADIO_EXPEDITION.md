@@ -211,3 +211,33 @@ can still fail. The 6-tick thresholds suit a base talking to one unit
 every tick. A base taking turns among several units would reach each
 one less often, and the thresholds would have to grow to match. Nothing
 here measures many units sharing one base's attention.
+
+## Departure reports
+
+The [retry example](../../COMMUNICATIONS.md#retry-a-report-without-counting-it-twice)
+reuses the `communication-expedition-v1` map, seed 11 and `radio-v1`
+rules above. Both actors run `reliable-report` version 1 under
+protocol 5 for 16 ticks, with one trip ID and separate memories. The unit walks
+east on ticks 0 to 3 and west on ticks 5 to 8. Each injected failure
+exits the controller process before it returns a response.
+
+From the repository root, `uv run --no-sync python -m examples.reliable_radio`
+prints the middle case below. Run
+`uv run --no-sync pytest -q examples/test_reliable_radio.py` for all
+three cases. The tests run the middle case twice to compare every turn
+and the others once each. Every run replays the accepted inputs to check
+world state and events. ACK stands for acknowledgement.
+
+| Controller failures | Departure send ticks | ACK send ticks | Unit's final status | Trips counted |
+| --- | --- | --- | --- | --- |
+| None | 0 | 2 | confirmed | 1 |
+| Unit at tick 4 | 0, 5, 9 | 2, 11 | confirmed | 1 |
+| Unit at tick 4 and base at tick 11 | 0, 5, 9 | 2 | unconfirmed | 1 |
+
+The first ACK expires at tick 4 in both failure cases. The unit's
+transmission at tick 5 is `applied` at a distance of four cells with
+range three. It never enters transit. The report sent from home on
+tick 9 arrives at tick 11. If the base answers, its ACK arrives on the
+last deadline at tick 13. These runs cover one trip with intact memory.
+They give no delivery guarantee under persistent loss or protection
+against counting a trip again after the base forgets its ID.
