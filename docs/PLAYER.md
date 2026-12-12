@@ -27,6 +27,9 @@ token.
 | File holding the token | `AXIUM_TOKEN_FILE` | `--token-file` | none |
 | The token itself | `AXIUM_TOKEN` | none | none |
 
+For the addresses the client accepts and how it handles proxies, see
+[Client configuration](../packages/client/README.md#configuration).
+
 The token is created when the operator initializes a world. It is the file
 `management.token` in the world's data directory, readable only by the
 user who created it. Point the client at that file instead of copying its
