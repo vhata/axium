@@ -374,10 +374,12 @@ installing the client on the host requires uv and Python 3.12.
 
 ### Back up and restore the volume
 
-For the named volume, pause the world, note the saved tick and stop the
-service. Run the following from `$AXIUM_HOME/server`. This saves the
-exact image of the stopped container and a private archive of its data,
-including the management token. Keep the container until backup finishes.
+With the named volume and the service **running**, run this block from
+`$AXIUM_HOME/server`. It pauses the world, prints the status, then stops
+the service for you. Note the `committed_tick` it prints. The backup
+contains the exact image of the stopped container and a private archive
+of its data, including the management token. Keep the container until
+backup finishes.
 
 ```bash
 (
