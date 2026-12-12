@@ -109,10 +109,10 @@ bash scripts/docs-serve.sh
 bash scripts/docs-check.sh
 ```
 
-These scripts install the `docs` dependency group into the repository's
-`.venv`. The first run needs network access to download the diagram
-renderer and fonts. A later `bash scripts/check.sh` removes the docs
-group again, so the next docs command reinstalls it.
+The scripts use a separate Python environment at `.cache/docs-venv/` in
+this checkout. They install the locked `docs` group there. Product
+checks can sync `.venv/` without removing the renderer. The first docs
+build needs network access to download the diagram renderer and fonts.
 
 The preview picks up edits to Markdown as you save, and restarts itself
 when the theme or configuration changes. To use another port,

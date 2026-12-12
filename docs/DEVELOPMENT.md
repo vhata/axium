@@ -110,7 +110,7 @@ It runs these steps in order and stops at the first failure:
 
 | Step | Command it runs | What it does |
 | --- | --- | --- |
-| Sync | `uv sync --locked --all-packages` | Makes `.venv/` match `uv.lock`. This removes the documentation tools if a docs command installed them. |
+| Sync | `uv sync --locked --all-packages` | Makes `.venv/` match `uv.lock`. The [documentation environment](DOCUMENTATION.md#build-and-preview-the-site) stays separate. |
 | Format | `bash scripts/fmt-check.sh` | `ruff format --check .` Changes nothing. |
 | Lint | `bash scripts/lint.sh` | `ruff check .` |
 | Types | `bash scripts/typecheck.sh` | mypy in strict mode over every package's source and tests, `examples/`, `scripts/` and `civilization-starter/`. |

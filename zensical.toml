@@ -1,5 +1,6 @@
 [project]
 site_name = "Axium"
+copyright = '© 2026 Jonathan Hitchcock · <a href="https://github.com/vhata/axium/blob/main/LICENSE">MIT License</a>'
 site_description = "Build an autonomous civilization through software, observation and iteration."
 site_url = "https://axium.vhata.net/"
 repo_url = "https://github.com/vhata/axium"
