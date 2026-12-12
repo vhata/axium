@@ -427,7 +427,8 @@ def migrate(
         if fault is not None:
             fault("after_reservation")
         history = destination / "history" / "schema2"
-        history.mkdir(mode=0o700, parents=True)
+        history.parent.mkdir(mode=0o700)
+        history.mkdir(mode=0o700)
         for relative, source_path in bundle.files.items():
             target = history / relative
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

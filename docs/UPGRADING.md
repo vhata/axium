@@ -265,11 +265,10 @@ uv run --no-sync axium-server upgrade \
 uv run --no-sync axium-server validate --data-dir "$AXIUM_NEW_WORLD"
 ```
 
-Each prints the same single long line. With the `provenance` object and
-the hashes shortened here, it looks like this:
+Both commands print the same summary. This example shortens the hashes.
 
 ```json
-{"committed_tick": 9, "developer_diagnostics": true, "paused": true, "provenance": {"migration": "schema2-to-epoch1", "source": {"revision": 10, "tick": 9, "...": "..."}, "version": 1}, "revision": 11, "session_hash": "cd070684...", "snapshot_hash": "437c89b3..."}
+{"committed_tick": 9, "developer_diagnostics": true, "paused": true, "provenance": {"migration": "schema2-to-epoch1", "source": {"revision": 10, "tick": 9}, "version": 1}, "revision": 11, "session_hash": "cd070684...", "snapshot_hash": "437c89b3..."}
 ```
 
 Check three fields:
@@ -278,7 +277,9 @@ Check three fields:
 - `revision` is the export's `revision` plus one.
 - `paused` is `true`.
 
-The output contains internal state and is for you, not for players.
+To see all source metadata, including the hash of each source file,
+add `--full-provenance` to either command. On an existing destination,
+use `validate`. Keep this information private.
 
 ### 6. Start the new world
 
@@ -651,7 +652,7 @@ to before repeating it.
 | --- | --- |
 | `world already has a process owner` | A server still has that world open. Stop it and wait for the process or container to exit. Do not delete `.owner.lock`. |
 | `axium-export: unsupported source implementation; use the preserved 6505202 runtime` | The export was not run by the build that created the world. Use the old installation's Python, and check that the old checkout has not been updated. |
-| `axium-export: [Errno 17] File exists` or `axium-server: [Errno 17] File exists` | The output path exists, perhaps from an earlier attempt. Keep it for inspection and choose a new path. |
+| `output path already exists` followed by a path | The output path exists, perhaps from an earlier attempt. Keep it for inspection and choose a new path. |
 | `axium-export:` followed by another message | The old world failed its own verification, for example because a published controller file is missing or changed. Restore the missing piece or the backup, then export again. |
 | `upgrade Python runtime (interpreter upgrades unsupported) mismatch` or `upgrade exact Python executable mismatch` | The new installation's Python differs from the old one's. Reinstall the new checkout with the `--python` option in step 1. |
 | `upgrade target gameplay, protocol and runtime sources mismatch` | The new checkout has unsupported game rules, controller protocol or process handling. Use the commit named in step 1. |

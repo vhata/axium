@@ -33,6 +33,7 @@ from axium_persistence.identity import implementation_identity
 from axium_rules.combat import make_registry
 from axium_server import upgrade
 from axium_server.auth import read_token
+from axium_server.cli import main
 from axium_server.coordinator import Coordinator
 from axium_server.models import OperationError
 from axium_server.player import Player
@@ -174,6 +175,8 @@ def test_complete_civilization_continuity_without_controller_execution(
     assert result["snapshot_hash"] == payload["source"]["snapshot_hash"]
     assert result["session_hash"] != payload["source"]["session_hash"]  # explicit argv relocation
     assert not (destination / ".upgrade-incomplete").exists()
+    assert (destination / "history").stat().st_mode & 0o777 == 0o700
+    assert (destination / "history" / "schema2").stat().st_mode & 0o777 == 0o700
     assert read_token(destination) == PUBLIC_TOKEN
     settings = SettingsStore(destination / "world.sqlite3")
     try:
@@ -619,13 +622,17 @@ migrate(Path(sys.argv[1]), Path(sys.argv[2]), fault=crash)
     assert migrate(bundle, tmp_path / "second")["committed_tick"] == 76
 
 
-def test_existing_destination_is_never_replaced(bundle: Path, tmp_path: Path) -> None:
+def test_existing_destination_is_never_replaced(
+    bundle: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     destination = tmp_path / "upgraded"
     destination.mkdir()
     sentinel = destination / "keep"
     sentinel.write_text("existing unrelated data")
     with pytest.raises(FileExistsError):
         migrate(bundle, destination)
+    assert main(["upgrade", "--bundle", str(bundle), "--data-dir", str(destination)]) == 1
+    assert capsys.readouterr().err == f"axium-server: output path already exists: {destination}\n"
     assert sentinel.read_text() == "existing unrelated data"
     assert list(destination.iterdir()) == [sentinel]
 
@@ -804,6 +811,26 @@ def test_cli_upgrade_and_fresh_process_validation_start_paused(
     assert json.loads(created.stdout) == json.loads(validated.stdout)
     result = json.loads(validated.stdout)
     assert result["committed_tick"] == 76 and result["revision"] == 81 and result["paused"] is True
+    assert result["provenance"] == {
+        "migration": "schema2-to-epoch1",
+        "version": 1,
+        "source": {"revision": 80, "tick": 76},
+    }
+
+
+def test_explicit_full_provenance_includes_source_manifest(
+    bundle: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    destination = tmp_path / "upgraded"
+    options = ["--data-dir", str(destination), "--full-provenance"]
+    assert main(["upgrade", "--bundle", str(bundle), *options]) == 0
+    created = json.loads(capsys.readouterr().out)
+    assert main(["validate", *options]) == 0
+    assert json.loads(capsys.readouterr().out) == created == validate_world(destination)
+    assert (
+        created["provenance"]["source"]["implementation"]
+        == load_handoff(bundle)["source"]["implementation"]
+    )
 
 
 @pytest.mark.parametrize("relative", ["handoff.json", "world.sqlite3"])

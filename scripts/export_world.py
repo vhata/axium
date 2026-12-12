@@ -337,6 +337,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         print(json.dumps(export_world(args.data_dir, args.output), sort_keys=True))
+    except FileExistsError as error:
+        print(f"axium-export: output path already exists: {error.filename}", file=sys.stderr)
+        return 1
     except (OSError, PersistenceError, WorldInUse) as error:
         print(f"axium-export: {error}", file=sys.stderr)
         return 1

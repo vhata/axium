@@ -170,7 +170,7 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 | Field | Meaning |
 | --- | --- |
 | `paused` | The saved clock setting at the time of validation. |
-| `provenance` | `null` for a world made by `init`. For a world made by `upgrade`, a description of the world it came from. |
+| `provenance` | `null` for a world made by `init`. For a world made by `upgrade`, the migration name, metadata version and source tick and revision. Add `--full-provenance` to include the source-file hashes and other source metadata. |
 | `revision` | How many changes have been saved: one for each tick and one for each deployment change. |
 
 Check `ops status` when the server is ready. Even if `validate` reported
@@ -195,7 +195,8 @@ axium-server: world already has a process owner
 
 Builds a new world in a new data directory from the exported files of an
 older one. It takes `--bundle PATH`, the directory holding the export, and
-`--data-dir PATH`, the directory to create. The whole procedure, including
+`--data-dir PATH`, the directory to create. The output and optional
+`--full-provenance` flag match [`validate`](#validate). The whole procedure, including
 how to produce the export, is in
 [Upgrade from an older world](UPGRADING.md).
 
