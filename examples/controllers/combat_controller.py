@@ -98,15 +98,15 @@ def remember(
 ) -> tuple[set[Cell], set[Cell], list[dict[str, JsonValue]]]:
     """Keep sightings dated; a remembered site is never an updated remote value."""
     floor = {point(item) for item in items(memory.get("floor", []))}
-    blockers = {point(item) for item in items(memory.get("blockers", []))}
+    # The floor persists, but a unit can move away between observations.
+    blockers: set[Cell] = set()
+    memory.pop("blockers", None)
     sites = {integer(obj(item)["entity_id"]): obj(item) for item in items(memory.get("sites", []))}
     here = point(observation["position"])
     floor.add(here)
     visible_entities: list[dict[str, JsonValue]] = []
     camera = observation.get("camera")
     if isinstance(camera, dict):
-        visible_cells = {point(obj(item)["position"]) for item in items(camera["cells"])}
-        blockers -= visible_cells
         for item in items(camera["cells"]):
             cell = obj(item)
             at = point(cell["position"])
@@ -150,7 +150,6 @@ def remember(
     memory.update(
         {
             "floor": [position(cell) for cell in sorted(floor)],
-            "blockers": [position(cell) for cell in sorted(blockers)],
             "sites": [sites[key] for key in sorted(sites)],
             "losses": losses,
         }
@@ -369,10 +368,17 @@ def decide(request: dict[str, JsonValue], role: str) -> dict[str, JsonValue]:
         raise ValueError("combat controllers require protocol version 5")
     tick = integer(request["tick"])
     observation, capabilities = obj(request["observation"]), items(request["capabilities"])
-    memory = dict(obj(request["memory"]))
     policies = {"expedition": expedition, "guard": guard, "base": base}
     if role not in policies:
         raise ValueError("unknown combat software role")
+    if request["memory"] is None:
+        return {
+            "protocol_version": 5,
+            "actions": [],
+            "memory": None,
+            "diagnostics": [f"Missing deployment instructions for {role}."],
+        }
+    memory = dict(obj(request["memory"]))
     actions = policies[role](observation, capabilities, memory, tick)
     memory["version"] = 1
     return {"protocol_version": 5, "actions": actions, "memory": memory, "diagnostics": []}

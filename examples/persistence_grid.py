@@ -23,6 +23,7 @@ from axium_rules.resources import make_registry as resource_registry
 from examples.combat_grid import (
     GUARD_ID,
     SCENARIO,
+    SOFTWARE_VERSION,
     TICKS,
     Trial,
     make_session,
@@ -161,7 +162,7 @@ def run_demonstration(path: Path) -> Demonstration:
     """Compare one interrupted encounter with its uninterrupted execution.
 
     Both use guarded-deposit-v1, combat-v1, protocol 5, seed 11, 32 ticks,
-    combat-base/expedition/guard version 1 and the destruction policy. This
+    combat-base/expedition/guard version 2 and the destruction policy. This
     fixed synthetic comparison demonstrates recovery, not gameplay balance.
     """
     uninterrupted = run_trial("destroy")
@@ -218,7 +219,10 @@ def main() -> None:
     with TemporaryDirectory(prefix="axium-persistence-") as directory:
         result = run_demonstration(Path(directory) / "session.sqlite")
         print(f"{SCENARIO}; combat-v1; protocol=5; seed=11; ticks={TICKS}; policy=destroy")
-        print("combat-base/expedition/guard=1; memory_schema=1; checkpoint interval=2.")
+        print(
+            f"combat-base/expedition/guard={SOFTWARE_VERSION}; "
+            "memory_schema=1; checkpoint interval=2."
+        )
         print("DEVELOPER recovery evidence; no authoritative data enters controller requests.")
         for process in result.processes:
             print(

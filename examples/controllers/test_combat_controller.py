@@ -169,6 +169,42 @@ def test_camera_loss_uses_contact_recovery_without_enemy_knowledge(tmp_path: Pat
     ]
 
 
+def test_corridor_blocker_applies_only_while_visible(tmp_path: Path) -> None:
+    incoming = request()
+    view = observation(incoming)
+    view["camera"] = {
+        "range": 1,
+        "cells": [{"position": {"x": x, "y": 3}, "traversable": True} for x in range(2, 5)],
+        "entities": [{"entity_id": 3, "position": {"x": 2, "y": 3}}],
+    }
+    memory = cast(dict[str, JsonValue], incoming["memory"])
+    memory["mode"] = "return"
+    memory["blockers"] = [{"x": 2, "y": 3}]
+    blocked = invoke(tmp_path, incoming)
+    assert physical(blocked) == []
+    assert isinstance(blocked["memory"], dict) and "blockers" not in blocked["memory"]
+
+    # Lose the camera without seeing the cell clear. The known floor
+    # still leads home, and the rules can reject the move if occupied.
+    incoming["tick"] = 3
+    incoming["memory"] = blocked["memory"]
+    view.pop("camera")
+    cast(list[JsonValue], incoming["capabilities"]).remove("grid.camera")
+    assert physical(invoke(tmp_path, incoming)) == [
+        {"action": "move", "arguments": {"dx": -1, "dy": 0}}
+    ]
+
+
+@pytest.mark.parametrize("role", ["expedition", "guard", "base"])
+def test_reset_memory_idles_without_inventing_instructions(tmp_path: Path, role: str) -> None:
+    incoming = request()
+    incoming["memory"] = None
+    result = invoke(tmp_path, incoming, role)
+    assert result["protocol_version"] == 5
+    assert result["actions"] == [] and result["memory"] is None
+    assert result["diagnostics"] == [f"Missing deployment instructions for {role}."]
+
+
 def test_blind_return_uses_remembered_floor_and_never_invents_a_path(tmp_path: Path) -> None:
     incoming = request()
     seen = invoke(tmp_path, incoming)

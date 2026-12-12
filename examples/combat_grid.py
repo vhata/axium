@@ -59,6 +59,7 @@ from examples.controller_grid import Session, Turn, advance, replay
 
 SCENARIO = "guarded-deposit-v1"
 LETHAL_SCENARIO = "guarded-deposit-lethal-v1"
+SOFTWARE_VERSION = "2"
 SIMULATION_SEEDS = (11,)
 TICKS = 32
 BASE_ID, EXPEDITION_ID, GUARD_ID, DEPOSIT_ID = 1, 2, 3, 4
@@ -103,7 +104,9 @@ class Trial:
 def software(role: Role) -> Software:
     script = Path(__file__).parent / "controllers" / "combat_controller.py"
     return Software(
-        f"combat-{role}", "1", (sys.executable, "-I", "-S", str(script.resolve()), role)
+        f"combat-{role}",
+        SOFTWARE_VERSION,
+        (sys.executable, "-I", "-S", str(script.resolve()), role),
     )
 
 
@@ -411,7 +414,10 @@ def show(policy: str, trial: Trial) -> None:
 
 def main() -> None:
     print(f"{SCENARIO}; combat-v1; protocol=5; seeds={SIMULATION_SEEDS}; ticks={TICKS}")
-    print("Fixed open room; combat-base/expedition/guard software=1; memory_schema=1.")
+    print(
+        f"Fixed open room; combat-base/expedition/guard software={SOFTWARE_VERSION}; "
+        "memory_schema=1."
+    )
     print(
         "Three matched trials: only expedition policy changes. "
         "All controllers use legitimate views."
