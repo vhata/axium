@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from collections.abc import AsyncIterator
 from concurrent.futures import Future
 from dataclasses import replace
 from pathlib import Path
@@ -206,5 +207,90 @@ def test_operational_errors_have_predictable_schema(tmp_path: Path, code: str, s
             response = await pending
             assert response.status_code == status
             assert response.json() == {"error": code}
+
+    asyncio.run(run())
+
+
+def test_authentication_precedes_routing(tmp_path: Path) -> None:
+    app = create_app(tmp_path, coordinator=ControlledOwner(), management_token="test-token")
+    with TestClient(app) as client:
+        for path in ("/status", "/player/software", "/unknown"):
+            for authorization in ("", "Bearer wrong-token", "Basic test-token"):
+                headers = {"Authorization": authorization} if authorization else {}
+                response = client.get(path, headers=headers)
+                assert response.status_code == 401
+                assert response.json() == {"error": "unauthorized"}
+                assert response.headers["WWW-Authenticate"] == "Bearer"
+        client.headers["Authorization"] = "Bearer test-token"
+        assert client.get("/unknown").status_code == 404
+        assert client.get("/status").status_code == 200
+
+
+@pytest.mark.parametrize("invalid", [False, True], ids=["missing", "invalid"])
+def test_unusable_token_disables_management_only(tmp_path: Path, invalid: bool) -> None:
+    if invalid:
+        token_path = tmp_path / "management.token"
+        token_path.write_text("short")
+        token_path.chmod(0o600)
+    with TestClient(create_app(tmp_path, coordinator=ControlledOwner())) as client:
+        for path in ("/livez", "/readyz", "/openapi.json"):
+            assert client.get(path).status_code == 200
+        for path in ("/status", "/player/software"):
+            response = client.get(path, headers={"Authorization": "Bearer short"})
+            assert response.status_code == 503
+            assert response.json() == {"error": "management_unavailable"}
+
+
+@pytest.mark.parametrize(("method", "route"), [("POST", "/step"), ("PUT", "/interval")])
+def test_body_limit_counts_all_chunks(tmp_path: Path, method: str, route: str) -> None:
+    async def body(extra: int) -> AsyncIterator[bytes]:
+        yield b" " * (4 * 1024 * 1024)
+        yield b" " * (4 * 1024 * 1024 - 2 + extra) + b"[]"
+
+    async def run() -> None:
+        owner = ControlledOwner()
+        app = create_app(tmp_path, coordinator=owner, management_token="test-token")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://local",
+            headers={"Authorization": "Bearer test-token", "Content-Type": "application/json"},
+        ) as client:
+            # Exactly 8 MiB reaches request validation. Neither body is a command.
+            response = await client.request(method, route, content=body(0))
+            assert response.status_code == 422
+            assert response.json() == {"error": "invalid_request"}
+            response = await client.request(method, route, content=body(1))
+            assert response.status_code == 413
+            assert response.json() == {"error": "request_too_large"}
+            assert not owner.commands
+
+    asyncio.run(run())
+
+
+def test_clock_and_player_requests_share_one_queue_limit(tmp_path: Path) -> None:
+    async def run() -> None:
+        # Leave the worker stopped so no request can drain while filling the queue.
+        owner = Coordinator(tmp_path)
+        owner._publish(state="paused")
+        try:
+            for _ in range(64):
+                assert not owner.submit("step").done()
+                assert not owner.submit_player("observation").done()
+            app = create_app(tmp_path, coordinator=owner, management_token="test-token")
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://local",
+                headers={"Authorization": "Bearer test-token"},
+            ) as client:
+                for response in (
+                    await asyncio.wait_for(client.post("/step", json={}), 2),
+                    await asyncio.wait_for(client.get("/player/observation"), 2),
+                ):
+                    assert response.status_code == 503
+                    assert response.json() == {"error": "command_queue_full"}
+                assert len(owner._queue) == 128
+                assert (await client.get("/status")).status_code == 200
+        finally:
+            owner.stop()
 
     asyncio.run(run())
