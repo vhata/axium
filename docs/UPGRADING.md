@@ -66,21 +66,23 @@ world. Then, from any directory, ask the world's database for its format
 number:
 
 ```bash
-sqlite3 "$AXIUM_SOURCE_WORLD/world.sqlite3" "PRAGMA user_version"
+sqlite3 -readonly "${AXIUM_SOURCE_WORLD:?}/world.sqlite3" "PRAGMA user_version"
 ```
 
 If you do not have the `sqlite3` command, this does the same thing:
 
 ```bash
 "$AXIUM_SOURCE_CHECKOUT/.venv/bin/python" -c 'import sqlite3, sys
-print(sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version").fetchone()[0])' \
-  "$AXIUM_SOURCE_WORLD/world.sqlite3"
+from pathlib import Path
+uri = Path(sys.argv[1]).resolve().as_uri() + "?mode=ro"
+print(sqlite3.connect(uri, uri=True).execute("PRAGMA user_version").fetchone()[0])' \
+  "${AXIUM_SOURCE_WORLD:?}/world.sqlite3"
 ```
 
 | Output | Meaning |
 | --- | --- |
 | `2` | An older world. This page applies. |
-| `0` | There is no world at that path. Check `AXIUM_SOURCE_WORLD`, and delete the empty `world.sqlite3` the check may have created there. |
+| `0`, another number or an error | Stop and check the path and the original installation. Even a populated database can report zero. Keep the file intact. |
 | `3` | A world in the current format. This page does not apply, and there is nothing to upgrade to yet. Keep running it from the checkout that created it, unchanged. |
 
 For a world in Docker, run the check in
@@ -182,10 +184,12 @@ stops:
 cd "$AXIUM_SOURCE_CHECKOUT"
 export AXIUM_URL=http://127.0.0.1:8000
 export AXIUM_TOKEN_FILE="$AXIUM_SOURCE_WORLD/management.token"
-.venv/bin/axium ops pause
+NO_PROXY="*" no_proxy="*" .venv/bin/axium ops pause
 ```
 
-Change the port in `AXIUM_URL` if the old server uses another one. The
+The old client uses system proxies. The two proxy overrides keep the
+management token on this machine. Use the same overrides inside the old
+container for a Docker upgrade. Change the port in `AXIUM_URL` if needed. The
 command prints the server's status. Note the tick:
 
 ```json
@@ -344,7 +348,8 @@ only the last command.
 
 ```bash
 cd "$AXIUM_SOURCE_CHECKOUT"
-docker compose exec -e AXIUM_TOKEN_FILE=/data/management.token \
+docker compose exec -e NO_PROXY="*" -e no_proxy="*" \
+  -e AXIUM_URL=http://127.0.0.1:8000 -e AXIUM_TOKEN_FILE=/data/management.token \
   axium axium ops pause
 docker compose stop
 docker compose ps -a
@@ -397,7 +402,7 @@ print(sqlite3.connect("file:/data/world.sqlite3?mode=ro", uri=True)
       .execute("PRAGMA user_version").fetchone()[0])'
 ```
 
-It must print `2`. If it prints `3`, stop here: see
+Continue only if it prints `2`. For any other result, stop and see
 [Check which kind of world you have](#check-which-kind-of-world-you-have).
 
 ### 3. Build the new image
@@ -566,10 +571,18 @@ that already has a copy keeps working. To make a fresh copy, run this
 from the directory where you keep it:
 
 ```bash
-(umask 077
- docker exec axium-upgraded cat /data/world/management.token \
-   > upgraded-management.token)
+(
+  set -eu
+  umask 077
+  dir=$(mktemp -d "$PWD/axium-token.XXXXXXXX")
+  docker exec axium-upgraded cat /data/world/management.token > "$dir/management.token"
+  test -s "$dir/management.token"
+  echo "$dir/management.token"
+)
 ```
+
+Use only the path printed on success. Each run creates a private
+directory and leaves earlier copies alone.
 
 Leave the old Compose project stopped. Its `docker compose start` and
 `docker compose up` commands still start the old world, not this one.

@@ -502,33 +502,53 @@ about that.
 
 ## Start over
 
-To throw this world away and begin the tutorial again with a fresh one,
-keeping the installed server:
+Keep the installed server and move the old world and controller files
+aside. If the install itself was interrupted, use [Clean up](#clean-up)
+instead, then start from Terminal A.
 
-1. In Terminal A, press Ctrl-C to stop the server.
-2. Delete the world and your workspace. **This permanently deletes the
-   world and any edits you made in `civilization/`**, so copy out anything
-   you want to keep first:
+1.  Stop the server with Ctrl-C. Close any editors using the workspace.
+2.  In Terminal A, even in a fresh shell, run the block below. Check the
+    two printed paths before typing `move`. It uses the tutorial location
+    under your home directory and refuses symbolic links.
 
-   ```bash
-   rm -rf "$AXIUM_TUTORIAL/world" "$AXIUM_TUTORIAL/civilization"
-   ```
+    ```bash
+    export AXIUM_TUTORIAL="$HOME/axium-first-world"
+    (
+      set -eu
+      cd -P "$AXIUM_TUTORIAL"
+      test "$PWD" = "$AXIUM_TUTORIAL"
+      test -x server/.venv/bin/axium-server
+      test -f world/world.sqlite3
+      test ! -L world
+      test ! -L civilization
+      printf '%s\n' "$PWD/world" "$PWD/civilization"
+      printf 'Type move to set these aside: '
+      read -r answer
+      test "$answer" = move
+      saved=$(mktemp -d "$PWD/previous.XXXXXXXX")
+      echo "Keep this directory: $saved"
+      mv world "$saved/"
+      if [ -d civilization ]; then mv civilization "$saved/"; fi
+      echo "Ready to start over"
+    )
+    ```
 
-3. In Terminal A, run the `init` and `serve` commands again.
-4. In Terminal B, repeat everything from
-   [Terminal B: set up your workspace](#terminal-b-set-up-your-workspace),
-   starting with the `cp -R` line.
+3.  Only after `Ready to start over`, run `cd "$AXIUM_TUTORIAL/server"`
+    in Terminal A. Repeat the [world creation and server commands](#terminal-a-install-axium-and-start-a-world)
+    starting with `init`.
+4.  In a fresh Terminal B, repeat [workspace setup](#terminal-b-set-up-your-workspace)
+    starting with `export AXIUM_TUTORIAL`.
+
+The private `previous` directory holds your old files, including your
+token. A saved world needs its original path to run again.
 
 ## Clean up
 
-Everything this tutorial created is inside `$HOME/axium-first-world`. To
-remove all of it, stop the server and run:
-
-```bash
-rm -rf "$HOME/axium-first-world"
-```
-
-uv and the Python 3.12 it installed are separate and stay on your machine.
+Stop the server. In your file manager open your home directory and
+inspect `axium-first-world`. Check for controller edits and earlier
+worlds in `previous` directories before moving the tutorial directory
+to the trash. Emptying the trash permanently deletes those files.
+Keep anything you need elsewhere first. Python and uv stay installed.
 
 ## Where to go next
 

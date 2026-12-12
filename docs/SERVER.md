@@ -141,7 +141,7 @@ world records that path and expects to stay there.
 | `--data-dir PATH` | None. Required | Where to create the world |
 | `--interval SECONDS` | `5` | How long the server waits between ticks while the world is running. From `0.01` to `86400`. You can change it later |
 | `--running` | Off | Start ticking as soon as the server starts. Without it the world is created **paused** and waits for a `resume` command |
-| `--seed NUMBER` | `11` | The number that seeds the world's random choices. Two worlds with the same seed and the same controllers play out identically |
+| `--seed NUMBER` | `11` | The number that seeds the world's random choices. A seed repeats the random sequence. Controller input, timeouts and external state can still change play |
 | `--scenario NAME` | `starter-v1` | Which world to create. `starter-v1` is the only one. [Your starter world](STARTER_WORLD.md) describes it |
 
 `init` never overwrites anything. Run against a directory that already
@@ -173,9 +173,10 @@ check its status from a second terminal, as the next section shows.
 
 `serve` listens on `127.0.0.1` port `8000`, which only programs on the
 same machine can reach. `--port NUMBER` chooses another port. `--host
-ADDRESS` chooses another address; do not use it to open the server to a
-network you do not trust, because the server has no encryption and its
-token lets the holder run code.
+ADDRESS` changes the bind address. Leave it on loopback. The server
+speaks plain HTTP and the [client requires HTTPS](../packages/client/README.md#configuration)
+for other hosts. Changing the bind address alone cannot provide remote
+play.
 
 ## Control it from a second terminal
 
@@ -223,15 +224,43 @@ extra ticks afterwards to catch up.
 If you used a different port, tell the client with
 `export AXIUM_URL=http://127.0.0.1:PORT`.
 
-To let someone play, give them the address and the token file.
-[Player commands and API](PLAYER.md#connecting) describes how a player
-connects, and [Your first controller](GETTING_STARTED.md#terminal-b-set-up-your-workspace)
-shows how to give a player their own copy of the client away from the
-server's directory.
-
 To stop the server, press Ctrl-C in the server terminal. It finishes the
 tick it is on, saves and exits. To start it again, run the same `serve`
 command.
+
+### Connect a player
+
+These steps assume you play on the server machine under the same user
+account. The token grants full control. Give the player the loopback URL,
+the private token file path and the client wheel (an installable Python
+package). From `$AXIUM_HOME/server`, build the wheel with:
+
+```bash
+uv build --package axium-client --wheel
+```
+
+The last line names a file under `dist/`. In a new terminal with uv and
+Python 3.12, install that wheel in a fresh player directory. If you see
+more than one client wheel, use just the filename the build printed.
+
+```bash
+export AXIUM_HOME="$HOME/axium"
+mkdir "$AXIUM_HOME/player" && cd "$AXIUM_HOME/player" &&
+  uv venv --python 3.12 .venv &&
+  uv pip install --python .venv/bin/python "$AXIUM_HOME"/server/dist/axium_client-*.whl
+```
+
+After the install succeeds, run these commands from `$AXIUM_HOME/player`.
+Use the server's actual port and token file path.
+
+```bash
+export AXIUM_URL=http://127.0.0.1:8000
+export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
+.venv/bin/axium ops status
+```
+
+Look for `"ready": true` and the same tick as the operator on a paused
+world. Continue with [Player commands and API](PLAYER.md#connecting).
 
 ## Docker Compose
 
@@ -318,53 +347,90 @@ The `ops` commands are the ones described under
 The first `axium` is the name of the container's service and the second is
 the client.
 
-Players run the client on their own side, outside the container, and need
-the token. Copy it out to a file that only you can read:
+For a client on the Docker host, copy the token to a fresh private
+directory. From `$AXIUM_HOME/server` run:
 
 ```bash
-(umask 077; docker compose exec -T axium cat /data/management.token > "$AXIUM_HOME/management.token")
+(
+  set -eu
+  umask 077
+  dir=$(mktemp -d "$PWD/../axium-token.XXXXXXXX")
+  docker compose exec -T axium cat /data/management.token > "$dir/management.token"
+  test -s "$dir/management.token"
+  echo "$dir/management.token"
+)
 ```
 
-A player then sets `AXIUM_TOKEN_FILE` to that file. The player's source
-files stay on their machine; publishing a controller sends a copy to the
-server, which stores it in the volume.
+Use only the path printed on success. Follow [Connect a player](#connect-a-player)
+on this machine with that path for `AXIUM_TOKEN_FILE`. Building and
+installing the client on the host requires uv and Python 3.12.
 
 ### Back up and restore the volume
 
-Stop the server first. A copy taken while it is running may be unusable.
+For the named volume, pause the world, note the saved tick and stop the
+service. Run the following from `$AXIUM_HOME/server`. This saves the
+exact image of the stopped container and a private archive of its data,
+including the management token. Keep the container until backup finishes.
 
 ```bash
-docker compose stop
-(umask 077; docker compose run --rm -T --entrypoint tar axium -czf - -C /data . > "$AXIUM_HOME/world-backup.tgz")
-docker compose start
+(
+  set -eu
+  umask 077
+  docker compose exec -T axium axium --token-file /data/management.token ops pause
+  docker compose stop
+  container=$(docker compose ps -aq axium)
+  image=$(docker inspect --format '{{.Image}}' "$container")
+  backup=$(mktemp -d "$PWD/../backup.XXXXXXXX")
+  echo "$image" > "$backup/image.id"
+  docker image save "$image" > "$backup/image.tar"
+  docker run --rm --network none --volumes-from "$container:ro" \
+    --entrypoint tar "$image" -C /data -cf - . > "$backup/world.tar"
+  tar -tf "$backup/world.tar" > /dev/null
+  echo "Backup complete: $backup"
+)
 ```
 
-The middle command starts a throwaway container with the volume attached
-and writes the volume's contents to `world-backup.tgz` on your machine.
-The backup contains the management token, so store it somewhere private.
+Keep all three files together. If you do not see `Backup complete`, keep
+your previous backup and investigate the error. To continue with the
+original world run `docker compose start` and resume when ready.
 
-To restore, delete the volume and fill a new one from the backup. This
-replaces the world that is there now.
+**Restore into a fresh volume.** Stop the original service first. Set
+`backup` to the directory printed above. Use only your own trusted
+archives. Docker generates a new volume name on each run. Save that
+name and the image ID it prints.
 
 ```bash
-docker compose down --volumes
-docker compose run --rm -T --entrypoint tar axium -xzpf - -C /data < "$AXIUM_HOME/world-backup.tgz"
-docker compose up -d
+backup=/full/path/to/backup.XXXXXXXX
+(
+  set -eu
+  docker compose stop
+  docker image load < "$backup/image.tar"
+  image=$(cat "$backup/image.id")
+  docker image inspect "$image" > /dev/null
+  volume=$(docker volume create)
+  echo "Volume $volume, image $image"
+  docker run --rm -i --network none -v "$volume:/data" \
+    --entrypoint tar "$image" -C /data -xpf - < "$backup/world.tar"
+  docker run --rm --network none -v "$volume:/data" "$image" validate --data-dir /data
+)
 ```
 
-Check the result with the status command above: `committed_tick` should
-be the tick the world had when you took the backup.
-
-A backup is only usable with the image that created the world. Keep the
-image too:
+Stop on any error. Check the [validation result](#check-a-world-without-starting-it)
+and compare `committed_tick` with the tick you recorded. If they agree,
+substitute the printed values below to start the restored copy on the
+usual port. Choose an unused container name.
 
 ```bash
-docker image save axium:local -o "$AXIUM_HOME/axium-image.tar"
+docker run -d --init --stop-timeout 45 --name axium-restored \
+  -p 127.0.0.1:8000:8000 -v VOLUME:/data IMAGE_ID
+docker logs axium-restored
 ```
 
-`docker image load -i "$AXIUM_HOME/axium-image.tar"` puts it back. Running
-`docker compose build` after the code has changed replaces `axium:local`
-with a different image, and the world will not open with it.
+Once ready, check status and player data using the saved token. Keep the
+original volume and backups. Use `docker stop axium-restored` and
+`docker start axium-restored` for the restored world. Compose still
+controls the original. To fall back, stop the restored container before
+starting the original with `docker compose start`.
 
 ### Keep the world in a directory you can see
 
@@ -437,12 +503,22 @@ status`, with HTTP 200 when the world is open and HTTP 503 when it is not.
 
 ### Back up
 
-Stop the server with Ctrl-C, then copy the whole data directory:
+Pause the world, note the committed tick and stop the server with
+Ctrl-C. From `$AXIUM_HOME/server`, make a fresh private backup:
 
 ```bash
-mkdir -p "$AXIUM_HOME/backups"
-cp -a "$AXIUM_HOME/world" "$AXIUM_HOME/backups/world-$(date +%Y%m%d)"
+(
+  set -eu
+  umask 077
+  mkdir -p "../backups"
+  backup=$(mktemp -d "$PWD/../backups/world.XXXXXXXX")
+  cp -a ../world "$backup/world"
+  git rev-parse HEAD > "$backup/version"
+  echo "Backup complete: $backup"
+)
 ```
+
+Use only a directory printed after success. Each run chooses a new name.
 
 Copy the directory as a whole. The database alone is not enough, because
 the world also needs the controller files in `artifacts/`. Three things to
@@ -461,18 +537,33 @@ version of Axium, so note the version next to it (`git rev-parse HEAD` in
 
 ### Restore
 
-Stop the server. Move the current world aside and copy the backup back to
-the same path:
+Stop the server. From `$AXIUM_HOME/server`, set `backup` to the saved
+directory. Check `cat "$backup/version"` against `git rev-parse HEAD`.
+With the original code and interpreter in place, stage a complete copy
+before moving any existing world aside. This changes which world starts.
 
 ```bash
-mv "$AXIUM_HOME/world" "$AXIUM_HOME/world-broken"
-cp -a "$AXIUM_HOME/backups/world-20261209" "$AXIUM_HOME/world"
+backup=/full/path/to/backups/world.XXXXXXXX
+(
+  set -eu
+  test -f "$backup/world/world.sqlite3"
+  saved=$(mktemp -d "$PWD/../restore.XXXXXXXX")
+  echo "Restore directory: $saved"
+  cp -a "$backup/world" "$saved/copy"
+  test ! -L ../world
+  if [ -e ../world ]; then
+    mv ../world "$saved/previous"
+  fi
+  mv "$saved/copy" ../world
+  .venv/bin/axium-server validate --data-dir "$PWD/../world"
+)
 ```
 
-Use the name of your own backup directory in place of `world-20261209`.
-
-Then start the server and check `ops status`. The world resumes from the
-tick it had when the backup was taken; everything after that is gone.
+Stop on any error. Keep the restore directory and backup. The old world,
+if moved, is in `previous`. Check the saved tick against the
+[validation output](#check-a-world-without-starting-it) before starting
+the server. Check `ops status`, publications and notes after restart.
+Changes made after the backup remain only in the previous copy.
 
 Restore to the original path. A world remembers the full path of its
 controller files. Started from a different directory it either fails with
@@ -508,16 +599,17 @@ uv run --no-sync axium-server validate --data-dir "$AXIUM_HOME/world"
 {"committed_tick": 644, "developer_diagnostics": true, "paused": true, "provenance": null, "revision": 644, "session_hash": "69c16912e506bcbdc17eaa04b2ad4171842be28a54c8e73d28371402bfc5440a", "snapshot_hash": "9e6c890ddb30d5eca4dd74aba71845bc040b8e726e0b6cc5d9a3699436e53c2d"}
 ```
 
-`validate` performs every check the server does at start-up: the history,
-the controller files, the settings and the token. If it prints a result
-like this one, the world will open. If something is wrong it prints
-`axium-server:` followed by the reason and exits with status 1. Run it
-after a restore, and before deleting an old copy of anything.
+`validate` checks history, controller files, settings and the token
+offline. On failure it prints `axium-server:` and the reason, then exits
+with status 1. After a restore compare `committed_tick` with the tick
+you backed up. `paused` is the stored preference. Recovery from an
+[interrupted tick](#if-the-server-was-killed) can override it. Check
+`ops status` after startup.
 
-`committed_tick` is the tick the world is at and `paused` is whether it
-will start paused. `session_hash` is a fingerprint of the world's entire
-state: two copies of a world with the same `session_hash` are the same
-world. `provenance` is `null` unless the world came through an
+`session_hash` fingerprints the simulation snapshot, deployments and
+previous events. Copies can match while their notes, software catalog,
+operation receipts or settings differ. Check these separately.
+`provenance` is `null` unless the world came through an
 [upgrade](UPGRADING.md).
 
 `axium-server inspect --data-dir ...` is a quicker, shallower version that
@@ -529,11 +621,23 @@ files.
 Do this if the token may have leaked. Stop the server, then:
 
 ```bash
-(umask 077; "$AXIUM_HOME/server/.venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$AXIUM_HOME/world/management.token.new")
-mv "$AXIUM_HOME/world/management.token.new" "$AXIUM_HOME/world/management.token"
+(
+  set -eu
+  cd "$AXIUM_HOME/world"
+  test -f world.sqlite3
+  umask 077
+  dir=$(mktemp -d .token.XXXXXXXX)
+  "$AXIUM_HOME/server/.venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$dir/new"
+  test -s "$dir/new"
+  chmod 600 "$dir/new"
+  test ! -d management.token
+  mv -f "$dir/new" management.token
+  rmdir "$dir"
+  echo "Token replaced"
+)
 ```
 
-Start the server again. It reads the token only at start-up. Commands
+Only after `Token replaced` appears, start the server again. It reads the token only at start-up. Commands
 using the old token now get `unauthorized`, so give players the new file.
 Changing the token does not change the world.
 
@@ -608,23 +712,42 @@ backup together is the closest equivalent, with the same caution.
 
 ## Remove Axium
 
-Removing the two directories removes a direct install completely:
+Stop the server first. For the direct install shown here, run this
+from any terminal. It prints the exact paths and moves both directories
+to a new private folder only if you type `move`. If you used a custom
+location, or any check fails, stop and inspect the installation by
+hand. Never guess at a missing path.
 
 ```bash
-rm -rf "$AXIUM_HOME/world"    # deletes the world
-rm -rf "$AXIUM_HOME/server"   # deletes the program
+(
+  set -eu
+  cd -P "$HOME/axium"
+  test "$PWD" = "$HOME/axium"
+  test ! -L server
+  test ! -L world
+  test -x server/.venv/bin/axium-server
+  test -f world/world.sqlite3
+  printf '%s\n' "$PWD/world" "$PWD/server"
+  printf 'Type move to set these aside: '
+  read -r answer
+  test "$answer" = move
+  saved=$(mktemp -d "$PWD/removed.XXXXXXXX")
+  echo "Keep this directory: $saved"
+  mv world server "$saved/"
+  echo "Installation moved"
+)
 ```
 
-uv keeps downloaded packages and its own Python in a cache, which
-`uv cache clean` and `uv python uninstall 3.12` remove if nothing else
-uses them.
+Check the saved folder before moving it to the trash. Emptying the trash
+permanently deletes the world, the server and any edits inside them.
+To undo the move, put both directories back at the original paths
+before starting the server. Backups and player directories stay in place.
 
-For Docker, from `$AXIUM_HOME/server`:
-
-```bash
-docker compose down --volumes   # deletes the world
-docker image rm axium:local
-```
+For Docker, inspect `docker compose ps -a` from your original checkout
+and confirm the project and [volume](#where-the-world-is). Use
+`docker compose down` there to remove the container and keep the volume.
+Removing the volume permanently deletes the world. Keep the matching
+image and a verified backup before retiring a volume.
 
 ## Troubleshooting
 
