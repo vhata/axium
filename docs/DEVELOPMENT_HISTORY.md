@@ -1,9 +1,10 @@
 # Development history
 
-This page records what each merged change to Axium added, what was
-checked before it was accepted and what it left undone. It is a project
-record for maintainers and reviewers. To see what is built now, read
-[What exists today](STATUS.md).
+This page covers the early increments through 0.9c and subsequent work
+through the [documentation rewrite](#documentation-rewritten-by-reader).
+It records what was checked and what remained open at each milestone.
+For later changes, see the [commit history](https://github.com/vhata/axium/commits/main/).
+For current features, see [What exists today](STATUS.md).
 
 ## How to read it
 
@@ -578,7 +579,8 @@ The supported operator procedure is
 summarizes the evidence below. In this entry "schema 2" is the database
 layout written by the 0.9c code, the "source" is a world in that layout
 and the "target" is the upgraded copy.
-This work precedes 0.9d; it does not implement historical player projections.
+The results below apply to the target build tested for PR #15.
+The runtime pin later changed, as [D096](DECISIONS.md) records.
 
 ### Reproducible source and scope
 
@@ -678,8 +680,8 @@ storage benchmark, cross-protocol support or historical runtime orchestration.
 
 ## Documentation rewritten by reader
 
-[PR #17](https://github.com/vhata/axium/pull/17), [PR #18](https://github.com/vhata/axium/pull/18), [PR #19](https://github.com/vhata/axium/pull/19), [PR #20](https://github.com/vhata/axium/pull/20) and a
-final change to the contributor, direction and record pages.
+[PR #17](https://github.com/vhata/axium/pull/17), [PR #18](https://github.com/vhata/axium/pull/18), [PR #19](https://github.com/vhata/axium/pull/19), [PR #20](https://github.com/vhata/axium/pull/20) and
+[PR #21](https://github.com/vhata/axium/pull/21).
 
 The documentation had been written by and for the people who built each
 increment. It used terms it never defined, gave commands without saying
@@ -690,18 +692,18 @@ authors to put evidence and caveats into the pages readers learn from.
 
 The rewrite gives each page one reader and was done in five parts:
 
-- #17 set the new rules in [Writing documentation](DOCUMENTATION.md) and
+- PR #17 set the new rules in [Writing documentation](DOCUMENTATION.md) and
   added [How Axium works](CONCEPTS.md) and
   [What exists today](STATUS.md) for newcomers.
-- #18 rewrote the tutorial with real output and added
+- PR #18 rewrote the tutorial with real output and added
   [Write your own controller](WRITING_CONTROLLERS.md).
-- #19 rewrote the operator pages: installing, running, backing up and
+- PR #19 rewrote the operator pages: installing, running, backing up and
   upgrading a world.
-- #20 rewrote the five world-rule pages from the side of a controller,
+- PR #20 rewrote the five world-rule pages from the side of a controller,
   and moved engine detail to [Ruleset internals](RULESETS.md) and
   experiment results to `docs/records/experiments/`.
-- The final change covers the contributor pages, the direction pages
-  and these records.
+- PR #21 covered the contributor pages, the direction pages and these
+  records.
 
 Evidence that used to sit in reader pages now lives in the pages under
 `docs/records/`. The game's behaviour did not change.

@@ -267,7 +267,7 @@ defines. For the actions on this page:
 | `manufacture` with less than 6 matter in storage | `unavailable` |
 | Any action the entity has no hardware for, such as a unit sending `manufacture` | `unavailable` |
 | More asked of a deposit or a store on one tick than it can give or take (see the next section) | `unavailable`, for every entity involved |
-| `manufacture` into a cell that is outside the world, is not floor, had a unit on it at the start of the tick, or is also wanted by a moving unit or another build on the same tick | `blocked` |
+| `manufacture` into a cell that is outside the world, is not floor, had a unit on it at the start of the tick, or is contested by another eligible move or build | `blocked` |
 | `extract`, `deliver` or `charge` with a `target` below 1 | `invalid_action` |
 | `deliver` with an `amount` of 0 or less | `invalid_action` |
 | `manufacture` with `dx` and `dy` that are not exactly one step | `invalid_action` |

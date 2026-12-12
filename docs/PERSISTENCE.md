@@ -95,11 +95,15 @@ ticks without a simulation step. The next tick invokes the deployments
 that result.
 
 Tick records also keep each invocation's success or failure, its
-diagnostics, and the replacement deployment and memory. Replay
-establishes the world, events and random number state. It does not
-establish that a controller would produce the same output again, so
-recovery takes memories and diagnostics from the record. Crashes,
-timeouts and stderr cannot be inferred from accepted actions.
+diagnostics, and the replacement deployment and memory. The simulation
+seed initializes the engine's random number generator. With the same
+starting snapshot, rules and recorded inputs, replay reproduces the
+world, events and random number state without running controllers.
+
+Running the controllers again is a different experiment. External
+inputs can change and a process can miss its deadline. Recovery takes
+memories and diagnostics from the record because accepted actions alone
+cannot tell us about crashes, timeouts or stderr.
 
 The stored representation has an explicit field layout and does not rely
 on Python dataclass reflection:

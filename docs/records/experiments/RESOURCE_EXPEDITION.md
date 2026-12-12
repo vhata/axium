@@ -8,8 +8,9 @@ ignoring it. It is evidence for the planning advice on
 rules themselves. This page is for maintainers and reviewers.
 
 The numbers below were reproduced on December 10, 2026 with Python
-3.12.12 on macOS. The program is deterministic, so a rerun should print
-the same table.
+3.12.12 on macOS. A fresh run starts controller processes that can miss
+their deadlines even with the same seeds. [Replay](../../PERSISTENCE.md#authoritative-state-and-controller-continuation)
+uses the same starting state, rules and recorded inputs.
 
 ## What was run
 
@@ -36,7 +37,7 @@ passed. It writes nothing to disk.
 | Deposit | Entity 3 at `(12, 7)`, holding 30 matter |
 | Controllers | `examples/controllers/gather.py` on the unit and `examples/controllers/manufacture.py` on the base, both labelled version 3. The gatherer's memory layout is its version 1 |
 | Length | 100 ticks per run |
-| Runs | Two, one per policy. There are no repeats, because nothing varies between repeats |
+| Runs | Two, one per policy. No repeats |
 
 The map, base, unit and deposit are the same as the
 [starter world's](../../STARTER_WORLD.md). The starter world runs a later

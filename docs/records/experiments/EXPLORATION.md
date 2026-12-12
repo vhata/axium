@@ -8,8 +8,9 @@ explains the rules themselves. This page is for maintainers and
 reviewers.
 
 The numbers below were reproduced on December 10, 2026 with Python
-3.12.12 on macOS. The program is deterministic, so a rerun should print
-the same table.
+3.12.12 on macOS. A fresh run starts controller processes that can miss
+their deadlines even with the same seeds. [Replay](../../PERSISTENCE.md#authoritative-state-and-controller-continuation)
+uses the same starting state, rules and recorded inputs.
 
 ## What was run
 
@@ -34,7 +35,7 @@ nothing to disk.
 | Maps | Three 9 by 9 grids generated from terrain seeds 0, 1 and 2. Each cell is independently a wall with probability 25%. Nothing guarantees that the floor is connected |
 | Unit | One per run, placed on the first floor cell found reading the map row by row from the north-west corner. It has Walking hardware and, in the camera run, a camera of range 2 |
 | Length | 64 ticks per run. The controller is run 64 times, on ticks 0 to 63, and its last action produces tick 64 |
-| Runs | Nine: three per map. There are no repeats, because nothing varies between repeats. No seed was discarded or replaced |
+| Runs | Nine: three per map. No repeats. No seed was discarded or replaced |
 
 On each map the three runs start from the same map, the same starting
 cell and the same number of ticks. They differ in the unit's hardware and

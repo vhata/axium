@@ -276,64 +276,72 @@ before changing code that a kept world depends on.
 The checklist, with the files involved:
 
 1. **Define it in the rules package.** Follow
-   [Extending the rules](RULES.md#extending-the-rules) for the payload
-   and argument types, the `ComponentType` constants, the validator,
-   the effect, the registration and the rule tests. `combat.py` in
-   `packages/rules/src/axium_rules/` is the most recent example.
-2. **Make it callable by controllers.** Registering an action does not
-   do this. In `packages/rules/src/axium_rules/controller.py`:
-   - add the new action set to the list `check_controller_registry`
-     accepts, or the adapter rejects the whole registry;
-   - add a branch to `bind_actions` that converts the controller's JSON
-     arguments into your argument type;
-   - if controllers need to see something new, project it in `observe`;
-   - if a component grants a capability controllers should be told
-     about, add it to `controller_capabilities`.
+    [Extending the rules](RULES.md#extending-the-rules) for the payload
+    and argument types, the `ComponentType` constants, the validator,
+    the effect, the registration and the rule tests. `combat.py` in
+    `packages/rules/src/axium_rules/` is the most recent example.
 
-   [Adding a controller-callable action](RUNTIME.md#adding-a-controller-callable-action)
-   has the detail.
+2. **Make it callable by controllers.** Registering an action does not
+    do this. Update `packages/rules/src/axium_rules/controller.py`.
+
+    - Add the new action set to the list `check_controller_registry`
+      accepts, or the adapter rejects the whole registry.
+    - Add a branch to `bind_actions` that converts the controller's JSON
+      arguments into your argument type.
+    - If controllers need to see something new, project it in `observe`.
+    - If a component grants a capability controllers should be told
+      about, add it to `controller_capabilities`.
+
+    [Adding a controller-callable action](RUNTIME.md#adding-a-controller-callable-action)
+    has the detail.
+
 3. **Extend the protocol if the observation changed.** New observation
-   fields need a `TypedDict` entry and validation in
-   `packages/protocol/src/axium_protocol/__init__.py`, because
-   `validate_request` rejects fields it does not know. A new action name
-   needs no protocol change: `validate_response` checks only the shape
-   of each action. Read
-   [Protocol versions and encoding](RUNTIME.md#protocol-versions-and-encoding)
-   before changing what version 5 means.
+    fields need a `TypedDict` entry and validation in
+    `packages/protocol/src/axium_protocol/__init__.py`, because
+    `validate_request` rejects fields it does not know. A new action name
+    needs no protocol change. `validate_response` checks only the shape
+    of each action. Read
+    [Protocol versions and encoding](RUNTIME.md#protocol-versions-and-encoding)
+    before changing what version 5 means.
+
 4. **Teach persistence to store it.** In
-   `packages/persistence/src/axium_persistence/codec.py`, add each new
-   component to the `PAYLOADS` table and each new argument type to the
-   `ARGUMENTS` table, with its fields. These tables are closed: a world
-   holding a component that is not listed cannot be encoded. If you
-   added a new registry factory instead of extending an existing one,
-   add it to `check_registry` in `identity.py`, which accepts only the
-   built-in registries.
+    `packages/persistence/src/axium_persistence/codec.py`, add each new
+    component to the `PAYLOADS` table and each new argument type to the
+    `ARGUMENTS` table, with its fields. These tables are closed. A world
+    holding a component that is not listed cannot be encoded. If you
+    added a new registry factory instead of extending an existing one,
+    add it to `check_registry` in `identity.py`, which accepts only the
+    built-in registries.
+
 5. **Put it in the starter world, if players should meet it.** New
-   worlds are built by `packages/server/src/axium_server/starter.py`
-   with `combat.make_registry()`. `starter-v1` is the only scenario
-   `axium-server init` accepts.
+    worlds are built by `packages/server/src/axium_server/starter.py`
+    with `combat.make_registry()`. `starter-v1` is the only scenario
+    `axium-server init` accepts.
+
 6. **Test each layer you touched outside the rules.** Adapter
-   projection and binding in the `test_*_controller.py` files in
-   `packages/rules/tests/`, message validation in
-   `packages/protocol/tests/`, and a round trip in
-   `packages/persistence/tests/test_codec.py`. Use fixed seeds.
-   [Quality and review](QUALITY.md#test-policy) has the test policy.
+    projection and binding in the `test_*_controller.py` files in
+    `packages/rules/tests/`, message validation in
+    `packages/protocol/tests/`, and a round trip in
+    `packages/persistence/tests/test_codec.py`. Use fixed seeds.
+    [Quality and review](QUALITY.md#test-policy) has the test policy.
+
 7. **Document it.** Write or update the player's rule page
-   ([movement](SPATIAL.md), [cameras](SENSORS.md),
-   [resources](RESOURCES.md), [radio](COMMUNICATIONS.md),
-   [damage](COMBAT.md), or a new one) from the controller's side, add
-   the implementation detail to [Ruleset internals](RULESETS.md), update
-   the [Controller protocol](CONTROLLERS.md) if messages changed, and
-   update [What exists today](STATUS.md).
-   [Writing documentation](DOCUMENTATION.md) has the rules.
+    ([movement](SPATIAL.md), [cameras](SENSORS.md),
+    [resources](RESOURCES.md), [radio](COMMUNICATIONS.md),
+    [damage](COMBAT.md), or a new one) from the controller's side, add
+    the implementation detail to [Ruleset internals](RULESETS.md), update
+    the [Controller protocol](CONTROLLERS.md) if messages changed, and
+    update [What exists today](STATUS.md).
+    [Writing documentation](DOCUMENTATION.md) has the rules.
+
 8. **Run `bash scripts/check.sh`.**
 
 ## Example programs
 
-These run the engine directly from the checkout, with no server. The
-first three print a short trace and finish at once. The others start
-real controller subprocesses, so they need macOS or Linux. None of them
-leaves files behind.
+The first three examples run the kernel or rules and print a short
+trace. The next five run controllers in subprocesses with the world in
+memory. The last two exercise storage and the server. Both use temporary
+directories. The examples that run controllers need macOS or Linux.
 
 | Command | What it shows | Described in |
 | --- | --- | --- |

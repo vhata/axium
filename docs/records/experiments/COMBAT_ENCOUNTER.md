@@ -9,8 +9,9 @@ behind the "See it run" section of
 themselves. This page is for maintainers and reviewers.
 
 The numbers below were reproduced on December 11, 2026 with Python
-3.12.12 on macOS. The program is deterministic, so a rerun should print
-the same output.
+3.12.12 on macOS. A fresh run starts controller processes that can miss
+their deadlines even with the same seeds. [Replay](../../PERSISTENCE.md#authoritative-state-and-controller-continuation)
+uses the same starting state, rules and recorded inputs.
 
 ## What was run
 
@@ -33,7 +34,7 @@ no results to disk.
 | Simulation seed | 11. Nothing in these rules draws random numbers, so the seed does not affect the result |
 | Map | A fixed 9 by 9 grid. The floor is an open room, `x` from 1 to 7 and `y` from 1 to 5. No terrain seed is involved |
 | Length | 32 ticks per run. Each controller is run on ticks 0 to 31, and the last actions produce tick 32 |
-| Runs | Four. There are no repeats, because nothing varies between repeats |
+| Runs | Four. No repeats |
 
 The world holds four entities:
 

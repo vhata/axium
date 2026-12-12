@@ -161,10 +161,9 @@ Four things in it are worth copying into anything you write:
 - **It finds things by what they offer.** It does not assume the base is
   entity 1. It looks in `nearby` for anything with a `charger`.
 - **It gives way.** When two otherwise valid moves compete for the same
-  cell on the same tick, both moves are rejected. Two controllers that each retry straight
-  away will reject each other for ever, and neither unit moves again. This
-  one waits a tick when it is blocked on its way out, which lets the
-  gatherer through.
+  cell on the same tick, both moves are rejected. If both controllers
+  retry straight away they can keep blocking each other. This one waits
+  a tick when blocked on its way out, which lets the gatherer through.
 
 ## Test it before you deploy
 
