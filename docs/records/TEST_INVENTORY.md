@@ -209,6 +209,12 @@ The client is tested alone, and `test_civilization.py` runs the
 `civilization-starter/` controllers without importing any server-side
 package.
 
+[Tutorial tests](../../examples/test_player_tutorial.py) use the
+workspace's installed CLI and SDK over loopback HTTP. They check the
+first controller's delivery ticks, manufacturing and patrol, then run
+the copied starter workflow in a separate world. Both tests stop and
+restart real server processes.
+
 ## What the tests do not establish
 
 - A balanced or enjoyable game.
