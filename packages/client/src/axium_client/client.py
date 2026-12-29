@@ -18,13 +18,21 @@ class Client:
         token: str | None = None,
         *,
         timeout: float = 30.0,
+        allow_insecure_http: bool = False,
     ) -> None:
-        self._transport = Transport(url, token, timeout=timeout)
+        self._transport = Transport(
+            url, token, timeout=timeout, allow_insecure_http=allow_insecure_http
+        )
 
     @classmethod
     def from_config(cls, config: Config | None = None) -> Client:
         selected = load_config() if config is None else config
-        return cls(selected.url, selected.token, timeout=selected.timeout)
+        return cls(
+            selected.url,
+            selected.token,
+            timeout=selected.timeout,
+            allow_insecure_http=selected.allow_insecure_http,
+        )
 
     def status(self) -> Object:
         return self._transport.request("GET", "/status")

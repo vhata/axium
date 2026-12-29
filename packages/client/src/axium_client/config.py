@@ -15,6 +15,7 @@ class Config:
     url: str
     token: str | None = field(default=None, repr=False)
     timeout: float = 30.0
+    allow_insecure_http: bool = False
 
 
 def load_config(
@@ -22,11 +23,21 @@ def load_config(
     url: str | None = None,
     token_file: Path | None = None,
     timeout: float = 30.0,
+    allow_insecure_http: bool | None = None,
     environment: Mapping[str, str] | None = None,
 ) -> Config:
     env = os.environ if environment is None else environment
+    insecure = allow_insecure_http
+    if insecure is None:
+        setting = env.get("AXIUM_ALLOW_INSECURE_HTTP", "")
+        if setting not in ("", "0", "1"):
+            raise ClientError(
+                "invalid_configuration", "AXIUM_ALLOW_INSECURE_HTTP must be 1, 0 or unset"
+            )
+        insecure = setting == "1"
     selected_url = _safe_url(
-        url if url is not None else env.get("AXIUM_URL", "http://127.0.0.1:8000")
+        url if url is not None else env.get("AXIUM_URL", "http://127.0.0.1:8000"),
+        allow_insecure_http=insecure,
     )
     selected_file = token_file
     if selected_file is None and env.get("AXIUM_TOKEN_FILE"):
@@ -41,4 +52,4 @@ def load_config(
             ) from error
     else:
         token = env.get("AXIUM_TOKEN")
-    return Config(selected_url, _safe_token(token), timeout)
+    return Config(selected_url, _safe_token(token), timeout, insecure)

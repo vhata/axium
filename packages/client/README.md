@@ -47,15 +47,18 @@ export AXIUM_TOKEN_FILE=/path/to/world/management.token
 Both the CLI and the SDK connect directly and ignore proxy settings so
 a proxy cannot receive your management token. Plain HTTP is allowed
 only for `localhost` or a loopback IP address such as `127.0.0.1` or
-`[::1]`. Any other host requires HTTPS. The built-in server speaks plain
-HTTP, so keep the default address when running it on your own machine.
+`[::1]`. Any other host requires HTTPS unless you opt in to plain HTTP,
+as [Plain HTTP to another machine](#plain-http-to-another-machine)
+describes. The built-in server speaks plain HTTP, so keep the default
+address when running it on your own machine.
 
-Three options override the environment for one command:
+Four options override the environment for one command:
 
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--url URL` | Server address. Overrides `AXIUM_URL`. | `http://127.0.0.1:8000` |
 | `--token-file PATH` | File holding the token. Overrides `AXIUM_TOKEN_FILE`. | none |
+| `--allow-insecure-http` | Allow plain HTTP to a host that is not this machine. Same as `AXIUM_ALLOW_INSECURE_HTTP=1`. | off |
 | `--timeout SECONDS` | How long to wait for each socket operation. | `30` |
 
 These go **before** the command name:
@@ -71,7 +74,8 @@ After the command name they are an error:
 ```
 
 ```text
-usage: axium [-h] [--url URL] [--token-file TOKEN_FILE] [--timeout TIMEOUT]
+usage: axium [-h] [--url URL] [--token-file TOKEN_FILE]
+             [--allow-insecure-http] [--timeout TIMEOUT]
              {observe,targets,software,deployments,backlog,ops} ...
 axium: error: unrecognized arguments: --timeout 5
 ```
@@ -88,6 +92,37 @@ command line.
 `.venv/bin/axium --help` lists the commands, and every command explains
 its own arguments, for example `.venv/bin/axium deployments replace
 --help`.
+
+### Plain HTTP to another machine
+
+The built-in server has no HTTPS. To use the client against a server on
+another machine you have two choices.
+
+The safer one keeps the default settings: forward a local port to the
+server over SSH and connect to that. Nothing crosses the network
+unencrypted, and the server stays closed to other machines.
+[A player on another machine](../../docs/SERVER.md#a-player-on-another-machine)
+has the command.
+
+The other is to tell the client to accept plain HTTP:
+
+```bash
+export AXIUM_URL=http://192.168.1.20:8000
+export AXIUM_ALLOW_INSECURE_HTTP=1
+.venv/bin/axium ops status
+```
+
+`192.168.1.20` stands for the server's address. With this setting the
+management token is sent unencrypted on every request. Anyone who can
+see the traffic between the two machines can read it, and the token
+lets its holder run programs on the server machine as the server's
+user. Use it only on a network where you trust every machine and
+person, such as your own home network, and never across the internet.
+The server's operator must also have opened the server to the network.
+
+`AXIUM_ALLOW_INSECURE_HTTP` accepts `1` or `0`. In the SDK, pass
+`allow_insecure_http=True` to `Client` or to `load_config`. Without the
+setting, the client refuses the address before it sends anything.
 
 ## Commands
 

@@ -359,3 +359,61 @@ def test_create_never_treats_an_unknown_route_as_a_missing_note(endpoint: Endpoi
         Client(endpoint.url, "test-token").create_backlog("note", title="Trip")
     assert failure.value.code == "not_found" and failure.value.entry_id == "note"
     assert endpoint.requests == [("GET", "/player/backlog/note", None, "Bearer test-token")]
+
+
+REMOTE_HTTP = "http://192.0.2.10:8000"
+
+
+def test_remote_http_rejection_names_the_opt_in() -> None:
+    with pytest.raises(ClientError, match="--allow-insecure-http") as failure:
+        load_config(url=REMOTE_HTTP, environment={})
+    assert failure.value.code == "invalid_configuration"
+    assert "AXIUM_ALLOW_INSECURE_HTTP" in failure.value.message
+
+
+def test_remote_http_needs_an_explicit_opt_in() -> None:
+    config = load_config(url=REMOTE_HTTP, allow_insecure_http=True, environment={})
+    assert config.url == REMOTE_HTTP and config.allow_insecure_http
+    assert load_config(environment={"AXIUM_URL": REMOTE_HTTP, "AXIUM_ALLOW_INSECURE_HTTP": "1"}).url
+    assert not load_config(environment={"AXIUM_ALLOW_INSECURE_HTTP": "0"}).allow_insecure_http
+    assert not load_config(environment={}).allow_insecure_http
+    for value in ("0", ""):
+        with pytest.raises(ClientError, match="HTTPS"):
+            load_config(environment={"AXIUM_URL": REMOTE_HTTP, "AXIUM_ALLOW_INSECURE_HTTP": value})
+    with pytest.raises(ClientError, match="AXIUM_ALLOW_INSECURE_HTTP") as failure:
+        load_config(environment={"AXIUM_ALLOW_INSECURE_HTTP": "yes"})
+    assert failure.value.code == "invalid_configuration"
+    # The explicit argument wins over the environment in both directions.
+    with pytest.raises(ClientError, match="HTTPS"):
+        load_config(
+            url=REMOTE_HTTP,
+            allow_insecure_http=False,
+            environment={"AXIUM_ALLOW_INSECURE_HTTP": "1"},
+        )
+
+
+def test_opt_in_keeps_the_other_url_rules() -> None:
+    for url in ("http://user:pw@192.0.2.10:8000", "ftp://192.0.2.10", "http://192.0.2.10/?q=1"):
+        with pytest.raises(ClientError) as failure:
+            Client(url, "secret-token", allow_insecure_http=True)
+        assert failure.value.code == "invalid_configuration"
+
+
+def test_opted_in_client_sends_to_a_non_loopback_http_address(
+    endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 0.0.0.0 is not a loopback literal, but connecting to it reaches this host.
+    url = endpoint.url.replace("127.0.0.1", "0.0.0.0")
+    assert url != endpoint.url
+    with pytest.raises(ClientError, match="HTTPS"):
+        Client(url, "secret-token")
+    assert not endpoint.requests
+    with serve() as proxy:
+        monkeypatch.setenv("http_proxy", proxy.url)
+        monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+        config = load_config(
+            url=url, allow_insecure_http=True, environment={"AXIUM_TOKEN": "t0ken"}
+        )
+        assert Client.from_config(config).status() == {"ok": True}
+        assert not proxy.requests
+    assert endpoint.requests == [("GET", "/status", None, "Bearer t0ken")]

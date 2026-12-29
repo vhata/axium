@@ -129,11 +129,9 @@ world opened, so check it in the next step.
 
 `serve` listens on `127.0.0.1` port `8000`, which only programs on the
 same machine can reach. `--port NUMBER` chooses another port. Leave
-`--host` alone. The server speaks plain HTTP and the
-[client requires HTTPS](../packages/client/README.md#configuration) for
-other hosts, so changing the address alone cannot provide remote play.
-[Trust and exposure](SERVER_REFERENCE.md#trust-and-exposure) has the
-rest.
+`--host` alone unless you mean to open the server to other machines,
+which [A player on another machine](#a-player-on-another-machine)
+covers.
 
 ### Step 5: Check it and start the clock
 
@@ -436,6 +434,66 @@ export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
 
 Look for `"ready": true`. Continue with
 [Player commands and API](PLAYER.md#connecting).
+
+### A player on another machine
+
+The server has no HTTPS and one token with full control, so by default
+it accepts connections from its own machine only. A player elsewhere
+needs the client installed on their machine (copy them the wheel from
+`dist/`), a copy of the token file, and one of the two routes below.
+Send the token file over a channel you trust, such as `scp`.
+
+**Through SSH (safer).** If the player has an SSH login on the server
+machine, they forward a local port to the server and leave that command
+running:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 USER@SERVER
+```
+
+`USER@SERVER` is their login on the server machine. Their client then
+uses the default address, `http://127.0.0.1:8000`, as if the server were
+local. The traffic is encrypted and the server stays closed to every
+other machine. Nothing on the server changes.
+
+**Over the network, unencrypted.** Do this only on a network where you
+trust every machine and person, such as your own home network, and never
+across the internet. The token crosses the network in the clear on every
+request. Anyone who reads it can publish controllers, which run as
+programs with your permissions on the server machine.
+
+First open the server to the network. With a direct install, add
+`--host 0.0.0.0` to the `serve` command:
+
+```bash
+uv run --no-sync axium-server serve --data-dir "$AXIUM_HOME/world" --host 0.0.0.0
+```
+
+With Docker, publish the port on every address. Add this to
+`compose.override.yaml` in `$AXIUM_HOME/server` (create the file, or add
+the `ports` lines under the existing `axium:` entry), then run
+`docker compose up -d`:
+
+```yaml
+services:
+  axium:
+    ports: !override
+      - "8000:8000"
+```
+
+Then the player tells their client to accept plain HTTP, using the
+server machine's address in place of `SERVER`:
+
+```bash
+export AXIUM_URL=http://SERVER:8000
+export AXIUM_ALLOW_INSECURE_HTTP=1
+export AXIUM_TOKEN_FILE=/path/to/their/copy/of/management.token
+.venv/bin/axium ops status
+```
+
+Without `AXIUM_ALLOW_INSECURE_HTTP=1` the client refuses the address
+before sending anything. If the client reports `connection_failed`, a
+firewall on the server machine may be blocking port 8000.
 
 ## Where to go next
 

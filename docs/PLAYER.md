@@ -28,7 +28,9 @@ token.
 | The token itself | `AXIUM_TOKEN` | none | none |
 
 For the addresses the client accepts and how it handles proxies, see
-[Client configuration](../packages/client/README.md#configuration).
+[Client configuration](../packages/client/README.md#configuration). To
+play from a machine other than the server's, see
+[Plain HTTP to another machine](../packages/client/README.md#plain-http-to-another-machine).
 
 The token is created when the operator initializes a world. It is the file
 `management.token` in the world's data directory, readable only by the

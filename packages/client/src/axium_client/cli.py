@@ -28,13 +28,13 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "Play an Axium world from the command line: read what your home base sees, "
             "publish controllers, deploy them and control the clock. "
-            "Put --url, --token-file and --timeout before the command name."
+            "Put --url, --token-file, --allow-insecure-http and --timeout before the command name."
         ),
     )
     parser.add_argument(
         "--url",
         help=(
-            "server URL (HTTPS required outside loopback); "
+            "server URL (HTTPS required outside loopback unless --allow-insecure-http); "
             "overrides AXIUM_URL (default http://127.0.0.1:8000)"
         ),
     )
@@ -44,6 +44,15 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "file holding the server's management token; overrides AXIUM_TOKEN_FILE, "
             "and either file is used in preference to the AXIUM_TOKEN variable"
+        ),
+    )
+    parser.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        default=None,
+        help=(
+            "allow plain HTTP to a server on another machine; the management token "
+            "then crosses the network unencrypted. Same as AXIUM_ALLOW_INSECURE_HTTP=1"
         ),
     )
     parser.add_argument(
@@ -285,7 +294,12 @@ def _run(client: Client, args: argparse.Namespace) -> Object:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        config = load_config(url=args.url, token_file=args.token_file, timeout=args.timeout)
+        config = load_config(
+            url=args.url,
+            token_file=args.token_file,
+            timeout=args.timeout,
+            allow_insecure_http=args.allow_insecure_http,
+        )
         result = _run(Client.from_config(config), args)
     except ClientError as error:
         print(json.dumps(error.as_dict(), sort_keys=True), file=sys.stderr)

@@ -397,3 +397,26 @@ def test_update_requires_a_change(
     assert main(["backlog", "update", "note"]) == 2
     assert not requests
     assert json.loads(capsys.readouterr().err)["error"] == "invalid_request"
+
+
+def test_remote_http_flag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[str] = []
+
+    def request(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        seen.append(self.url + path)
+        return {"ok": True}
+
+    monkeypatch.setattr(Transport, "request", request)
+    monkeypatch.delenv("AXIUM_ALLOW_INSECURE_HTTP", raising=False)
+    monkeypatch.setenv("AXIUM_TOKEN", "secret-token")
+    remote = "http://192.0.2.10:8000"
+    assert main(["--url", remote, "ops", "status"]) == 2
+    refused = json.loads(capsys.readouterr().err)
+    assert refused["error"] == "invalid_configuration" and not seen
+    assert "--allow-insecure-http" in refused["message"]
+    assert main(["--url", remote, "--allow-insecure-http", "ops", "status"]) == 0
+    captured = capsys.readouterr()
+    assert seen == [remote + "/status"] and captured.err == ""
+    assert "secret-token" not in captured.out

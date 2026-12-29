@@ -612,7 +612,10 @@ that. For the HTTP side, keep these points in mind:
   reach.
 
 For those reasons, keep `--host` at `127.0.0.1` unless every machine that
-can reach the port is one you would trust with your user account.
+can reach the port is one you would trust with your user account. The
+`axium` client refuses plain HTTP to another machine unless the player
+opts in; [A player on another machine](SERVER.md#a-player-on-another-machine)
+describes that and the safer route through SSH.
 
 ## Related pages
 
