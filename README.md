@@ -29,8 +29,8 @@ sandbox. Run it locally with code you trust; see
 ## Work on Axium
 
 You need Python 3.12 and
-[uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 or a
-later 0.12 release, on macOS or Linux. From the repository root:
+[uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.17 or
+later, on macOS or Linux. From the repository root:
 
 ```bash
 bash scripts/setup.sh   # install the locked environment and this repo's git hooks

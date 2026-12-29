@@ -86,7 +86,7 @@ Check that you have the tools:
 | Tool | Check | You should see |
 | --- | --- | --- |
 | Git | `git --version` | Any recent version |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python packages | `uv --version` | `uv 0.12.17` or a later 0.12 release |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python packages | `uv --version` | `uv 0.12.17` or later |
 | Python 3.12 | `uv python find 3.12` | The path of a Python 3.12 interpreter |
 
 If the last check prints an error, run `uv python install 3.12`. Axium

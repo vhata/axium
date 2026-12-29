@@ -93,8 +93,7 @@ server's database to make a tutorial work.
 ## Build and preview the site
 
 The site is built with Zensical 0.1.5 from the Markdown in this
-repository. You need Python 3.12 and uv 0.12.17 or a later 0.12
-release, as for
+repository. You need Python 3.12 and uv 0.12.17 or later, as for
 [development](DEVELOPMENT.md#setup-and-checks). Run these from the
 repository root:
 
