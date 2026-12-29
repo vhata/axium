@@ -480,8 +480,8 @@ world you care about:
   only runs on the exact copy of Axium that created it.
 - Moving or renaming `server/` or `world/`.
 
-[Retaining a world](SERVER.md#retaining-a-world) explains why, and
-[Install and run a world](SERVER.md) covers running a server for longer
+[Retaining a world](OPERATING.md#retaining-a-world) explains why, and
+[Look after a world](OPERATING.md) covers running a server for longer
 than a tutorial.
 
 ## If something goes wrong

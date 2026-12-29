@@ -33,6 +33,7 @@ nav = [
   ] },
   { "Run a server" = [
     { "Install and run a world" = "docs/SERVER.md" },
+    { "Look after a world" = "docs/OPERATING.md" },
     { "Server reference" = "docs/SERVER_REFERENCE.md" },
     { "Upgrade from an older world" = "docs/UPGRADING.md" },
   ] },

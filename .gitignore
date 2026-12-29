@@ -10,3 +10,4 @@ dist/
 .worktrees/
 .docket/
 .local/
+compose.override.yaml

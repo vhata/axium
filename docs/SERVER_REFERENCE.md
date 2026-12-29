@@ -33,7 +33,7 @@ already there.
 | --- | --- | --- |
 | `--data-dir PATH` | required | Where to create the world. The directory is created, readable by you only, along with any missing parents. |
 | `--scenario NAME` | `starter-v1` | Which world to create. `starter-v1`, described in [Your starter world](STARTER_WORLD.md), is the only choice. |
-| `--seed INTEGER` | `11` | Seed for the world's random number generator. The map is the same for every seed. |
+| `--seed INTEGER` | `11` | Seed for the world's random number generator. The map is the same for every seed. A seed repeats the random sequence; controller input, timeouts and external state can still change play. |
 | `--interval SECONDS` | `5.0` | Seconds between ticks while the world runs, from `0.01` to `86400` (one day). |
 | `--running` | off | Make the world tick as soon as it is served. Without this option the world starts paused. |
 
@@ -104,7 +104,7 @@ the world's state is `failed` and
 All server output goes to standard error in the terminal where `serve`
 runs. Axium logs lifecycle changes at `INFO`, interrupted tick recovery
 at `WARNING` and failures at `ERROR` with the error code and traceback.
-See [Logs](SERVER.md#logs) for what to look for and how to save them.
+See [Logs](OPERATING.md#logs) for what to look for and how to save them.
 
 `serve` always runs as a single process. It refuses to start if the
 environment asks for anything else:
@@ -259,7 +259,7 @@ need an empty object. In the same terminal, this sends `POST /step` with
 ```
 
 The server reads the token file once, when it starts.
-[Change the management token](SERVER.md#change-the-management-token)
+[Change the management token](OPERATING.md#change-the-management-token)
 gives the rules for the file and how to replace it.
 
 ### The status object
@@ -347,7 +347,7 @@ so a client does not normally see `stopping` or `stopped`.
 
 When `state` is `failed`, `error_code` gives the kind of failure. The
 server's terminal output has the detail.
-[Troubleshooting](SERVER.md#troubleshooting) lists the causes of each
+[Troubleshooting](OPERATING.md#troubleshooting) lists the causes of each
 code and what to do.
 
 | `error_code` | Meaning |
@@ -616,8 +616,10 @@ can reach the port is one you would trust with your user account.
 
 ## Related pages
 
-- [Install and run a world](SERVER.md): installing, running under Docker,
-  backups and troubleshooting.
+- [Install and run a world](SERVER.md): installing, directly or under
+  Docker.
+- [Look after a world](OPERATING.md): logs, backups, what must not
+  change, and troubleshooting.
 - [Player commands and API](PLAYER.md): the player routes and the `axium`
   client.
 - [Upgrade from an older world](UPGRADING.md): moving a world to a newer
