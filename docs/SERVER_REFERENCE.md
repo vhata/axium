@@ -33,7 +33,7 @@ already there.
 | --- | --- | --- |
 | `--data-dir PATH` | required | Where to create the world. The directory is created, readable by you only, along with any missing parents. |
 | `--scenario NAME` | `starter-v1` | Which world to create. `starter-v1`, described in [Your starter world](STARTER_WORLD.md), is the only choice. |
-| `--seed INTEGER` | `11` | Seed for the world's random number generator. The map is the same for every seed. |
+| `--seed INTEGER` | `11` | Seed for the world's random number generator. The map is the same for every seed. A seed repeats the random sequence; controller input, timeouts and external state can still change play. |
 | `--interval SECONDS` | `5.0` | Seconds between ticks while the world runs, from `0.01` to `86400` (one day). |
 | `--running` | off | Make the world tick as soon as it is served. Without this option the world starts paused. |
 

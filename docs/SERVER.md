@@ -76,6 +76,14 @@ and the `axium` client into it. It takes a minute or two the first time
 and uses a little over 100 MB. Without `--all-packages` uv installs
 neither the server nor the client.
 
+Record which version you installed, somewhere outside `$AXIUM_HOME`. A
+world only opens with the version that created it, and this is how you
+find that version again:
+
+```bash
+git rev-parse HEAD
+```
+
 ### Step 3: Create a world
 
 Still in `$AXIUM_HOME/server`:
@@ -121,9 +129,11 @@ world opened, so check it in the next step.
 
 `serve` listens on `127.0.0.1` port `8000`, which only programs on the
 same machine can reach. `--port NUMBER` chooses another port. Leave
-`--host` alone: the server speaks plain HTTP, and
-[Trust and exposure](SERVER_REFERENCE.md#trust-and-exposure) explains why
-changing the address does not give you remote play.
+`--host` alone. The server speaks plain HTTP and the
+[client requires HTTPS](../packages/client/README.md#configuration) for
+other hosts, so changing the address alone cannot provide remote play.
+[Trust and exposure](SERVER_REFERENCE.md#trust-and-exposure) has the
+rest.
 
 ### Step 5: Check it and start the clock
 
@@ -199,20 +209,32 @@ its own name before going further, for example
 terminal you use for that world. A different name selects different
 storage.
 
+Record which version you installed, somewhere outside `$AXIUM_HOME`. A
+world only opens with the version that created it, and this is how you
+find that version again:
+
+```bash
+git rev-parse HEAD
+```
+
 ### Step 3: Choose where the world is kept
 
-Decide this now. Changing it later means moving the world or creating a
-new one.
+Decide this now, before the world exists. If you already created a world
+in the Docker volume and want a directory instead, the short way is to
+start over: `docker compose down --volumes` deletes that world, and you
+can then continue from here.
 
 | Choice | The world's files are | Choose it if |
 | --- | --- | --- |
 | A Docker volume (the default) | In storage that Docker manages, named `server_civilization`. You reach the files through Docker commands | You are happy to leave the files to Docker. This is the better-tested choice |
-| A directory you can see | In `$AXIUM_HOME/world`, as ordinary files | You want to look at the files, or back them up with your own tools |
+| A directory you can see | In `$AXIUM_HOME/world`, as ordinary files | You want to see the files on your own disk |
 
 For the Docker volume there is nothing to do. Go to step 4.
 
-For a directory, create it and tell Compose to use it. The second command
-writes a file called `compose.override.yaml` next to `compose.yaml`:
+For a directory, create it and tell Compose to use it. Still in
+`$AXIUM_HOME/server`, with `AXIUM_HOME` set as in step 2, run these. The
+second command writes a file called `compose.override.yaml` next to
+`compose.yaml`:
 
 ```bash
 mkdir -p "$AXIUM_HOME/world"
@@ -231,8 +253,9 @@ Linux the directory must be writable by that user:
 sudo chown 10001:10001 "$AXIUM_HOME/world"
 ```
 
-On macOS, Docker's file sharing takes care of ownership, and you can skip
-that command. Use a directory on a local disk, not a network share. This
+The world's files then belong to that user and are private to it, so on
+Linux reading or copying them yourself takes `sudo`. On macOS, Docker's
+file sharing takes care of ownership, and you can skip the command. Use a directory on a local disk, not a network share. This
 arrangement has been run on macOS with Colima only.
 
 ### Step 4: Build, create the world and start the server
@@ -250,6 +273,11 @@ container the world is always at `/data`, whichever choice you made in
 step 3, so keep `--data-dir /data`. The third command starts the server
 in the background.
 
+If you chose a directory, check that the world went there:
+`ls "$AXIUM_HOME/world"` lists `world.sqlite3` and `management.token`.
+If it is empty, the override file was not picked up. Check that it is in
+`$AXIUM_HOME/server` and holds the full path of your directory.
+
 The world is created paused, with five seconds between ticks.
 [`init` in the server reference](SERVER_REFERENCE.md#init) lists the
 options that change this.
@@ -260,9 +288,10 @@ options that change this.
 docker compose ps
 ```
 
-Within half a minute the `STATUS` column reads `Up ... (healthy)`.
-Healthy means the world is open and able to tick. If it reads
-`(unhealthy)`, run `docker compose logs axium` and go to
+The `STATUS` column reads `(health: starting)` at first, and within half
+a minute `Up ... (healthy)`. Healthy means the world is open and able to
+tick; a paused world is healthy. If it still reads `(health: starting)`
+after a minute, or reads `(unhealthy)`, run `docker compose logs axium` and go to
 [Troubleshooting](OPERATING.md#troubleshooting).
 
 The image contains the `axium` client, so you can control the world from
@@ -293,14 +322,15 @@ The server is published on `127.0.0.1:8000` of your machine only. The log
 line `Uvicorn running on http://0.0.0.0:8000` refers to the inside of the
 container.
 
-### Step 6: Stop and start again
+### Step 6: Stop and start the container
 
 | Command | What it does | The world |
 | --- | --- | --- |
 | `docker compose stop` | Stops the server after the tick it is on | Kept |
 | `docker compose start` | Starts it again | The same world |
+| `docker compose restart` | Stops and starts it | Kept |
 | `docker compose down` | Removes the container. `docker compose up -d` brings it back | Kept |
-| `docker compose down --volumes` | Removes the container and the Docker volume | **Deleted** if it is in the Docker volume. There is no confirmation and no undo |
+| `docker compose down --volumes` | Removes the container and the Docker volume | **Deleted** if it is in the Docker volume, with no confirmation and no undo. A world in a directory is kept |
 
 The world is now running. Go on to [Connect a player](#connect-a-player).
 
@@ -342,13 +372,13 @@ the server machine, under the same user account. The token grants full
 control of the world, so give it only to people you would let run
 programs on this machine.
 
-**With a direct install** you already have all three. The client is
+**Direct install.** You already have all three. The client is
 `$AXIUM_HOME/server/.venv/bin/axium` and the token is
 `$AXIUM_HOME/world/management.token`, as in
 [step 5](#step-5-check-it-and-start-the-clock). The rest of this section
 is for a player who wants the client in a directory of their own.
 
-**With Docker**, the client inside the container is enough for the `ops`
+**Docker.** The client inside the container is enough for the `ops`
 commands. To write and deploy controllers, a player needs the client on
 the machine itself, which takes the two steps below.
 
@@ -394,8 +424,9 @@ mkdir "$AXIUM_HOME/player" && cd "$AXIUM_HOME/player" &&
 ```
 
 Then, from `$AXIUM_HOME/player`, point the client at the server and the
-token. For Docker, use the path the previous block printed in place of
-the token path shown here.
+token. For Docker, set `AXIUM_TOKEN_FILE` to the path that
+[Get the token file](#get-the-token-file-docker-only) printed, in place
+of the path shown here.
 
 ```bash
 export AXIUM_URL=http://127.0.0.1:8000

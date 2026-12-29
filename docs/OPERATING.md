@@ -19,11 +19,14 @@ cd "$AXIUM_HOME/server"
 ```
 
 With a direct install, `axium` commands also need
-`export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"`.
+`export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"`. With
+Docker, if you set `COMPOSE_PROJECT_NAME` when you installed, set it
+again in every new terminal.
 
 ## Record what you installed
 
-Do this once, now. A world only opens with the version of Axium that
+The install page asks you to do this. If you did not, do it now, before
+anything changes. A world only opens with the version of Axium that
 created it, and this is how you find that version again:
 
 ```bash
@@ -107,9 +110,11 @@ even if the world has failed. `/readyz` returns the same status as `ops
 status`, with HTTP 200 when the world is open and HTTP 503 when it is not.
 `/readyz` is the one to watch.
 
-**Docker.** `docker compose ps` runs the `/readyz` check for you: the
-`STATUS` column reads `(healthy)` when the world is open and
-`(unhealthy)` when it is not.
+Both installations answer on these addresses. With Docker,
+`docker compose ps` also shows the result of a `/readyz` check that the
+container runs every ten seconds: the `STATUS` column reads `(healthy)`
+when the world is open. It takes up to a minute to change to
+`(unhealthy)` after a world fails.
 
 ## Back up
 
@@ -179,10 +184,8 @@ Keep all three files together. If you do not see `Backup complete`, keep
 your previous backup and investigate the error. To continue with the
 original world run `docker compose start` and resume when ready.
 
-If the world is in a directory you can see, you can also copy that
-directory while the service is stopped, following the three cautions in
-the direct-install part. Save the image as well, as the block above does:
-the directory alone does not open without it.
+The block works the same whether the world is in the Docker volume or in
+a directory you can see.
 
 ## Restore
 
@@ -299,9 +302,9 @@ operation receipts or settings differ. Check these separately.
 Python build and core game code. Validation also checks the server
 package separately.
 
-`axium-server inspect --data-dir ...` is a quicker, shallower version that
-prints the tick and the fingerprints without checking the controller
-files.
+`inspect` is a quicker, shallower version that prints the tick and the
+fingerprints without checking the controller files. Put it in place of
+`validate` in either command above.
 
 ## Disk space and start-up time
 
@@ -360,6 +363,11 @@ docker compose run --rm --entrypoint sh axium -c '
   mv -f management.token.new management.token
   echo "Token replaced"
 '
+```
+
+When it has printed `Token replaced`, start the server again:
+
+```bash
 docker compose start
 ```
 
@@ -395,12 +403,12 @@ created.
 
 So, for a world you want to keep:
 
-- Do not update, edit or switch branches in `$AXIUM_HOME/server`. To try
-  a newer Axium, clone it into a different directory and give it a
-  different data directory.
-- Do not move or rename `$AXIUM_HOME`, `server/` or the data directory,
-  and do not delete `server/.venv`.
-- With Docker, [save the built image with the volume](#back-up).
+- Direct install: do not update, edit or switch branches in
+  `$AXIUM_HOME/server`. To try a newer Axium, clone it into a different
+  directory and give it a different data directory.
+- Direct install: do not move or rename `$AXIUM_HOME`, `server/` or the
+  data directory, and do not delete `server/.venv`.
+- Docker: [save the built image with the world](#back-up).
   The Dockerfile pins the Python and uv images by digest, but rebuilding
   with a changed checkout can still produce a different installation.
 
@@ -414,18 +422,20 @@ These changes are reversible. Put things back and the world opens again.
 A world that failed to open comes back paused, even if it was running
 before, so finish with `ops resume`.
 
-- **The code changed.** Return the checkout to the
+- **The code changed (direct install).** Return the checkout to the
   [version you recorded](#record-what-you-installed):
   `git -C "$AXIUM_HOME/server" checkout VERSION`, where `VERSION` is the
   identifier you kept.
-- **Files were edited.** `git -C "$AXIUM_HOME/server" status` lists them.
+- **Files were edited (direct install).**
+  `git -C "$AXIUM_HOME/server" status` lists them.
   `git -C "$AXIUM_HOME/server" restore .` puts every file back as it was
   and discards the edits, so copy anything you want to keep first.
-- **The program was deleted or `.venv` was removed.** Clone the recorded
-  version into the same path and run the same `uv sync` command. The
+- **The program was deleted or `.venv` was removed (direct install).**
+  Clone the recorded version into the same path and run the same
+  `uv sync` command. The
   `controller executable is missing` message gives the recorded path.
 - **A directory moved.** Move it back.
-- **The image was rebuilt.** Load the saved image, or check out the
+- **The image was rebuilt (Docker).** Load the saved image, or check out the
   recorded version and build again.
 
 ### Moving a world to another machine
@@ -475,8 +485,9 @@ before starting the server. Backups and player directories stay in place.
 **Docker.** Inspect `docker compose ps -a` from `$AXIUM_HOME/server` and
 confirm the project and [where the world is](#where-the-worlds-files-are).
 `docker compose down` removes the container and keeps the world.
-Removing the volume, or deleting the directory, permanently deletes the
-world. Keep the matching image and a verified backup before you do
+`docker compose down --volumes` also removes the Docker volume, which
+permanently deletes a world kept there. A world in a directory is
+deleted only when you delete the directory. Keep the matching image and a verified backup before you do
 either.
 
 ## Troubleshooting
