@@ -19,11 +19,13 @@ Every command on this page is run from the root of your checkout.
 | Tool | Check | You should see |
 | --- | --- | --- |
 | Git | `git --version` | Any recent version |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/), which manages Python and the project's packages | `uv --version` | `uv 0.12.17` or a later 0.12 release |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/), which manages Python and the project's packages | `uv --version` | `uv 0.12.17` or later |
 | Python 3.12 | `uv python find 3.12` | The path of a Python 3.12 interpreter |
 
-The uv range comes from `required-version` in the root `pyproject.toml`
-(`>=0.12.17,<0.13`). uv refuses to run project commands outside it.
+The uv minimum comes from `required-version` in the root `pyproject.toml`
+(`>=0.12.17`). An older uv refuses to run project commands. There is no
+upper limit; the checks on GitHub run 0.12.17, the oldest version
+allowed.
 The Python range is `>=3.12,<3.13`, so 3.13 will not work.
 
 If uv is missing or too old, follow the installation page linked in the
