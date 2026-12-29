@@ -55,6 +55,9 @@ def _loopback_authority(authority: str) -> bool:
 
 
 def _safe_url(value: str, *, allow_insecure_http: bool = False) -> str:
+    if type(allow_insecure_http) is not bool:
+        # A truthy string such as "0" must never switch the protection off.
+        raise ClientError("invalid_configuration", "allow_insecure_http must be True or False")
     try:
         parsed = urllib.parse.urlsplit(value)
     except ValueError as error:
@@ -86,7 +89,8 @@ def _safe_url(value: str, *, allow_insecure_http: bool = False) -> str:
             "invalid_configuration",
             "Use HTTPS unless connecting to localhost or a loopback IP. To send the "
             "management token unencrypted over a network you trust, pass "
-            "--allow-insecure-http or set AXIUM_ALLOW_INSECURE_HTTP=1",
+            "--allow-insecure-http or set AXIUM_ALLOW_INSECURE_HTTP=1 "
+            "(in the SDK, allow_insecure_http=True)",
         )
     return value.rstrip("/")
 

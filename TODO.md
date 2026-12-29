@@ -18,13 +18,13 @@ whole-codebase reviews belong in the [review backlog](review/BACKLOG.md).
   - Source: Independent review of the live tutorial tests on `review/protect-world-recovery-instructions`, 2026-12-11.
   - Starting point: examples/server_lifecycle.py, `request`.
 
-### P2 Normal
-
 - [TOOLING] `widen-python-version-range` — **Support Python versions newer than 3.12.**
   - Concern: Every package requires Python `>=3.12,<3.13`, and no reason for the upper bound is recorded. Distributions now ship newer Pythons, so a player needs uv to fetch 3.12 before the client will install. Removing the bound is not enough: with it removed and the lockfile re-resolved, the suite under the project's warnings-as-errors setting had 14 failures and 2 errors on 3.13.18 and 9 failures and 2 errors on 3.14.11.
   - Recommendation: Fix the two causes found, then set `>=3.12` and add the newer versions to CI. (1) Python 3.13 warns when an SQLite connection is garbage-collected unclosed; with that warning ignored 3.13 passes fully, so find whether the leaks are in product code or only in tests and close them. (2) On 3.14 `test_deep_memory_file_is_structured_invalid_input` fails because the client rejects a deeply nested memory file by catching `RecursionError`, which 3.14 no longer raises for that input; replace interpreter-dependent depth checks with an explicit limit, and check the same pattern in the server and persistence code. The floor stays at 3.12 because the code uses `type` statements. `uv.lock` must be regenerated, and a world still opens only with the Python build that created it. The client alone is a cheaper first step.
   - Starting point: `requires-python` in pyproject.toml and packages/*/pyproject.toml; packages/client/src/axium_client/cli.py and transport.py (`RecursionError`); `filterwarnings` in pyproject.toml.
   - Source: Trial on 3.13 and 3.14 after the uv range was widened, 2026-12-28.
+
+### P2 Normal
 
 - [RULES] `review-own-hardware-pseudo-components` — **Decide whether `position`, `nonblocking` and `protection` should appear in a controller's own `hardware` list.**
   - Concern: A controller's `observation.hardware` lists every installed component, including `position`, `nonblocking`, `protection`, `deposit` and `wreckage`, each with integrity 1/1. To a player these are not hardware and cannot be damaged, so the list reads oddly.

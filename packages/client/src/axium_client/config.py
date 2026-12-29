@@ -27,14 +27,12 @@ def load_config(
     environment: Mapping[str, str] | None = None,
 ) -> Config:
     env = os.environ if environment is None else environment
-    insecure = allow_insecure_http
-    if insecure is None:
-        setting = env.get("AXIUM_ALLOW_INSECURE_HTTP", "")
-        if setting not in ("", "0", "1"):
-            raise ClientError(
-                "invalid_configuration", "AXIUM_ALLOW_INSECURE_HTTP must be 1, 0 or unset"
-            )
-        insecure = setting == "1"
+    setting = env.get("AXIUM_ALLOW_INSECURE_HTTP", "")
+    if setting not in ("", "0", "1"):
+        raise ClientError(
+            "invalid_configuration", "AXIUM_ALLOW_INSECURE_HTTP must be 1, 0 or unset"
+        )
+    insecure = setting == "1" if allow_insecure_http is None else allow_insecure_http
     selected_url = _safe_url(
         url if url is not None else env.get("AXIUM_URL", "http://127.0.0.1:8000"),
         allow_insecure_http=insecure,

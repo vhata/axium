@@ -18,7 +18,7 @@ from typing import cast
 
 import pytest
 
-from axium_client import Client, ClientError, load_config
+from axium_client import Client, ClientError, Config, load_config
 from axium_client.cli import main
 from axium_client.transport import Object, Transport
 
@@ -417,3 +417,30 @@ def test_opted_in_client_sends_to_a_non_loopback_http_address(
         assert Client.from_config(config).status() == {"ok": True}
         assert not proxy.requests
     assert endpoint.requests == [("GET", "/status", None, "Bearer t0ken")]
+
+
+def test_hand_built_config_and_transport_default_to_refusing_remote_http() -> None:
+    with pytest.raises(ClientError, match="HTTPS"):
+        Client.from_config(Config(REMOTE_HTTP, "secret-token"))
+    with pytest.raises(ClientError, match="HTTPS"):
+        Transport(REMOTE_HTTP, "secret-token")
+    assert Client(REMOTE_HTTP, "secret-token", allow_insecure_http=True)
+
+
+@pytest.mark.parametrize("value", ["0", "1", "no", 1, None])
+def test_opt_in_must_be_a_real_boolean(value: object) -> None:
+    with pytest.raises(ClientError) as failure:
+        Client(REMOTE_HTTP, "secret-token", allow_insecure_http=value)  # type: ignore[arg-type]
+    assert failure.value.code == "invalid_configuration"
+    if value is not None:
+        with pytest.raises(ClientError):
+            load_config(url=REMOTE_HTTP, allow_insecure_http=value, environment={})  # type: ignore[arg-type]
+
+
+def test_invalid_environment_setting_is_rejected_even_with_the_argument() -> None:
+    with pytest.raises(ClientError, match="AXIUM_ALLOW_INSECURE_HTTP"):
+        load_config(
+            url=REMOTE_HTTP,
+            allow_insecure_http=True,
+            environment={"AXIUM_ALLOW_INSECURE_HTTP": "yes"},
+        )

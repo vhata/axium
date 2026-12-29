@@ -420,3 +420,23 @@ def test_remote_http_flag(
     captured = capsys.readouterr()
     assert seen == [remote + "/status"] and captured.err == ""
     assert "secret-token" not in captured.out
+
+
+def test_remote_http_environment_setting_reaches_the_cli(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[str] = []
+
+    def request(self: Transport, method: str, path: str, body: Object | None = None) -> Object:
+        seen.append(self.url + path)
+        return {"ok": True}
+
+    monkeypatch.setattr(Transport, "request", request)
+    monkeypatch.setenv("AXIUM_TOKEN", "secret-token")
+    monkeypatch.setenv("AXIUM_URL", "http://192.0.2.10:8000")
+    monkeypatch.setenv("AXIUM_ALLOW_INSECURE_HTTP", "0")
+    assert main(["ops", "status"]) == 2 and not seen
+    capsys.readouterr()
+    monkeypatch.setenv("AXIUM_ALLOW_INSECURE_HTTP", "1")
+    assert main(["ops", "status"]) == 0
+    assert seen == ["http://192.0.2.10:8000/status"]
