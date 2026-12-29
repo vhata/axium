@@ -9,7 +9,7 @@ It applies only to worlds created by the build at commit `6505202`, which
 stored worlds in an older format. A world created by the current code has
 no upgrade path yet. If you update the checkout that such a world runs
 from, the world will not start, so read
-[Retaining a world](SERVER.md#retaining-a-world) before you change
+[Retaining a world](OPERATING.md#retaining-a-world) before you change
 anything. To tell the two kinds apart, see
 [Check which kind of world you have](#check-which-kind-of-world-you-have).
 
@@ -327,7 +327,7 @@ stopped.
 The token is the same one the old world used, so a player's client needs
 only the new `AXIUM_TOKEN_FILE` path, or no change at all if it reads the
 token from its own copy. To replace the token, follow
-[Change the management token](SERVER.md#change-the-management-token).
+[Change the management token](OPERATING.md#change-the-management-token).
 
 ## Upgrade a world that runs in Docker
 
@@ -666,7 +666,7 @@ If `upgrade` was interrupted and you cannot tell whether it finished, run
 upgrade finished and the world is ready.
 
 Once the new world is running, problems are handled as for any other
-world. See [Install and run a world](SERVER.md).
+world. See [Look after a world](OPERATING.md#troubleshooting).
 
 ## Going back to the old world
 
@@ -688,8 +688,8 @@ both as the same civilization.
   store it privately.
 - The new world is in the current format, and is now tied to the new
   checkout or image exactly as it is. Do not update either in place. See
-  [Retaining a world](SERVER.md#retaining-a-world).
+  [Retaining a world](OPERATING.md#retaining-a-world).
 
-Next: [Install and run a world](SERVER.md) covers day-to-day operation,
+Next: [Look after a world](OPERATING.md) covers day-to-day operation,
 and [Player commands and API](PLAYER.md) covers what players can do with
 the upgraded world.

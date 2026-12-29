@@ -41,7 +41,7 @@ starter world.
   code underneath an existing world stops that world from starting. Keep
   that checkout, its Python environment and the world's directory
   unchanged, and start a new world to try newer code. See
-  [Retaining a world](SERVER.md#retaining-a-world).
+  [Retaining a world](OPERATING.md#retaining-a-world).
 - Controllers are not sandboxed, and a server has one player and one
   credential. See
   [Trust and safety](CONCEPTS.md#trust-and-safety).

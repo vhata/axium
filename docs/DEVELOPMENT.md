@@ -193,7 +193,7 @@ prints `Success: no issues found in 12 source files`.
 | `review/` | The index of whole-codebase reviews, their snapshots, and `BACKLOG.md`, the findings promoted from them. |
 | `plans/` | Dated implementation plans for larger pieces of work. |
 | `AGENTS.md` | Instructions for coding agents working in this repository. |
-| `Dockerfile`, `compose.yaml` | The container image and Compose file described in [Install and run a world](SERVER.md#docker-compose). |
+| `Dockerfile`, `compose.yaml` | The container image and Compose file described in [Install and run a world](SERVER.md#run-it-in-docker). |
 | `pyproject.toml`, `uv.lock`, `.python-version` | The workspace definition, tool configuration, locked dependency versions and Python version. |
 
 Git ignores `.venv/`, `dist/`, `.cache/` (documentation build output),
@@ -271,7 +271,7 @@ changed` followed by the changed packages or Python. A server edit
 gives `incompatible player initialization (axium_server changed)`.
 Restoring the original code and Python lets you open the world again.
 Develop against throwaway worlds, and read
-[Retaining a world](SERVER.md#retaining-a-world) and
+[Retaining a world](OPERATING.md#retaining-a-world) and
 [Canonical encoding and compatibility](PERSISTENCE.md#canonical-encoding-and-compatibility)
 before changing code that a kept world depends on.
 
