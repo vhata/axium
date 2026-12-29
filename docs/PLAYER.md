@@ -26,9 +26,12 @@ token.
 | Server address | `AXIUM_URL` | `--url` | `http://127.0.0.1:8000` |
 | File holding the token | `AXIUM_TOKEN_FILE` | `--token-file` | none |
 | The token itself | `AXIUM_TOKEN` | none | none |
+| Allow plain HTTP to another machine | `AXIUM_ALLOW_INSECURE_HTTP=1` | `--allow-insecure-http` | off |
 
 For the addresses the client accepts and how it handles proxies, see
-[Client configuration](../packages/client/README.md#configuration).
+[Client configuration](../packages/client/README.md#configuration). To
+play from a machine other than the server's, see
+[Plain HTTP to another machine](../packages/client/README.md#plain-http-to-another-machine).
 
 The token is created when the operator initializes a world. It is the file
 `management.token` in the world's data directory, readable only by the
@@ -537,8 +540,8 @@ failure above.
 
 | Method | Does the same as |
 | --- | --- |
-| `Client(url, token, timeout=30.0)` | Connects with explicit settings. |
-| `Client.from_config(load_config())` | Connects using `AXIUM_URL`, `AXIUM_TOKEN_FILE` and `AXIUM_TOKEN`. |
+| `Client(url, token, timeout=30.0, allow_insecure_http=False)` | Connects with explicit settings. |
+| `Client.from_config(load_config())` | Connects using `AXIUM_URL`, `AXIUM_TOKEN_FILE`, `AXIUM_TOKEN` and `AXIUM_ALLOW_INSECURE_HTTP`. |
 | `status()` | `ops status` |
 | `pause()` | `ops pause` |
 | `resume()` | `ops resume` |

@@ -54,7 +54,10 @@ def _loopback_authority(authority: str) -> bool:
         return False
 
 
-def _safe_url(value: str) -> str:
+def _safe_url(value: str, *, allow_insecure_http: bool = False) -> str:
+    if type(allow_insecure_http) is not bool:
+        # A truthy string such as "0" must never switch the protection off.
+        raise ClientError("invalid_configuration", "allow_insecure_http must be True or False")
     try:
         parsed = urllib.parse.urlsplit(value)
     except ValueError as error:
@@ -76,9 +79,18 @@ def _safe_url(value: str) -> str:
         _ = parsed.port
     except ValueError as error:
         raise ClientError("invalid_configuration", "URL has an invalid port") from error
-    if parsed.scheme == "http" and not _loopback_authority(parsed.netloc):
+    if (
+        parsed.scheme == "http"
+        and not allow_insecure_http
+        and not _loopback_authority(parsed.netloc)
+    ):
+        # Plain HTTP shows the management token to anyone on the network path.
         raise ClientError(
-            "invalid_configuration", "Use HTTPS unless connecting to localhost or a loopback IP"
+            "invalid_configuration",
+            "Use HTTPS unless connecting to localhost or a loopback IP. To send the "
+            "management token unencrypted over a network you trust, pass "
+            "--allow-insecure-http or set AXIUM_ALLOW_INSECURE_HTTP=1 "
+            "(in the SDK, allow_insecure_http=True)",
         )
     return value.rstrip("/")
 
@@ -120,8 +132,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Transport:
-    def __init__(self, url: str, token: str | None, *, timeout: float = 30.0) -> None:
-        self.url = _safe_url(url)
+    def __init__(
+        self,
+        url: str,
+        token: str | None,
+        *,
+        timeout: float = 30.0,
+        allow_insecure_http: bool = False,
+    ) -> None:
+        self.url = _safe_url(url, allow_insecure_http=allow_insecure_http)
         self._token = _safe_token(token)
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
             raise ClientError("invalid_configuration", "Timeout must be a positive finite number")

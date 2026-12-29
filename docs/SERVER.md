@@ -129,11 +129,9 @@ world opened, so check it in the next step.
 
 `serve` listens on `127.0.0.1` port `8000`, which only programs on the
 same machine can reach. `--port NUMBER` chooses another port. Leave
-`--host` alone. The server speaks plain HTTP and the
-[client requires HTTPS](../packages/client/README.md#configuration) for
-other hosts, so changing the address alone cannot provide remote play.
-[Trust and exposure](SERVER_REFERENCE.md#trust-and-exposure) has the
-rest.
+`--host` alone unless you mean to open the server to other machines,
+which [A player on another machine](#a-player-on-another-machine)
+covers.
 
 ### Step 5: Check it and start the clock
 
@@ -436,6 +434,101 @@ export AXIUM_TOKEN_FILE="$AXIUM_HOME/world/management.token"
 
 Look for `"ready": true`. Continue with
 [Player commands and API](PLAYER.md#connecting).
+
+### A player on another machine
+
+The server has no HTTPS and one token with full control, so by default
+it accepts connections from its own machine only. A player elsewhere
+needs three things: the client, a copy of the token file, and one of the
+two routes below.
+
+For the client, their machine needs uv and Python 3.12. Copy them the
+wheel that [the build above](#install-the-client-in-a-player-directory)
+left in `$AXIUM_HOME/server/dist/`. They install it with the same
+`uv venv` and `uv pip install` commands, in a directory of their own,
+giving the path of their copy of the wheel. Send the token file over a
+channel you trust, such as `scp`.
+
+**Through SSH (safer).** If the player has an SSH login on the server
+machine, they forward a local port to the server and leave that command
+running:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 USER@SERVER
+```
+
+`USER@SERVER` is their login on the server machine. The command prints
+nothing while it works. Their client then uses the default address, `http://127.0.0.1:8000`, as if the server were
+local. The traffic is encrypted and the server stays closed to every
+other machine. Nothing on the server changes.
+
+**Over the network, unencrypted.** Do this only on a network where you
+trust every machine and person, such as your own home network, and never
+across the internet. The token crosses the network in the clear on every
+request. Anyone who reads it can publish controllers, which run as
+programs with your permissions on the server machine.
+
+First open the server to the network.
+
+**Direct install.** Stop the server with Ctrl-C. From
+`$AXIUM_HOME/server`, start it again with `--host 0.0.0.0`, which makes
+it listen on every network address of the machine:
+
+```bash
+uv run --no-sync axium-server serve --data-dir "$AXIUM_HOME/world" --host 0.0.0.0
+```
+
+The last line it prints then reads
+`Uvicorn running on http://0.0.0.0:8000`.
+
+**Docker.** Publish the port on every address by editing
+`compose.override.yaml` in `$AXIUM_HOME/server`. If you did not create
+that file in step 3, create it with this content:
+
+```yaml
+services:
+  axium:
+    ports: !override
+      - "8000:8000"
+```
+
+If you did create it in step 3, it holds the line that keeps your world
+in a directory. Do not replace the file. Add the two `ports` lines under
+the same `axium:` entry, so that it keeps its `volumes` lines:
+
+```yaml
+services:
+  axium:
+    volumes:
+      - /full/path/to/world:/data
+    ports: !override
+      - "8000:8000"
+```
+
+Then run `docker compose up -d`, which recreates the container with the
+new setting. If your Docker Compose rejects the `!override` tag, leave
+the override file as it was and change the `ports` line in
+`compose.yaml` to `- "8000:8000"`.
+
+On Linux, ports that Docker publishes usually bypass firewalls such as
+ufw and firewalld. Do not count on a host firewall to limit who can
+reach the port.
+
+Then the player tells their client to accept plain HTTP, using the
+server machine's address in place of `SERVER`:
+
+```bash
+export AXIUM_URL=http://SERVER:8000
+export AXIUM_ALLOW_INSECURE_HTTP=1
+export AXIUM_TOKEN_FILE=/path/to/their/copy/of/management.token
+.venv/bin/axium ops status
+```
+
+They run this from the directory where they installed the client, and
+should see the status with `"ready": true`. Without
+`AXIUM_ALLOW_INSECURE_HTTP=1` the client refuses the address before
+sending anything. If the client reports `connection_failed`, a
+firewall on the server machine may be blocking port 8000.
 
 ## Where to go next
 
